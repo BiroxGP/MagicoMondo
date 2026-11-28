@@ -98,6 +98,15 @@ function cleanEffect(e) {
   // una cura: vite da togliere ai danni del bersaglio (la applica la sua scheda)
   const heal = Math.floor(Number(e.heal));
   if (heal > 0 && heal <= 99) return { id: String(e.id), name: cut(e.name, 60) || 'Cura', dur: '', mods: [], heal };
+  // dosi di erbe passate a un compagno: la sua scheda le aggiunge alla scorta
+  if (e.gift && typeof e.gift === 'object') {
+    const g = e.gift;
+    const qty = Math.floor(Number(g.qty));
+    if (!(qty > 0 && qty <= 999) || !cut(g.name, 80)) return null;
+    const gift = { herb: Math.floor(Number(g.herb)) || 0, qty };
+    for (const [k, n] of [['lv', 4], ['name', 80], ['rarity', 80], ['period', 80], ['effect', 300], ['duration', 60]]) gift[k] = cut(g[k], n);
+    return { id: String(e.id), name: cut(e.name, 60) || 'Dosi', dur: '', mods: [], gift };
+  }
   const mods = (Array.isArray(e.mods) ? e.mods : [])
     .slice(0, 30)
     .map((m) => ({ k: cut(m && m.k, 90), v: Math.round(Number(m && m.v) * 100) / 100 }))
