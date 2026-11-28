@@ -555,14 +555,17 @@ return{p,s,why}
 }
 function mmIsDagger(r){return/pugnal|coltell|daga|stiletto/i.test((r&&(r.name+" "+r.skill))||"")}
 function MmAttackModal({character:o,rows,start,onChange,onClose}){
-const find=id=>rows.find(r=>r.id===id),
-mate=id=>{const a=find(id);if(!a||a.kind!=="1m"||!a.styleId)return"";const b=rows.find(r=>r.id!==id&&r.styleId===a.styleId&&r.kind==="1m");return b?b.id:""},
+// si attacca con un set alla volta: le sue armi e le sue mosse speciali; un rigo senza set attacca da solo
+const find=id=>rows.find(r=>r.id===id),first=find(start)||rows[0],
+set=first&&(o.combatStyles||[]).find(s=>s.id===first.styleId),group=set?rows.filter(r=>r.styleId===set.id):first?[first]:[],
+isMove=r=>r.kind==="speciale",
+arms=group.filter(r=>!isMove(r)),weapons=arms.length?arms:group.slice(0,1),moves=group.filter(r=>weapons.indexOf(r)<0),
+ones=weapons.filter(r=>r.kind==="1m"),
 setup=o.atkSetup||{},
-// stile con due armi: la prima dello stile è la primaria, la seconda la secondaria, da qualunque rigo si parta
-pair=id=>{const x=find(id);if(!x||x.kind!=="1m"||!x.styleId)return null;const l=rows.filter(r=>r.styleId===x.styleId&&r.kind==="1m");return l.length>1?[l[0].id,l[1].id]:null},
-[prim,setPrim]=Se.useState(()=>{const x=pair(start);return x?x[0]:find(start)?start:(rows[0]&&rows[0].id)||""}),[sec,setSec]=Se.useState(()=>{const x=pair(start);return x?x[1]:""}),
+[prim,setPrim]=Se.useState(()=>ones.length>1?ones[0].id:weapons.some(r=>r.id===start)?start:(weapons[0]&&weapons[0].id)||""),
+[sec,setSec]=Se.useState(()=>ones.length>1?ones[1].id:""),
 [hits,setHits]=Se.useState({p:1,s:1}),[mod,setMod]=Se.useState(0),[dag,setDag]=Se.useState(null),[res,setRes]=Se.useState({}),[marks,setMarks]=Se.useState({}),[st,setSt]=Se.useState(""),
-extras=Array.isArray(setup.extras)?setup.extras:[],
+off=Array.isArray(setup.off)?setup.off:[],
 a=find(prim),two=a&&a.kind!=="2m",b=two&&sec&&sec!==prim?find(sec):null,bOk=b&&b.kind!=="2m"?b:null,
 hasTec=mmClassHas(o,/Tecnica arma e pugnale/i),tec=!!(hasTec&&setup.tec!==!1&&bOk),
 dagger=!!bOk&&(dag===null?mmIsDagger(bOk):dag),daggerBonus=tec&&dagger,
@@ -574,19 +577,16 @@ level=(row,n)=>n===3&&row&&row.letters.triple?3:n>=2&&row&&row.letters.double?2:
 hp=level(a,hits.p),hs=level(bOk,hits.s),worst=Math.max(hp,bOk?hs:1),hitMal=n=>n===3?-5:n===2?-3:0,
 dcvMal=hitMal(worst),dcvPlus=(daggerBonus?1:0)+(knife?1:0),
 save=p=>onChange&&onChange({...o,atkSetup:{...setup,...p},updatedAt:Date.now()}),
-setExtras=l=>{save({extras:l});clear()},
-lotRow=rows.find(r=>/lottare/i.test(r.skill+" "+r.name)),
-addExtra=(name,rowId)=>setExtras([...extras,{id:"ex_"+Date.now()+"_"+Math.floor(Math.random()*1e4),name,row:rowId||"",mod:0,dmg:"",on:!0}]),
-// la sequenza: primaria, secondaria, poi le ripetizioni nello stesso ordine; gli extra in coda
+// la sequenza: primaria, secondaria, poi le ripetizioni nello stesso ordine; le mosse del set in coda
 seq=(()=>{const out=[],push=(key,role,row,parts,x={})=>{if(!row)return;
 const total=mmR2(row.ocv+parts.reduce((s,p)=>s+p.v,0)+wi.mod+mod),crit=Math.max(1,Math.min(19,row.critC+row.critW+row.critL+(x.crit||0)));
-out.push({key,role,row,name:x.name||row.name,ocv:total,crit,dmg:x.dmg!==void 0?x.dmg:mmDmgPlus(row.dmg,x.dmgPlus||0),parts})},
+out.push({key,role,row,name:row.name,ocv:total,crit,dmg:mmDmgPlus(row.dmg,x.dmgPlus||0),parts})},
 mal=(v,label)=>v?[{v,label}]:[];
 for(let n=0;n<Math.max(hp,bOk?hs:0);n++){
 if(n<hp)push("p"+n,"Primaria"+(hp>1?" "+(n+1)+"ª":""),a,[...mal(tw.p,"due armi"),...mal(hitMal(hp),hp===3?"triplo colpo":"doppio colpo")]);
 if(bOk&&n<hs)push("s"+n,"Secondaria"+(hs>1?" "+(n+1)+"ª":""),bOk,[...mal(tw.s,"due armi"),...mal(hitMal(hs),hs===3?"triplo colpo":"doppio colpo")],daggerBonus?{dmgPlus:2,crit:2}:{})
 }
-for(const e of extras)if(e.on!==!1){const row=find(e.row)||lotRow||a;push(e.id,"Extra",row,mal(Number(e.mod)||0,"extra"),{name:e.name||"Attacco extra",dmg:e.dmg?e.dmg:find(e.row)?row.dmg:"—"})}
+for(const m of moves)if(off.indexOf(m.id)<0&&m.id!==prim&&!(bOk&&m.id===bOk.id))push(m.id,"Mossa del set",m,[]);
 return out})(),
 critText=c=>c>1?"da 1 a "+c:"con 1",
 signed=v=>v?mmDelta(v):"0",
@@ -598,7 +598,7 @@ head=fields.length>9?[...fields.slice(0,8),{name:"Altri attacchi",value:fields.s
 if(dcvMal&&list.length>1)head.push({name:"DCV in questo round",value:signed(dcvMal+dcvPlus),inline:!1});
 const kinds=list.map(x=>vals[x.key].kind);
 setSt("Invio a Discord...");
-mmSendDiscord(mmHookFor(o.id),{username:nm,content:"**"+nm+"** attacca"+(list.length>1?" ("+list.length+" tiri)":" con **"+list[0].name+"**")+"\n🎲 "+list.map(x=>"**"+vals[x.key].r+"** (OCV "+mmFmt(x.ocv)+")").join(" · "),embeds:[{color:kinds.includes("crit")?16766720:kinds.includes("fumble")?10038562:3447003,fields:head.slice(0,10)}]}).then(r=>setSt(r.ok?"Inviato su Discord ✓":r.reason))},
+mmSendDiscord(mmHookFor(o.id),{username:nm,content:"**"+nm+"** attacca"+(list.length>1?(set&&set.name?" con **"+set.name+"**":"")+" ("+list.length+" tiri)":" con **"+list[0].name+"**")+"\n🎲 "+list.map(x=>"**"+vals[x.key].r+"** (OCV "+mmFmt(x.ocv)+")").join(" · "),embeds:[{color:kinds.includes("crit")?16766720:kinds.includes("fumble")?10038562:3447003,fields:head.slice(0,10)}]}).then(r=>setSt(r.ok?"Inviato su Discord ✓":r.reason))},
 rollOne=x=>{const v=one(x);setRes(m=>({...m,[x.key]:v}));setMarks(m=>({...m,[x.key]:!1}));send([x],{[x.key]:v})},
 rollAll=()=>{const vals={};for(const x of seq)vals[x.key]=one(x);setRes(vals);setMarks({});send(seq,vals)},
 mark=(x,on)=>{onChange(mmSkillAddX(o,x.row.skill,on?1:-1));setMarks(m=>({...m,[x.key]:on}))},
@@ -606,23 +606,14 @@ chip=(key,on,label,fn)=>i.jsx("button",{type:"button",className:"mms-b"+(on?" on
 hitChips=(slot,row,cur)=>row&&(row.letters.double||row.letters.triple)?i.jsxs("div",{style:{display:"flex",gap:"4px",flexWrap:"wrap",alignItems:"center"},children:[i.jsx("span",{className:"mms-note",style:{fontWeight:800},children:row.name+":"}),chip("1",cur===1,"Normale",()=>{setHits({...hits,[slot]:1});clear()}),row.letters.double&&chip("2",cur===2,"Doppio (−3)",()=>{setHits({...hits,[slot]:2});clear()}),row.letters.triple&&chip("3",cur===3,"Triplo (−5)",()=>{setHits({...hits,[slot]:3});clear()})]}):null,
 pick=(label,value,list,fn,empty)=>i.jsxs("label",{style:{display:"flex",alignItems:"center",gap:"8px",fontWeight:800},children:[i.jsx("span",{style:{minWidth:"82px"},children:label}),i.jsxs("select",{className:"mms-in",style:{flex:1},value,onChange:e=>{fn(e.target.value);setHits({p:1,s:1});setDag(null);clear()},children:[empty&&i.jsx("option",{value:"",children:empty}),list.map(r=>i.jsx("option",{value:r.id,children:r.name+" (OCV "+mmFmt(r.ocv)+")"},r.id))]})]});
 return i.jsxs("div",{className:"mms-ov",onClick:onClose,children:[i.jsx("style",{children:MM_SUM_CSS}),i.jsxs("div",{className:"mms-dlg mmh-dlg",style:{maxWidth:"440px",gap:"8px"},onClick:e=>e.stopPropagation(),children:[
-i.jsxs("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"center",gap:"8px"},children:[i.jsx("strong",{style:{fontSize:"15px"},children:"⚔ Attacco"}),i.jsx("button",{type:"button","data-nav":"1",className:"mms-b",onClick:onClose,children:"Chiudi"})]}),
-pick("Primaria",prim,rows,v=>{setPrim(v);setSec(mate(v))}),
-two?pick("Secondaria",bOk?bOk.id:"",rows.filter(r=>r.id!==prim&&r.kind!=="2m"),setSec,"— nessuna —"):i.jsx("div",{className:"mms-note",children:"Arma a due mani: niente seconda arma."}),
+i.jsxs("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"flex-start",gap:"8px"},children:[i.jsxs("div",{style:{minWidth:0},children:[i.jsx("strong",{style:{fontSize:"15px"},children:"⚔ "+(set?set.name||"Set senza nome":(a&&a.name)||"Attacco")}),i.jsx("div",{className:"mms-note",children:set?"Set di combattimento":"Rigo senza set"})]}),i.jsx("button",{type:"button","data-nav":"1",className:"mms-b",onClick:onClose,children:"Chiudi"})]}),
+weapons.length>1&&pick("Primaria",prim,weapons,v=>{setPrim(v);if(v===sec)setSec(prim)}),
+weapons.length>1&&(two?pick("Secondaria",bOk?bOk.id:"",weapons.filter(r=>r.id!==prim&&r.kind!=="2m"),setSec,"— nessuna —"):i.jsx("div",{className:"mms-note",children:"Arma a due mani: niente seconda arma."})),
 hasTec&&bOk&&i.jsxs("label",{className:"mmc-check",children:[i.jsx("input",{type:"checkbox",checked:tec,onChange:e=>{save({tec:e.target.checked});clear()}}),i.jsx("span",{children:"Tecnica arma e pugnale (Cavaliere)"})]}),
 bOk&&(hasTec||Pe(o,"coltello difensivo")||Pe(o,"coltello_difensivo"))&&i.jsxs("label",{className:"mmc-check",children:[i.jsx("input",{type:"checkbox",checked:dagger,onChange:e=>{setDag(e.target.checked);clear()}}),i.jsx("span",{children:"La seconda arma è un pugnale"})]}),
 bOk&&i.jsx("div",{className:"mms-note",children:"Due armi: primaria "+signed(tw.p)+" · secondaria "+signed(tw.s)+(tw.why.length?" ("+tw.why.join("; ")+")":"")}),
 hitChips("p",a,hp),hitChips("s",bOk,hs),
-i.jsx("div",{className:"mms-ms",style:{margin:"4px 0 0"},children:"Attacchi extra"}),
-extras.map(e=>{const upd=p=>setExtras(extras.map(x=>x.id===e.id?{...x,...p}:x));
-return i.jsxs("div",{className:"mmc-step"+(e.on!==!1?" on":""),style:{flexWrap:"wrap"},children:[
-i.jsx("input",{type:"checkbox",checked:e.on!==!1,onChange:ev=>upd({on:ev.target.checked}),title:"Conta in questa sequenza","aria-label":"Usa "+(e.name||"extra")}),
-i.jsx("input",{type:"text",className:"mms-in",style:{flex:"1 1 110px"},value:e.name,placeholder:"Nome (morso, testata…)",maxLength:40,onChange:ev=>upd({name:ev.target.value})}),
-i.jsx("button",{type:"button",className:"mms-b",onClick:()=>setExtras(extras.filter(x=>x.id!==e.id)),title:"Togli",children:"✕"}),
-i.jsxs("select",{className:"mms-in",style:{flex:"1 1 150px",fontSize:"12px"},value:find(e.row)?e.row:"",onChange:ev=>upd({row:ev.target.value}),title:"Su quale rigo si calcola l'OCV",children:[i.jsx("option",{value:"",children:"OCV di "+((lotRow||a||{}).name||"—")}),rows.map(r=>i.jsx("option",{value:r.id,children:"OCV di "+r.name},r.id))]}),
-i.jsx("input",{type:"text",className:"mms-in",style:{width:"86px",fontSize:"12px"},value:e.dmg||"",placeholder:"Danni",maxLength:20,onChange:ev=>upd({dmg:ev.target.value})}),
-i.jsxs("span",{style:{display:"flex",alignItems:"center",gap:"4px"},children:[i.jsx("span",{className:"mms-note",children:"mod."}),i.jsx("button",{type:"button",className:"mms-b",style:{width:"30px",padding:"4px 0"},onClick:()=>upd({mod:(Number(e.mod)||0)-1}),children:"−"}),i.jsx("strong",{style:{minWidth:"22px",textAlign:"center"},children:signed(Number(e.mod)||0)}),i.jsx("button",{type:"button",className:"mms-b",style:{width:"30px",padding:"4px 0"},onClick:()=>upd({mod:(Number(e.mod)||0)+1}),children:"+"})]})]},e.id)}),
-i.jsxs("div",{style:{display:"flex",gap:"6px",flexWrap:"wrap"},children:[["Morso","Testata"].map(n=>i.jsx("button",{type:"button",className:"mms-b",onClick:()=>addExtra(n,""),children:"＋ "+n},n)),i.jsx("button",{type:"button",className:"mms-b",onClick:()=>addExtra("",""),children:"＋ Altro"})]}),
+moves.filter(m=>m.id!==prim&&!(bOk&&m.id===bOk.id)).length>0&&i.jsxs("div",{style:{display:"flex",gap:"6px",flexWrap:"wrap",alignItems:"center"},children:[i.jsx("span",{className:"mms-note",style:{fontWeight:800},children:"Mosse del set:"}),moves.filter(m=>m.id!==prim&&!(bOk&&m.id===bOk.id)).map(m=>chip(m.id,off.indexOf(m.id)<0,m.name,()=>{save({off:off.indexOf(m.id)<0?[...off,m.id]:off.filter(x=>x!==m.id)});clear()}))]}),
 i.jsx(MmStep,{label:"Modificatore del master",sub:"vale per tutti i tiri",value:mod,min:-20,max:20,onChange:v=>{setMod(v);clear()}}),
 wi.mod!==0&&i.jsx("div",{className:"mms-note",children:"Ferite ("+wi.label+"): "+signed(wi.mod)+" su ogni tiro, già contate."}),
 (dcvMal!==0||dcvPlus!==0)&&i.jsxs("div",{className:dcvMal?"mms-warn":"mms-note",style:{margin:0,display:"flex",alignItems:"center",gap:"8px",justifyContent:"space-between"},children:[i.jsx("span",{children:"DCV in questo round: "+[dcvMal?signed(dcvMal)+(worst===3?" triplo colpo":" doppio colpo"):"",daggerBonus?"+1 tecnica":"",knife?"+1 coltello difensivo":""].filter(Boolean).join(", ")}),onChange&&dcvMal+dcvPlus!==0&&i.jsx("button",{type:"button",className:"mms-b",onClick:()=>{const l=Array.isArray(o.tempFx)?o.tempFx:[],e={id:"atk_dcv",name:"Attacco: DCV",dur:"questo round",mods:[{k:"dcv",v:dcvMal+dcvPlus}]};onChange({...o,tempFx:[...l.filter(x=>x.id!==e.id),e],updatedAt:Date.now()});setSt("DCV "+signed(dcvMal+dcvPlus)+" aggiunta agli effetti temporanei: toglila a fine round.")},children:"Segna"})]}),
@@ -641,7 +632,7 @@ i.jsx("div",{className:"mms-note",children:"Se colpisce lo dice il confronto con
 st&&i.jsx("div",{className:"mms-note",style:{fontWeight:800},children:st}),
 i.jsx(MmHookField,{charId:o.id,charName:o.name})]})]})
 }
-const MM_KINDS=[["1m","Arma a una mano"],["2m","Arma a due mani"],["scudo","Scudo"],["speciale","Speciale (mossa, senza stile)"]];
+const MM_KINDS=[["1m","Arma a una mano"],["2m","Arma a due mani"],["scudo","Scudo"],["speciale","Mossa speciale"]];
 function MmCombatPage({o,d,onIni}){const[atk,setAtk]=Se.useState(null);
 const m=kb(o),db=o.derivedBonuses||{},iniTot=Math.round(((m.ini||0)+(db.ini||0))*10)/10,dex=(o.attributes.DEX||0)+Agp(o.age).DEX,
 cs=ct.filter(s=>s.category==="Combattimento").map(s=>s.name),
@@ -659,11 +650,11 @@ updStyle=(id,p)=>save({combatStyles:styles.map(s=>s.id===id?{...s,...p}:s)}),
 rmStyle=s=>{if(!confirm("Eliminare lo stile «"+(s.name||"senza nome")+"»? Le sue righe restano, senza stile."))return;save({combatStyles:styles.filter(x=>x.id!==s.id),weapons:real.map(w=>w.styleId===s.id?{...w,styleId:void 0}:w),activeStyleId:active===s.id?"":active})},
 kindOf=w=>w.kind||"1m",
 isSpec=w=>kindOf(w)==="speciale",
-members=s=>rows.filter(w=>!isSpec(w)&&w.styleId===s.id),
+members=s=>[...rows.filter(w=>!isSpec(w)&&w.styleId===s.id),...rows.filter(w=>isSpec(w)&&w.styleId===s.id)],
 loose=rows.filter(w=>!isSpec(w)&&!styles.some(s=>s.id===w.styleId)),
-specials=rows.filter(isSpec),
+specials=rows.filter(w=>isSpec(w)&&!styles.some(s=>s.id===w.styleId)),
 styleIni=s=>Math.round((iniTot+mmN(s.ibv))*10)/10,
-handsOf=list=>list.reduce((a,w)=>a+(kindOf(w)==="2m"?2:1),0),
+handsOf=list=>list.reduce((a,w)=>a+(isSpec(w)?0:kindOf(w)==="2m"?2:1),0),
 calc=w=>{const k=kindOf(w),lot=w.builtin==="lottare",sk=w.skill?mmSkillVal(o,w.skill):null,pen=w.skill&&!mmSkillOwned(o,w.skill)?-2:0,half=sk===null?null:Math.floor((dex+sk+pen+mmN(w.bil))/2),base=lot?m.unarmedDamage:w.damage,bonus=lot?0:m.strDmgBonus*(k==="2m"?2:1);
 const ltr=mmLetters(o,w.skill);return{k,lot,sk,pen,ltr,ocv:half===null?null:half+mmN(w.ocvBonus),dcv:half===null?null:half+mmN(w.dfb)+mmN(w.dcvBonus),ini:Math.round((iniTot+mmN(w.ibv))*10)/10,cri:lot?(m.critici||0)+(db.critici||0)+ltr.crit:w.cri,critC:(m.critici||0)+(db.critici||0),critW:lot?0:mmCritExtra(w.cri),base,bonus,tot:mmDmgPlus(lot?String(base):mmAddDmg(base,bonus),ltr.dmg)}},
 inp="w-full border border-slate-300 rounded px-1 py-0.5 text-xs text-center text-slate-900 bg-white focus:outline-none focus:border-amber-500",
@@ -678,8 +669,8 @@ i.jsxs("div",{className:"flex flex-wrap items-center gap-2",children:[
 i.jsx("span",{className:"px-2 py-1 rounded bg-slate-900 text-amber-300 text-[11px] font-extrabold uppercase tracking-wide",title:"Skill su cui è calcolato il rigo",children:w.skill?w.skill+" "+c.sk+(c.pen?" · non posseduta −2":""):"scegli la skill"}),
 i.jsx("input",{type:"text",value:w.name||"",placeholder:"Nome arma / mossa",onChange:e=>upd(w.id,{name:e.target.value}),className:"flex-1 min-w-[140px] border-b border-dashed border-slate-400 bg-transparent text-sm font-bold text-slate-900 focus:outline-none focus:border-amber-500"}),
 i.jsxs("select",{value:w.skill||"",onChange:e=>upd(w.id,{skill:e.target.value}),className:"border border-slate-300 rounded px-1 py-0.5 text-xs bg-white text-slate-900",title:"Skill del rigo",children:[i.jsx("option",{value:"",children:"— skill —"}),cs.map(n=>i.jsx("option",{value:n,children:n},n))]}),
-i.jsx("select",{value:c.k,onChange:e=>upd(w.id,{kind:e.target.value,...(e.target.value==="speciale"?{styleId:void 0}:{})}),className:"border border-slate-300 rounded px-1 py-0.5 text-xs bg-white text-slate-900",children:MM_KINDS.map(([v,n])=>i.jsx("option",{value:v,children:n},v))}),
-!spec&&styles.length>0&&i.jsxs("select",{value:styles.some(s=>s.id===w.styleId)?w.styleId:"",onChange:e=>upd(w.id,{styleId:e.target.value||void 0}),className:"border border-slate-300 rounded px-1 py-0.5 text-xs bg-white text-slate-900",title:"Stile di combattimento di questo rigo",children:[i.jsx("option",{value:"",children:"— nessuno stile —"}),styles.map(s=>i.jsx("option",{value:s.id,children:s.name||"Stile senza nome"},s.id))]}),
+i.jsx("select",{value:c.k,onChange:e=>upd(w.id,{kind:e.target.value}),className:"border border-slate-300 rounded px-1 py-0.5 text-xs bg-white text-slate-900",children:MM_KINDS.map(([v,n])=>i.jsx("option",{value:v,children:n},v))}),
+styles.length>0&&i.jsxs("select",{value:styles.some(s=>s.id===w.styleId)?w.styleId:"",onChange:e=>upd(w.id,{styleId:e.target.value||void 0}),className:"border border-slate-300 rounded px-1 py-0.5 text-xs bg-white text-slate-900",title:"Stile di combattimento di questo rigo",children:[i.jsx("option",{value:"",children:"— nessuno stile —"}),styles.map(s=>i.jsx("option",{value:s.id,children:s.name||"Stile senza nome"},s.id))]}),
 !c.lot&&i.jsx("button",{onClick:()=>rmRow(w),className:"text-slate-400 hover:text-red-400 cursor-pointer text-xs",title:"Rimuovi",children:"✕"})]}),
 i.jsxs("div",{className:"grid grid-cols-3 sm:grid-cols-5 gap-1.5",children:[field(w,"mv","MV"),field(w,"bil","BIL"),spec&&field(w,"ibv","IBV"),field(w,"dfb","DFB"),field(w,"cri","CRI",c.lot?String(c.cri):void 0),field(w,"damage","Danni base",c.lot?String(c.base):void 0),field(w,"type","Range / StM"),field(w,"notes","Altro / Bonus"),field(w,"ocvBonus","Mod. OCV"),field(w,"dcvBonus","Mod. DCV")]}),
 i.jsxs("div",{className:"grid gap-1.5 "+(spec?"grid-cols-2 sm:grid-cols-4":"grid-cols-3"),children:[
@@ -698,7 +689,7 @@ i.jsx("button",{onClick:()=>rmStyle(s),className:"text-slate-400 hover:text-red-
 hands>2&&i.jsx("div",{className:"text-[11px] font-bold text-red-600",children:"⚠ "+hands+" mani occupate in questo stile: il massimo è 2"}),
 mem.length===0&&i.jsx("div",{className:"text-[11px] text-slate-500",children:"Aggiungi le righe di questo stile (per esempio l'arma e lo scudo)."}),
 mem.map(rowCard),
-i.jsx("button",{onClick:()=>addRow("1m",s.id),className:"px-3 py-1.5 rounded border border-slate-300 bg-white text-xs font-bold text-slate-900 cursor-pointer hover:bg-amber-100",children:"+ Aggiungi arma / scudo a questo stile"})
+i.jsxs("div",{className:"flex flex-wrap gap-2",children:[i.jsx("button",{onClick:()=>addRow("1m",s.id),className:"px-3 py-1.5 rounded border border-slate-300 bg-white text-xs font-bold text-slate-900 cursor-pointer hover:bg-amber-100",children:"+ Aggiungi arma / scudo a questo stile"}),i.jsx("button",{onClick:()=>addRow("speciale",s.id),className:"px-3 py-1.5 rounded border border-slate-300 bg-white text-xs font-bold text-slate-900 cursor-pointer hover:bg-amber-100",children:"+ Mossa speciale a questo stile"})]})
 ]},s.id)},
 orderedStyles=[...styles].sort((a,b)=>(b.id===active?1:0)-(a.id===active?1:0)),
 cur=styles.find(s=>s.id===active);
@@ -709,14 +700,14 @@ i.jsxs("div",{className:box,children:[i.jsx("div",{className:lbl,children:"Criti
 i.jsxs("div",{className:box+yel,title:"Dalla scheda (derivata + bonus), non modificabile qui",children:[i.jsx("div",{className:lbl+" text-amber-900",children:"INI base"}),i.jsx("div",{className:"font-mono font-bold text-amber-950",children:iniTot})]}),
 i.jsxs("div",{className:box,children:[i.jsx("div",{className:lbl,children:"Bonus danno (FOR)"}),i.jsx("div",{className:"font-mono font-bold text-slate-900",children:m.strDmgBonus>0?"+"+m.strDmgBonus:m.strDmgBonus})]}),
 i.jsxs("div",{className:box,children:[i.jsx("div",{className:lbl,children:"Danni a mani nude"}),i.jsx("div",{className:"font-mono font-bold text-slate-900",children:String(m.unarmedDamage)})]})]}),
-i.jsx("p",{className:"text-[10px] text-slate-500",children:"OCV = (DEX + skill + BIL) / 2 per difetto. DCV = lo stesso + DFB. Ogni stile di combattimento (per esempio arma e scudo) ha una sola iniziativa: INI base + IBV dello stile. I danni restano separati per riga: danni base + bonus FOR (doppio per le armi a due mani). CRI dell'arma = critici in più rispetto a quelli del personaggio: con «🎲 Colpisci» il colpo è critico con un d20 da 1 alla somma dei due."}),atk&&i.jsx(MmAttackModal,{character:o,rows:rows.map(w=>{const c=calc(w);return c.ocv===null?null:{id:w.id,kind:c.k,styleId:w.styleId,name:w.name||w.skill||"",skill:w.skill,ocv:c.ocv,ocvBase:c.ocv,critC:c.critC,critW:c.critW,critL:c.ltr.crit,dmg:c.tot,letters:c.ltr,critBad:!c.lot&&mmCritBad(w.cri)?String(w.cri):""}}).filter(Boolean),start:atk,onChange:d,onClose:()=>setAtk(null)},"atk"),
+i.jsx("p",{className:"text-[10px] text-slate-500",children:"OCV = (DEX + skill + BIL) / 2 per difetto. DCV = lo stesso + DFB. Ogni stile di combattimento (per esempio arma e scudo) ha una sola iniziativa: INI base + IBV dello stile. Con «🎲 Colpisci» si attacca con tutto lo stile: le armi, poi le sue mosse speciali (morso, testata…). I danni restano separati per riga: danni base + bonus FOR (doppio per le armi a due mani). CRI dell'arma = critici in più rispetto a quelli del personaggio: con «🎲 Colpisci» il colpo è critico con un d20 da 1 alla somma dei due."}),atk&&i.jsx(MmAttackModal,{character:o,rows:rows.map(w=>{const c=calc(w);return c.ocv===null?null:{id:w.id,kind:c.k,styleId:w.styleId,name:w.name||w.skill||"",skill:w.skill,ocv:c.ocv,ocvBase:c.ocv,critC:c.critC,critW:c.critW,critL:c.ltr.crit,dmg:c.tot,letters:c.ltr,critBad:!c.lot&&mmCritBad(w.cri)?String(w.cri):""}}).filter(Boolean),start:atk,onChange:d,onClose:()=>setAtk(null)},"atk"),
 cur&&i.jsxs("div",{className:"text-xs text-slate-700",children:["Stile in uso: ",i.jsx("strong",{children:cur.name||"senza nome"})," · iniziativa ",i.jsx("strong",{children:styleIni(cur)})]}),
 i.jsxs("div",{className:"space-y-2",children:[i.jsx("h5",{className:"text-xs font-bold uppercase tracking-wider text-slate-700 border-b border-slate-300 pb-1",children:"Stili di combattimento"}),
 styles.length===0&&i.jsx("p",{className:"text-[11px] text-slate-500",children:"Crea uno stile (per esempio «Spada e scudo» o «Due armi») e metti dentro le sue righe: ogni stile ha una sola iniziativa."}),
 orderedStyles.map(styleCard),
 i.jsx("button",{onClick:addStyle,className:"px-3 py-1.5 rounded border border-slate-300 bg-white text-xs font-bold text-slate-900 cursor-pointer hover:bg-amber-100",children:"＋ Nuovo stile di combattimento"})]}),
 loose.length>0&&i.jsxs("div",{className:"space-y-2",children:[i.jsxs("h5",{className:"text-xs font-bold uppercase tracking-wider text-slate-700 border-b border-slate-300 pb-1",children:["Righe senza stile",i.jsx("span",{className:"ml-2 text-[10px] font-normal normal-case text-slate-500",children:"scegli lo stile dal menu della riga"})]}),loose.map(rowCard)]}),
-i.jsxs("div",{className:"space-y-2",children:[i.jsxs("h5",{className:"text-xs font-bold uppercase tracking-wider text-slate-700 border-b border-slate-300 pb-1",children:["Speciali",i.jsx("span",{className:"ml-2 text-[10px] font-normal normal-case text-slate-500",children:"mosse e Lottare: non hanno uno stile"})]}),specials.map(rowCard),
+i.jsxs("div",{className:"space-y-2",children:[i.jsxs("h5",{className:"text-xs font-bold uppercase tracking-wider text-slate-700 border-b border-slate-300 pb-1",children:["Mosse senza stile",i.jsx("span",{className:"ml-2 text-[10px] font-normal normal-case text-slate-500",children:"scegli lo stile dal menu della riga per usarle in quell'attacco"})]}),specials.map(rowCard),
 i.jsxs("div",{className:"flex flex-wrap gap-2",children:[i.jsx("button",{onClick:()=>addRow("speciale"),className:"px-3 py-1.5 rounded border border-slate-300 bg-white text-xs font-bold text-slate-900 cursor-pointer hover:bg-amber-100",children:"+ Mossa speciale"}),i.jsx("button",{onClick:()=>addRow("1m"),className:"px-3 py-1.5 rounded border border-slate-300 bg-white text-xs font-bold text-slate-900 cursor-pointer hover:bg-amber-100",children:"+ Arma / Scudo senza stile"})]})]})
 ]})
 }
@@ -1536,7 +1527,9 @@ wRows=hasLot?real:[virt,...real],
 selId=sty!==null&&styles.some(s=>s.id===sty)?sty:(styles.some(s=>s.id===o.activeStyleId)?o.activeStyleId:(styles[0]&&styles[0].id)||""),
 selStyle=styles.find(s=>s.id===selId),
 isSpec=w=>w.kind==="speciale",
-shownRows=[...wRows.filter(w=>!isSpec(w)&&selStyle&&w.styleId===selStyle.id),...wRows.filter(w=>!isSpec(w)&&!styles.some(s=>s.id===w.styleId)),...wRows.filter(isSpec)],
+weaponsFirst=l=>[...l.filter(w=>!isSpec(w)),...l.filter(isSpec)],
+shownRows=weaponsFirst(selStyle?wRows.filter(w=>w.styleId===selStyle.id):wRows),
+outRows=weaponsFirst(selStyle?wRows.filter(w=>!styles.some(s=>s.id===w.styleId)):[]),
 iniStat=(key,label,ibv)=>S({key,add:"ini",label,base:mmR2(iniOf(m0)+mmN(ibv)),eff:mmR2(iniOf(m)+mmN(ibv)),keys:["ini"],ing:ing.other}),
 mainIni=iniStat("ini","Iniziativa",selStyle?selStyle.ibv:0),
 critG=der("critici","Critici"),
@@ -1554,10 +1547,13 @@ dmgSum=mmR2(dmgVia+fxd),
 dmg={key:w.id+"dmg",add:"dmg",label:"Danni",base:0,total:dmgSum,show:mmDmgPlus(dmgShow,ltr.dmg),baseShow:mmDmgPlus(dmgBase,ltr.dmg),detail:ltr.dmg?[["Lettere (già contate)","+"+ltr.dmg]]:void 0,parts:dmgParts,via:dmgVia,ing:0,viaText:"Bonus Forza modificato",note:dmgUnaCh?"Il danno a mani nude cambia con la Forza modificata.":"",dir:dmgShow===dmgBase?"":dmgSum<0?"down":dmgSum>0||dmgUnaCh&&m.bSTR>=m0.bSTR?"up":"down"},
 cc0=(m0.critici||0)+(db.critici||0),cc1=(m.critici||0)+(db.critici||0),cRaw=lot?"":String(w.cri==null?"":w.cri).trim(),wx=mmCritExtra(cRaw),cBad=mmCritBad(cRaw),
 cri=S({key:w.id+"cri",add:"critici",label:"CRI",base:cc0+wx+ltr.crit,eff:cc1+wx+ltr.crit,keys:["critici"],detail:[["Critici del personaggio",mmFmt(cc0)],...(ltr.crit?[["Lettera E","+1"]]:[]),...(cRaw?[["Arma",cBad?"«"+cRaw+"» non è un numero: non contato":"+"+wx]]:[])],note:"Critico con un d20 da 1 a CRI."}),
-ownIni=isSpec(w)||(!(selStyle&&w.styleId===selStyle.id)&&mmN(w.ibv)!==0)?iniStat(w.id+"ini","INI",w.ibv):null;
+ownIni=!(selStyle&&w.styleId===selStyle.id)&&(isSpec(w)||mmN(w.ibv)!==0)?iniStat(w.id+"ini","INI",w.ibv):null;
 const ocvS=cv("ocv","OCV",mmN(w.ocvBonus)),atk=sk===null?null:{id:w.id,kind:k,styleId:w.styleId,name:w.name||w.skill||"",skill:w.skill,ocv:ocvS.total,ocvBase:ocvS.base,critC:cri.total-wx-ltr.crit,critW:wx,critL:ltr.crit,dmg:dmg.show,letters:ltr,critBad:cBad?cRaw:""};
 return{w,lot,pen,atk,sk:sk===null?null:sk+skFx,cells:[ocvS,cv("dcv","DCV",mmN(w.dfb)+mmN(w.dcvBonus)),dmg,cri],ownIni}},
 cRows=shownRows.map(combat),
+sumRow=r=>i.jsxs("div",{className:"mms-row",children:[
+i.jsxs("div",{style:{fontSize:"12px"},children:[i.jsx("strong",{children:r.w.name||r.w.skill||"Senza nome"}),r.w.skill&&i.jsx("span",{className:"mms-note",children:" · "+r.w.skill+" "+r.sk+(r.pen?" · non posseduta −2":"")})]}),
+i.jsxs("div",{className:"mms-g five",children:[r.cells.map((s,ix)=>tile(s,ix===0&&r.atk?{dice:()=>setRoll({t:"atk",atk:r.atk})}:{})),r.ownIni&&tile(r.ownIni,{dice:()=>setRoll({t:"ini",cfg:{ini:!0,label:r.w.name||r.w.skill||"",title:"Iniziativa",base:r.ownIni.base,fx:mmR2(r.ownIni.total-r.ownIni.base),fxLabel:mmFxWhy(r.ownIni)}})})]})]},r.w.id),
 // ---- Movimento ----
 moves=[der("mov","Movimento",{ing:ing.other,min:0}),der("salto","Salto",{min:0}),S({key:"solleva",add:"solleva",label:"Sollevare",base:m0.solleva||0,eff:m.solleva||0,keys:["solleva"],min:0}),S({key:"sposta",add:"sposta",label:"Spostare",base:m0.sposta||0,eff:m.sposta||0,keys:["sposta"],min:0})],
 // ---- Magia ----
@@ -1654,12 +1650,13 @@ i.jsxs("div",{className:"mms-g",children:[tile(vdd),(headItems.length>0||headPct
 i.jsxs("div",{style:{display:"flex",flexWrap:"wrap",alignItems:"center",justifyContent:"space-between",gap:"6px",margin:"10px 0 6px"},children:[i.jsx("span",{className:"mms-note",style:{fontWeight:800},children:"VP per zona"}),i.jsx("button",{className:"mms-b on",onClick:()=>setRoll({t:"hit"}),title:"Tira 3d6 per sapere dove arriva il colpo",children:"🎲 Dove colpisce (3d6)"})]}),
 i.jsx("div",{className:"mms-g",children:zones.map(s=>tile(s))})]})),
 card("Combattimento",i.jsxs("div",{style:{display:"flex",flexDirection:"column",gap:"6px"},children:[
-styles.length>1&&i.jsx("div",{style:{display:"flex",flexWrap:"wrap",gap:"6px"},children:styles.map(s=>i.jsx("button",{"data-nav":"1",className:"mms-b"+(s.id===selId?" on":""),onClick:()=>setSty(s.id),children:(s.name||"Stile senza nome")+(s.id===o.activeStyleId?" ●":"")},s.id))}),
+styles.length>1&&i.jsx("div",{style:{display:"flex",flexWrap:"wrap",gap:"6px"},children:styles.map(s=>i.jsx("button",{"data-nav":"1",className:"mms-b"+(s.id===selId?" on":""),"aria-pressed":s.id===selId,onClick:()=>{setSty(s.id);commit({activeStyleId:s.id})},children:s.name||"Stile senza nome"},s.id))}),
 i.jsxs("div",{className:"mms-g",children:[tile(mainIni,{label:"Iniziativa"+(selStyle&&selStyle.name?" · "+selStyle.name:""),dice:()=>setRoll({t:"ini",cfg:{ini:!0,label:(selStyle&&selStyle.name)||"",title:"Iniziativa",base:mainIni.base,fx:mmR2(mainIni.total-mainIni.base),fxLabel:mmFxWhy(mainIni)}})}),tile(critG)]}),
 i.jsx("div",{className:"mms-note",children:"Il 🎲 sotto l'OCV è il tiro per colpire."}),
-cRows.map(r=>i.jsxs("div",{className:"mms-row",children:[
-i.jsxs("div",{style:{fontSize:"12px"},children:[i.jsx("strong",{children:r.w.name||r.w.skill||"Senza nome"}),r.w.skill&&i.jsx("span",{className:"mms-note",children:" · "+r.w.skill+" "+r.sk+(r.pen?" · non posseduta −2":"")})]}),
-i.jsxs("div",{className:"mms-g five",children:[r.cells.map((s,ix)=>tile(s,ix===0&&r.atk?{dice:()=>setRoll({t:"atk",atk:r.atk})}:{})),r.ownIni&&tile(r.ownIni,{dice:()=>setRoll({t:"ini",cfg:{ini:!0,label:r.w.name||r.w.skill||"",title:"Iniziativa",base:r.ownIni.base,fx:mmR2(r.ownIni.total-r.ownIni.base),fxLabel:mmFxWhy(r.ownIni)}})})]})]},r.w.id))]})),
+cRows.map(sumRow),
+selStyle&&!cRows.length&&i.jsx("div",{className:"mms-note",children:"Questo set non ha ancora righe: aggiungile in Pagina 5."}),
+outRows.length>0&&i.jsx("button",{type:"button","data-nav":"1",className:"mms-b","aria-expanded":!!open.out,onClick:()=>setOpen({...open,out:!open.out}),children:(open.out?"▾ ":"▸ ")+"Fuori dai set ("+outRows.length+")"}),
+open.out&&outRows.map(combat).map(sumRow)]})),
 card("Movimento",i.jsx("div",{className:"mms-g",children:moves.map(s=>tile(s))})),
 i.jsxs("div",{className:"mms-card magic",children:[
 i.jsx("div",{className:"mms-mh",children:"🔮 Magia e poteri ✨"}),
