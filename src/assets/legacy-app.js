@@ -973,10 +973,10 @@ if(fixed){for(const tk of fixed.split(" ")){
 if(tk==="std")add(std.id,std.label,{dur:std.dur});
 else if(tk==="g")add("t0","Tutta la giocata");
 else if(tk.indexOf("d:")===0){const[,num,unit,per]=tk.split(":");add("t0",num+" "+unit+(per==="1"?" × livello":""),{dur:{num,unit,per:per==="1"}})}
-else add(tk,{now:"Effetto immediato",conc:"Concentrazione",perm:"Permanente",instant:"Instant",abort:"Abort"}[tk])
+else add(tk,{now:"Effetto immediato",conc:"Continua (concentrazione)",perm:"Permanente",instant:"Instant",abort:"Abort"}[tk])
 }return modes}
 const mine=d.replace(/spezza la\s*\(\s*C\s*\)/gi,""),conc=/\(\s*(P\s*\/\s*)?C\s*\)|concentra(ndosi|to|zione)/i.test(mine),perm=/\(\s*P(\s*\/\s*C)?\s*\)|permanente\s+(o|oppure)\b|[,;]\s*permanente|\bè permanente|^permanente/i.test(d),instant=/\binstant\b/i.test(d),abort=/\babort\b/i.test(d),durs=mmSpellDurations(d),starts=/^\s*instant\b/i.test(d);
-if(conc)add("conc","Concentrazione");
+if(conc)add("conc","Continua (concentrazione)");
 durs.forEach((x,k)=>add("t"+k,x.label,{dur:x}));
 if(perm)add("perm","Permanente");
 if(!conc&&!durs.length&&!perm&&!starts){
@@ -1252,6 +1252,7 @@ return i.jsxs(i.Fragment,{children:[title,info,
 usable.length>1&&i.jsx("div",{style:{display:"flex",gap:"6px",flexWrap:"wrap"},children:usable.map(r=>chip(r,realm===r,r,()=>setRealm(r)))}),
 i.jsx("div",{className:"mms-ms",style:{margin:"2px 0"},children:"Come lo lanci"}),
 i.jsx("div",{style:{display:"flex",gap:"6px",flexWrap:"wrap"},children:modes.map(m=>chip(m.id,mode===m.id,m.label,()=>setMode(m.id)))}),
+(mode==="instant"||asMeta)&&i.jsx("div",{className:"mms-note",children:"⚡ Instant: lo lanci subito, nel tuo turno o in quello di un altro. Massimo uno per turno"+(asMeta?"; questo è quello in più della metamagia.":metaName?" (la metamagia ne concede uno in più).":".")}),
 mode==="conc"&&o.concentration&&i.jsx("div",{className:"mms-warn",style:{margin:0},children:"Sei già concentrato su «"+o.concentration.name+"»: se il lancio riesce quella termina."}),
 forced>0&&i.jsx("div",{className:"mms-warn",style:{margin:0},children:"Incantesimo di un livello superiore: 3 raise obbligati. Se fallisce è fumble."}),
 forced>0&&maxR<3&&i.jsx("div",{className:"mms-warn",style:{margin:0},children:"Non hai abbastanza raise."}),
