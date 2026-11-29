@@ -1365,12 +1365,12 @@ if(!n){const k=mmHerbKey(entry&&entry.name);if(k)n=MM_HERBS.findIndex(h=>mmHerbK
 const h=n>0?MM_HERBS[n-1]:null;
 return h?{n,lv:h[0],name:h[1],rar:h[2],hab:h[3],per:h[4],prep:h[5],eff:h[6],dur:h[7],...(h[8]||{})}:null
 }
-const MM_HERB_OLD={18:{name:"(Lichene) Girnolino"},24:{effect:"causa il vomito, +1 TS malattie"},48:{effect:"+1 OCV contro i cristiani"},59:{effect:"furia: +1 danni, OCV e tabella critici, -2 DCV, spammer ΠΠ (+ΠΠ se ha già furia)"},60:{duration:"6d6 minuti"},67:{effect:"+3% roll magico e mistico"}};
+const MM_HERB_OLD={18:{name:"(Lichene) Girnolino"},24:{effect:"causa il vomito, +1 TS malattie"},48:{effect:/^\+1 OCV contro i cri\w+ni$/},59:{effect:"furia: +1 danni, OCV e tabella critici, -2 DCV, spammer ΠΠ (+ΠΠ se ha già furia)"},60:{duration:"6d6 minuti"},67:{effect:"+3% roll magico e mistico"}};
 function mmHerbFresh(e){
 const n=Number(e&&e.herb)||0,old=MM_HERB_OLD[n];
 if(!old)return e;
 const h=MM_HERBS[n-1];let out=e;
-for(const[k,ix]of[["name",1],["effect",6],["duration",7]])if(old[k]&&e[k]===old[k])out={...out,[k]:h[ix]};
+for(const[k,ix]of[["name",1],["effect",6],["duration",7]])if(old[k]&&(old[k].test?old[k].test(e[k]||""):e[k]===old[k]))out={...out,[k]:h[ix]};
 return out
 }
 // «TS Malattie +1»: il bonus di un'erba che vale solo per il tiro che si sta facendo.
