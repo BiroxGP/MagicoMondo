@@ -916,7 +916,7 @@ pur_2:"tsMalattie 2|tsVeleni 2",pur_7:"tsMalattie 3",
 dm_1:"vdd 1;tsMagico 1;tsMistico 1",dm_2:"vp 1",dm_3:"vdd 1;tsMagico 1;tsMistico 1",dm_5:"vdd 2;tsMagico 2;tsMistico 2;tsGenerale 1",dm_6:"tsMagico 3|tsMistico 3",dm_7:"dcv 2;vdd 2",
 cn_1:"vdd 3",cn_2:"sk:Furtività 3;sk:Nascondersi 3",cn_7:"sk:Nascondersi 6;sk:Furtività 6;mov 6;ini 6;ocv 2;dcv 2",
 cp_1:"vdd 1",cp_3:"tsMagico 4",cp_4:"vdd 3",cp_5:"tsMistico 3",cp_7:"tsMagico 3",cp_10:"tsMagico 6;tsMistico 6",
-cre_4:"tsMalattie 1",ben_1:"tsGenerale 1;tsRiflesso 1",ben_2:"ocv 1",ben_3:"vp 1",ben_5:"dmg 2",ben_6:"vdd 3",
+cre_4:"tsMalattie 1",solap_5:"tsMalattie 2",ben_1:"tsGenerale 1;tsRiflesso 1",ben_2:"ocv 1",ben_3:"vp 1",ben_5:"dmg 2",ben_6:"vdd 3",
 top_1:"sk:Cercare 2",top_5:"mov 2;ini 2;tsRiflesso 2",
 chi_1:"sk:Estimo 1;sk:Cercare 1;sk:Diagnosticare 1;sk:Consapevolezza 1",chi_7:"sk:Estimo 3;sk:Cercare 3;sk:Diagnosticare 3;sk:Consapevolezza 3",
 endo_1:"STR 2",endo_2:"sk:Nascondersi 2;sk:Furtività 2",endo_3:"tsGenerale 2;tsMagico 1;tsMistico 1",endo_5:"mov 4;sk:Atletica 4;sk:Cadere 4;sk:Contorsionista 4;sk:Correre 4;sk:Nuotare 4",endo_8:"STR 4;critici 4;dmg 2",endo_9:"vdd 6;tsGenerale 4;tsMagico 3;tsMistico 3",
@@ -945,12 +945,12 @@ const MM_UNIT_RE="(rnd|round|minuti|minuto|min|ore|ora|h|giorni|giorno|gg|g|sett
 function mmUnit(u){const x=MM_UNITS.find(k=>k[0].test(u.toLowerCase()));return x?x[1]:u}
 // Le durate scritte nel testo: "2d6 rnd", "10 min/lvl", "5rndXlvl", "rnd x lvl", "1 rnd per livello", "3d6 min"…
 function mmSpellDurations(text){
-const out=[],seen={},re=new RegExp("(\\d+d\\d+|\\d+)?\\s*\\b"+MM_UNIT_RE+"(?![a-zà-ù])(\\s*(?:\\/|x|X|per)\\s*(?:lvl|livello)|[xX](?:lvl|livello))?","gi"),
+const out=[],seen={},re=new RegExp("(\\d+d\\d+(?:\\s*\\+\\s*\\d+)?|\\d+)?\\s*\\b"+MM_UNIT_RE+"(?![a-zà-ù])(\\s*(?:\\/|x|X|per)\\s*(?:lvl|livello)|[xX](?:lvl|livello))?","gi"),
 // "rndXlvl" attaccato, "lvl rnd", "Round = lvl", "per un mese/lvl"
 clean=String(text).replace(/(rnd|round|min|ore|h|g)[xX](?=l(vl|ivello))/gi,"$1 x ").replace(/(\d)(rnd|round|min|ore|gg|g|h)\b/gi,"$1 $2").replace(/per un(?: |')(mese|anno|giorno|ora)\s*\/\s*lvl/gi,"1 $1/lvl").replace(/\blvl\s+(rnd|round|min|ore)\b/gi,"$1 x lvl").replace(/\bround\s*=\s*lvl/gi,"round x lvl");
 let m;
 while((m=re.exec(clean))){
-const before=clean.slice(0,m.index),after=clean.slice(m.index+m[0].length),num=m[1]||"",per=!!m[3];
+const before=clean.slice(0,m.index),after=clean.slice(m.index+m[0].length),num=(m[1]||"").replace(/\s+/g,""),per=!!m[3];
 if(!num&&!per)continue;
 if(/[\/]\s*$/.test(before))continue; // "m/rnd", "3/g": sono ritmi, non durate
 if(/(dmg|danni|vite|vita|volte|volta|entro|dopo|invecchiamento|almeno|max|fino a|passa|età a|p\.av,?|lvl\s*x|dimentica|ringiovanire[^.;]{0,20})\s*\/?\s*$/i.test(before)||/^\s*((di )?invecchia|per tatuaggio)/i.test(after))continue;
@@ -959,19 +959,29 @@ if(!seen[key]){seen[key]=1;out.push({num,unit,per,label})}
 }
 return out
 }
+// Incantesimi che si esauriscono nel momento in cui si lanciano: niente durata.
+const MM_SPELL_NOW=new Set("al_5 al_6 al_10 fc_7 fc_10 pur_4 pur_6 pur_8 pur_9 met_5 sap_1 sap_3 sap_6 sap_8 sap_9 sap_10 cur_2 cur_3 cur_5 cur_6 cur_7 cur_9 cur_10 cre_2 cre_4 cre_5 cre_6 cre_7 cre_8 cre_9 cre_10 fd_1 fd_4 fd_5 fd_6 fd_8 fd_9 ben_7 ben_9 top_2 top_4 top_9 geo_7 pn_2 pn_6 ps_5 ps_9 rad_1 rad_2 rad_5 rad_6 rad_7 rad_8 rad_9 rad_10 at_1 at_5 at_7 of_1 of_2 of_3 of_5 of_6 of_7 of_9 ss_3 ss_4 ss_7 ss_9 ss_10 ap_7 sm_2 sm_4 sm_5 sm_7 sm_8 sm_10 nec_1 nec_4 nec_8 nec_9 nec_10 off_8 tau_1 tau_2 tau_3 tau_4 tau_6 tau_7 tau_8 tau_9 tau_10 rig_1 rig_2 rig_3 rig_4 rig_5 rig_6 rig_7 rig_8 rig_9 tc_5 tc_6 tc_7 tc_8 tc_9 solap_3 solap_5 solap_7 solap_8 solap_10 sp_5 sp_6 sp_8 sp_9 sp_10 fs_3 fs_5 fs_7 fs_10 fol_2 fol_4 fol_5 fol_6 fol_7 fol_8 fol_9 fol_10 pe_5 ma_2 ma_3 ma_4 ma_5 ma_7 ma_8 ma_9 ma_10 ill_4 ill_7 fp_4 fp_8 fp_10 tel_3 tel_5 tel_6 tel_8 cap_7 aso_3 aso_4 aso_6 aso_7 aso_8 aso_9 cm_3 cm_7 cm_8 cs_6 ep_1 ep_3 ep_5 ep_9 ep_10 ca_1 ca_2 ca_3 ca_4 ca_5 ca_7 ca_8 ca_9 run_1 run_2 run_3 run_4 run_6 run_7 run_9 run_10 piro_1 piro_4 piro_5 piro_7 piro_8 piro_10 idro_4 idro_5 idro_7 crio_6 aero_3 aero_7 aero_10 dis_3 dis_6 dis_8 dis_9 dis_10 inc_7 inc_8 inc_9 inc_10 as_4 as_5 vm_1 vm_2 vm_3 vm_4 vm_6 vm_7 vm_8 vm_9 vm_10 scs_3 st_4 st_8 st_10 svm_1 svm_2 svm_3 svm_4 svm_5 svm_6 svm_8 svm_10 cc_10 por_1 por_2 por_5 por_6 por_8 psi_3 psi_5 psi_6 psi_7 psi_8 psi_9 psi_10 vsm_1 vsm_2 vsm_3 vsm_4 vsm_5 vsm_6 vsm_7 vsm_8 vsm_10 vps_5 vps_9 vds_1 vds_2 vds_4 vds_6 vds_8 ast_3 ast_4 ast_8 ast_9 ast_10 ci_9 ci_10 va_2 va_8".split(" "));
+// Durate che il testo non scrive in modo leggibile o richiama con «vedi su» ("d:numero:unità:per livello").
+const MM_SPELL_TIME={"pur_1":"d:1:giorno:0","pur_7":"d:1:giorno:0","solap_1":"d:1:giorno:0","solap_2":"d:1:giorno:0","fs_1":"d:1:giorno:0","cre_1":"d:1:giorno:0","top_3":"d:1:giorno:0","top_6":"d:1:giorno:0","vds_3":"d:1:giorno:0","geo_1":"d:1:giorno:0","geo_3":"d:1:giorno:0","crio_3":"d:1:giorno:0","pur_2":"d:1:giorno:0 instant","vds_5":"g","inc_2":"perm","inc_3":"perm","inc_4":"perm","vds_7":"perm","ci_5":"perm","pe_7":"perm","pe_10":"perm","fp_6":"perm","fp_9":"perm","top_7":"perm","top_10":"perm","fs_4":"perm","ca_10":"perm","fs_8":"perm","nec_3":"d:12:ore:0","nec_6":"d:12:ore:0 perm","cn_7":"d:1:ore:1","cn_9":"d:1:ore:1","idro_6":"abort","cc_9":"abort","cm_2":"instant abort","cm_4":"instant abort","cm_6":"instant abort","asd_8":"instant abort","asd_10":"instant abort","ap_10":"instant","at_10":"now","rig_10":"now","cur_8":"now","idro_3":"std now","aso_10":"d:7:round:0 instant","eva_5":"d:1:round:1 instant","eva_9":"d:1:round:1 instant","ci_1":"d:5:round:1 instant","ci_2":"d:5:round:1 instant","ci_3":"d:10:round:1","ci_4":"d:5:minuti:1 instant","va_3":"d:2:round:1 instant","ci_7":"conc d:4:round:1 instant","al_8":"d:10:minuti:1","fc_5":"d:10:minuti:1","sap_7":"conc","vps_6":"conc","chi_4":"conc d:5:round:1 instant","chi_6":"conc d:5:round:1 instant","chi_7":"conc d:5:round:1 instant","se_2":"conc d:5:round:1 instant","se_3":"conc d:5:round:1 instant","se_4":"conc d:5:round:1 instant","se_7":"conc d:5:round:1 instant","se_8":"conc d:5:round:1 instant","sf_6":"conc d:5:round:1 instant","piro_6":"conc d:1:round:1","crio_8":"conc d:1:round:1","aero_2":"conc d:1:round:1","aero_8":"conc d:1:round:1 instant","por_7":"d:2:minuti:1","por_10":"d:5:minuti:1","scs_7":"conc d:3d6:minuti:0 instant","dm_3":"conc d:2d6:round:0 instant","ap_9":"conc d:3:minuti:1","ill_5":"conc d:3:minuti:1"};
 // Come si può lanciare: concentrazione, a tempo, instant, abort, permanente; se non c'è scritto niente, immediato o 3d6 round.
 function mmSpellModes(ls,sp){
 const d=sp.description,modes=[],add=(id,label,x={})=>{if(!modes.some(m=>m.id===id))modes.push({id,label,...x})};
 if(ls.id==="flusso_circoli_protezione"){add("t0","Attivo: 1 round × livello",{dur:{num:"1",unit:"round",per:!0}});add("t1","Passivo: 1 ora × livello",{dur:{num:"1",unit:"ore",per:!0}});add("instant","Instant (1 round)");return modes}
 if(sp.level>=11){sp.level===15?add("t0","1 minuto × livello",{dur:{num:"1",unit:"minuti",per:!0}}):add("now","Incantesimo");return modes}
+const std={id:"std",label:"A tempo: 3d6 round (standard)",dur:{num:"3d6",unit:"round",per:!1}},fixed=MM_SPELL_TIME[sp.id];
+if(fixed){for(const tk of fixed.split(" ")){
+if(tk==="std")add(std.id,std.label,{dur:std.dur});
+else if(tk==="g")add("t0","Tutta la giocata");
+else if(tk.indexOf("d:")===0){const[,num,unit,per]=tk.split(":");add("t0",num+" "+unit+(per==="1"?" × livello":""),{dur:{num,unit,per:per==="1"}})}
+else add(tk,{now:"Effetto immediato",conc:"Concentrazione",perm:"Permanente",instant:"Instant",abort:"Abort"}[tk])
+}return modes}
 const mine=d.replace(/spezza la\s*\(\s*C\s*\)/gi,""),conc=/\(\s*(P\s*\/\s*)?C\s*\)|concentra(ndosi|to|zione)/i.test(mine),perm=/\(\s*P(\s*\/\s*C)?\s*\)|permanente\s+(o|oppure)\b|[,;]\s*permanente|\bè permanente|^permanente/i.test(d),instant=/\binstant\b/i.test(d),abort=/\babort\b/i.test(d),durs=mmSpellDurations(d),starts=/^\s*instant\b/i.test(d);
 if(conc)add("conc","Concentrazione");
 durs.forEach((x,k)=>add("t"+k,x.label,{dur:x}));
 if(perm)add("perm","Permanente");
 if(!conc&&!durs.length&&!perm&&!starts){
-const quick=!MM_SPELL_FX[sp.id]&&/\d+d\d+|\bcura\b|rivela|identifica|teletrasport|localizza|resuscita|annulla|rimuove|uccide|infligge|evoca un|genera un|riduce di/i.test(d),
-now={id:"now",label:"Effetto immediato"},std={id:"std",label:"A tempo: 3d6 round (standard)",dur:{num:"3d6",unit:"round",per:!1}};
-for(const x of quick?[now,std]:[std,now])add(x.id,x.label,x.dur?{dur:x.dur}:{})
+if(!MM_SPELL_NOW.has(sp.id))add(std.id,std.label,{dur:std.dur});
+add("now","Effetto immediato")
 }
 if(instant){starts&&!conc&&!durs.length?modes.unshift({id:"instant",label:"Instant"}):add("instant","Instant")}
 if(abort)add("abort","Abort");
@@ -993,7 +1003,7 @@ if(!seen[key]){seen[key]=1;out.push({n,sides,plus,heal,label,src:m[0]})}
 }
 return out
 }
-function mmSpellHeals(sp){return/\bcur[ae]\b[^.;]{0,30}(\d+d\d+|\d+\s*vit)|\bcura\b[^.;]{0,12}\b\d+d\d+|raggio curativo|\bcura 1 vita/i.test(sp.description)}
+function mmSpellHeals(sp){return/\bcur[ae]\b[^.;]{0,30}(\d+d\d+|\d+\s*vit)|\bcura\b[^.;]{0,12}\b\d+d\d+|raggio curativo|\bcura 1 vita|\be cura 1\s*$/i.test(sp.description)}
 function mmSpellMulti(ls,sp){return/bersagli\b|\btarget\b.*\blvl|per livello|lvl livelli|due bersagli|tre bersagli|tutti gli|alleati|gruppo|x ?lvl bersagli|raggi\b/i.test(sp.description+" "+(ls.note||""))}
 function mmSpellSelf(ls,sp){return/sempre l'Usufruitore/i.test(ls.note||"")||/\bsolo U\b/i.test(sp.description)||/^\s*(instant[,:]?\s*)?l'(u\.?|usufruitore)[^.;,:]{0,25}\b(guadagna|ha\b|beneficia|ottiene|crea intorno)/i.test(sp.description)}
 function mmSpellMods(sp,power,ceil){
@@ -1174,8 +1184,8 @@ mmClassHas(o,/Furia magica/i)?"Furia magica: +10% in tabella critici":""
 ].filter(Boolean),
 dcv=1+n("assetto"),
 rollDur=()=>{const d=curMode.dur;if(mode==="conc")return"Concentrazione";if(mode==="perm")return"Permanente";if(!d)return curMode.label;
-let base=1,shown="";const m=String(d.num).match(/^(\d+)d(\d+)$/);
-if(m){const r=Array.from({length:Number(m[1])},()=>mmRoll(Number(m[2])));base=r.reduce((a,b)=>a+b,0);shown=d.num+" = "+base}else if(d.num)base=Number(d.num);
+let base=1,shown="";const m=String(d.num).match(/^(\d+)d(\d+)(?:\+(\d+))?$/);
+if(m){const r=Array.from({length:Number(m[1])},()=>mmRoll(Number(m[2])));base=r.reduce((a,b)=>a+b,0)+Number(m[3]||0);shown=d.num+" = "+base}else if(d.num)base=Number(d.num);
 const total=Math.max(1,Math.floor(base*(d.per?lv:1)*durMult+1e-9));
 return total+" "+d.unit+(shown||d.per||durMult>1?" ("+[shown,d.per?"× livello "+lv:"",durMult>1?"durata +"+Math.round((durMult-1)*100)+"%":""].filter(Boolean).join(", ")+")":"")},
 send=(content,color,fields)=>{setSt("Invio a Discord...");mmSendDiscord(mmHookFor(o.id),{username:o.name||"Personaggio",content,embeds:[{color,fields:fields.slice(0,10)}]}).then(x=>setSt(x.ok?"Inviato su Discord ✓":x.reason))},
@@ -1191,7 +1201,7 @@ onCast({poolKey:pmKey,pm:leftPm,conc:ok&&mode==="conc"?{spell:sp.id,name:sp.name
 setRes({r,ok,fumble,short,color:fumble?10038562:oc.color,target,cost,leftPm:pool?mmR2(pool.total-cost):leftPm,durText,tsText,endsConc,rtext});
 const fields=[{name:"Modalità",value:curMode.label+(asMeta?" · instant aggiuntivo ("+metaName+")":""),inline:!0},{name:"Punti magia",value:(cost?"−"+cost:"nessun costo (Maestria)")+(pool?" ("+realm+": "+mmFmt(Math.max(0,pool.total-cost))+")":""),inline:!0},{name:"Soglia",value:mmFmt(base)+" − "+sp.level+" liv"+(paid?" − "+2*paid+" raise":"")+(wi.mod?" "+mmDelta(wi.mod)+" ferite":"")+(talent?" +"+talent+" talenti":"")+(mod?" "+mmDelta(mod)+" mod.":"")+" = "+mmFmt(target),inline:!1}];
 if(spent)fields.push({name:"Raise "+spent+(free?" ("+free+" gratis)":""),value:(forced?"3 per l'incantesimo superiore"+(rtext.length?"; ":""):"")+rtext.join(", ")||"gratis",inline:!1});
-if(ok){if(tsText)fields.push({name:"Tiro salvezza",value:tsText,inline:!1});if(!instantLike&&mode!=="now")fields.push({name:"Durata",value:durText,inline:!0});if(notes.length)fields.push({name:"Effetti dei raise e dei talenti",value:notes.join(" · "),inline:!1});fields.push({name:"Incantesimo",value:sp.description.slice(0,900),inline:!1})}
+if(ok){if(tsText)fields.push({name:"Tiro salvezza",value:tsText,inline:!1});if(!instantLike&&mode!=="now")fields.push({name:"Durata",value:durText,inline:!0});if(mode==="now"&&mmSpellMods(sp,power,ceil).length)fields.push({name:"Bonus del momento",value:mmHerbNowText(mmSpellMods(sp,power,ceil)),inline:!0});if(notes.length)fields.push({name:"Effetti dei raise e dei talenti",value:notes.join(" · "),inline:!1});fields.push({name:"Incantesimo",value:sp.description.slice(0,900),inline:!1})}
 if(endsConc)fields.push({name:"Concentrazione",value:"Termina quella su "+endsConc,inline:!1});
 send("**"+(o.name||"Personaggio")+"** lancia **"+sp.name+"** ("+ls.name+", liv. "+sp.level+")\n🎲 Tiro **"+r+"** su **"+mmFmt(target)+"**\n**"+short+"**",fumble?10038562:oc.color,fields)
 },
@@ -1234,7 +1244,7 @@ i.jsx("div",{style:{display:"flex",flexWrap:"wrap",gap:"6px"},children:targets.m
 i.jsx("button",{type:"button",className:"mms-b go",disabled:busy,onClick:applyHeal,children:busy?"Invio…":"Applica la cura"}),
 i.jsx("div",{className:"mms-note",children:"Toglie i danni a partire dalle caselle più gravi (non i ■). Sugli altri PG si applica quando hanno la scheda aperta e sbloccata."})]}):i.jsx("div",{className:"mms-note",children:"Ognuno segna le vite curate sulla propria scheda."}),
 healMsg&&i.jsx("div",{style:{fontWeight:800,color:"#166534"},children:healMsg})]}),
-instantLike?i.jsx("div",{className:"mms-note",children:"Lancio instant: vale solo per l'azione in corso, non si applicano effetti con durata."}):i.jsx("button",{type:"button",className:"mms-b go",style:{padding:"10px"},onClick:openFx,children:"✨ Applica l'effetto ai bersagli"})]}),
+instantLike?i.jsx("div",{className:"mms-note",children:"Lancio instant: vale solo per l'azione in corso, non si applicano effetti con durata."}):mode==="now"?(mmSpellMods(sp,power,ceil).length?i.jsxs("div",{className:"mma-bonus",children:["Bonus del momento: "+mmHerbNowText(mmSpellMods(sp,power,ceil)),i.jsx("div",{style:{fontWeight:500},children:"Effetto immediato: non resta come effetto a tempo."})]}):i.jsx("div",{className:"mms-note",children:"Effetto immediato: non ha durata, non c'è niente da applicare a tempo."})):i.jsx("button",{type:"button",className:"mms-b go",style:{padding:"10px"},onClick:openFx,children:"✨ Applica l'effetto ai bersagli"})]}),
 st&&i.jsx("div",{className:"mms-note",children:st}),
 i.jsxs("div",{style:{display:"flex",gap:"8px"},children:[i.jsx("button",{type:"button",className:"mms-b",style:{flex:1},onClick:onBack,children:"← Altro incantesimo"}),i.jsx("button",{type:"button",className:"mms-b",style:{flex:1},onClick:()=>{setRes(null);setRolls([]);setSt("");setHealMsg("")},children:"Rilancia questo"})]})]})
 }
