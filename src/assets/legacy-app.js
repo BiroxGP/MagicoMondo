@@ -973,10 +973,10 @@ if(fixed){for(const tk of fixed.split(" ")){
 if(tk==="std")add(std.id,std.label,{dur:std.dur});
 else if(tk==="g")add("t0","Tutta la giocata");
 else if(tk.indexOf("d:")===0){const[,num,unit,per]=tk.split(":");add("t0",num+" "+unit+(per==="1"?" × livello":""),{dur:{num,unit,per:per==="1"}})}
-else add(tk,{now:"Effetto immediato",conc:"Continua (concentrazione)",perm:"Permanente",instant:"Instant",abort:"Abort"}[tk])
+else add(tk,{now:"Effetto immediato",conc:"Concentrazione",perm:"Permanente",instant:"Instant",abort:"Abort"}[tk])
 }return modes}
 const mine=d.replace(/spezza la\s*\(\s*C\s*\)/gi,""),conc=/\(\s*(P\s*\/\s*)?C\s*\)|concentra(ndosi|to|zione)/i.test(mine),perm=/\(\s*P(\s*\/\s*C)?\s*\)|permanente\s+(o|oppure)\b|[,;]\s*permanente|\bè permanente|^permanente/i.test(d),instant=/\binstant\b/i.test(d),abort=/\babort\b/i.test(d),durs=mmSpellDurations(d),starts=/^\s*instant\b/i.test(d);
-if(conc)add("conc","Continua (concentrazione)");
+if(conc)add("conc","Concentrazione");
 durs.forEach((x,k)=>add("t"+k,x.label,{dur:x}));
 if(perm)add("perm","Permanente");
 if(!conc&&!durs.length&&!perm&&!starts){
