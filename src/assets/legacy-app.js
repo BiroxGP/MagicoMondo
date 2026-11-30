@@ -1353,7 +1353,13 @@ const MM_HERBS=[
 [6,"Frutto tripartito di Isolaria","R","coste di isole","ES","macerare in aceto","+1 TS e VDD","4d6 round",{m:"tsGenerale 1;vdd 1"}],
 [6,"Latte di Lamba","R","cascate","PR","bollire fino a farne cera","conferisce AP a un'arma","1d6 colpi"],
 [6,"Polline di Loto Grigio","R","laghi salati","AU","insufflare","riduce lo svenimento di 1d6-1 round","immediata"],
-[6,"(Fungo) Trugugulogugulo","R","paludi infestate di fantasmi","PR","ingoiare intero","delirante, 11 px; check FRE-4: se fallisce -1 FRE","9d6 ore/perm"]
+[6,"(Fungo) Trugugulogugulo","R","paludi infestate di fantasmi","PR","ingoiare intero","delirante, 11 px; check FRE-4: se fallisce -1 FRE","9d6 ore/perm"],
+[1,"Polline di Carabarco","R","macchia costiera","ALL","nessuna","decuplica le dimensioni di qualunque insetto","",{"nofx":1}],
+[2,"Spaccamente","NC","spiagge a ciottoli","ALL","naturale o tintura","al naturale -2 EGO; in tintura detossificata +1 EGO","2d6 ore (naturale), 1d6 ore (tintura)",{"alt":[["Al naturale","-2 EGO","2d6 ore"],["Tintura detossificata","+1 EGO","1d6 ore"]]}],
+[3,"Alga Rabatta","C","acque calde","ALL","estratto","Veleno «B»: +1 dmg, -4 TS veleni, chi è colpito subisce +33% danni da Essenza","2d6 ore",{"p":"B"}],
+[4,"Lichigliana","NC","tronchi di arbusti su dune","ALL","polverizzare","permette di respirare sott'acqua (tripletta: 20+ENEx2 minuti); alla fine strizzoni, -1 a tutti i roll per il resto del giorno","10+ENE minuti",{"ene":[10,1,20,2],"end":1,"c":"poi -1 a tutti i roll"}],
+[5,"Alga Nera di Thule","R","acque fredde","ALL","estratto","Veleno «D»: +2d6 dmg e confusione -2 a tutti i roll (TS veleni dimezza)","",{"p":"D"}],
+[6,"Lagrima di Froggolone","NC","spiagge","ALL","tintura con resina di pino","colla ultra-adesiva, staccabile con movimenti perpendicolari: +4 a scalare e simili","",{"m":"sk:Atletica 4","c":"scalare e simili"}]
 ];
 const MM_HERB_BOT=[1,3,5,7,9,11];
 const MM_GINEPRO=11; // numero di «(Fungo) San Ginepro» nell'elenco (da 1)
@@ -1401,30 +1407,37 @@ const r=Array.from({length:Number(m[1])},()=>mmRoll(Number(m[2]))),base=Math.max
 return total+" "+m[5]+" ("+t.slice(0,t.length-m[5].length).trim()+(mult>1?", +50%":"")+")"
 }
 function mmHerbMods(h,times){return h&&h.m?h.m.split(";").map(p=>{const at=p.lastIndexOf(" ");return{k:p.slice(0,at),v:Number(p.slice(at+1))*times}}):[]}
-function MmHerbModal({character:o,bot,people,start,onLoadPeople,onCommit,onSend,onHeal,onRollPrep,onRollNow,onClose}){
+function MmHerbModal({character:o,ene,bot,people,start,onLoadPeople,onCommit,onSend,onHeal,onRollPrep,onRollNow,onClose}){
 const stock=(o.herbsLog||[]).map(mmHerbFresh),
 [tab,setTab]=Se.useState(start||(stock.some(e=>mmHerbQty(e)>0)?"stock":"cat")),[act,setAct]=Se.useState(null),
 [q,setQ]=Se.useState(""),[lv,setLv]=Se.useState(0),[season,setSeason]=Se.useState(""),[mine,setMine]=Se.useState(!1),[note,setNote]=Se.useState(""),
-[triple,setTriple]=Se.useState(!1),[who,setWho]=Se.useState([]),[withFx,setWithFx]=Se.useState(!0),[direct,setDirect]=Se.useState(!1),[gin,setGin]=Se.useState(!1),[give,setGive]=Se.useState(1),[res,setRes]=Se.useState(null),[st,setSt]=Se.useState(""),[busy,setBusy]=Se.useState(!1),
+[triple,setTriple]=Se.useState(!1),[who,setWho]=Se.useState([]),[withFx,setWithFx]=Se.useState(!0),[direct,setDirect]=Se.useState(!1),[gin,setGin]=Se.useState(!1),[give,setGive]=Se.useState(1),[res,setRes]=Se.useState(null),[st,setSt]=Se.useState(""),[busy,setBusy]=Se.useState(!1),[alt,setAlt]=Se.useState(0),
 entry=act&&stock.find(e=>e.id===act.id),h=mmHerbOf(entry),
 setStock=l=>onCommit({herbsLog:l}),
 bump=(e,d)=>setStock(stock.map(x=>x.id===e.id?{...x,qty:String(Math.max(0,mmHerbQty(x)+d))}:x)),
-open=(kind,e)=>{setAct({kind,id:e.id,name:e.name});setTriple(!1);setWho(kind==="use"?[{id:o.id,name:o.name}]:[]);setWithFx(!0);setDirect(!1);setGin(!1);setGive(1);setRes(null);setSt("");setNote("");onLoadPeople()},
+open=(kind,e)=>{setAct({kind,id:e.id,name:e.name});setTriple(!1);setWho(kind==="use"?[{id:o.id,name:o.name}]:[]);setWithFx(!0);setDirect(!1);setGin(!1);setGive(1);setAlt(0);setRes(null);setSt("");setNote("");onLoadPeople()},
 back=()=>{setAct(null);setRes(null);setNote("")},
 chip=(key,on,label,fn,disabled)=>i.jsx("button",{type:"button",className:"mms-b"+(on?" on":""),"aria-pressed":on,disabled,onClick:fn,children:(on?"✓ ":"")+label},key),
 head=(title,sub)=>i.jsxs("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"flex-start",gap:"8px"},children:[i.jsxs("div",{style:{minWidth:0},children:[i.jsx("strong",{style:{fontSize:"15px"},children:title}),sub&&i.jsx("div",{className:"mms-note",children:sub})]}),i.jsx("button",{type:"button","data-nav":"1",className:"mms-b",onClick:onClose,children:"Chiudi"})]}),
 // ---- uso di un'erba ----
 per=triple?3:1,qty=mmHerbQty(entry),needed=per*Math.max(1,who.length),
 gEntry=stock.find(e=>{const x=mmHerbOf(e);return x&&x.n===MM_GINEPRO&&mmHerbQty(e)>0}),
-durText0=h?h.dur:entry?entry.duration:"",lasting=!/^immediata$|vedi altra/i.test(String(durText0||"").trim()),
+pickAlt=h&&h.alt?h.alt[alt]||h.alt[0]:null,
+durText0=pickAlt?pickAlt[2]:h?h.dur:entry?entry.duration:"",lasting=!/^immediata$|vedi altra/i.test(String(durText0||"").trim()),
 isPoison=!!(h&&h.p),
+hasFx=lasting&&!isPoison&&!(h&&h.nofx),
+// durata che dipende dall'ENE di chi la prende: «10+ENE minuti»
+eneForm=h&&h.ene?(triple?h.ene[2]+"+ENEx"+h.ene[3]:h.ene[0]+"+ENE"+(h.ene[1]>1?"x"+h.ene[1]:""))+" minuti":"",
+endText=h&&h.end?"Alla fine dell'effetto: strizzoni, −"+h.end*(triple?2:1)+" a tutti i roll per il resto del giorno (da aggiungere a mano).":"",
 nowMods=!lasting&&!isPoison?mmHerbMods(h,triple?2:1):[],
 use=()=>{
 if(!entry||!who.length||qty<needed)return;setBusy(!0);
-const times=triple?2:1,name=entry.name,useGin=gin&&gEntry&&(!h||h.n!==MM_GINEPRO),durText=mmHerbDuration(durText0,useGin?1.5:1),
+const times=triple?2:1,name=entry.name,useGin=gin&&gEntry&&(!h||h.n!==MM_GINEPRO),onlyMe=who.every(p=>p.id===o.id),myMin=h&&h.ene?Math.floor((triple?h.ene[2]+h.ene[3]*(Number(ene)||0):h.ene[0]+h.ene[1]*(Number(ene)||0))*(useGin?1.5:1)):0,
+durText=h&&h.ene?(onlyMe?myMin+" minuti ("+eneForm+", ENE "+(Number(ene)||0)+(useGin?", +50%":"")+")":eneForm+(useGin?" (+50%)":"")+(who.some(p=>p.id===o.id)?" · per te "+myMin:"")):mmHerbDuration(durText0,useGin?1.5:1),
 healSpec=h&&h.h,rolled=healSpec?(()=>{const m=healSpec.match(/^(\d+)d(\d+)$/);if(!m)return{text:healSpec,total:Number(healSpec)*times};const r=Array.from({length:Number(m[1])},()=>mmRoll(Number(m[2])));return{text:healSpec+" ["+r.join(", ")+"]",total:r.reduce((a,b)=>a+b,0)*times}})():null,
 mods=mmHerbMods(h,times),others=who.filter(p=>p.id!==o.id),self=who.some(p=>p.id===o.id),
-effect=withFx&&lasting&&!isPoison?{id:"erba_"+(h?h.n:mmHerbKey(name).slice(0,30)),name:(name+(h&&h.c?" ("+h.c+")":"")+(triple?" ×2":"")).slice(0,60),dur:durText.slice(0,60),mods,free:!0}:null;
+cond=pickAlt?pickAlt[1]:h&&h.c?(h.end&&triple?h.c.replace("-"+h.end,"-"+h.end*2):h.c):"",
+effect=withFx&&hasFx?{id:"erba_"+(h?h.n:mmHerbKey(name).slice(0,30)),name:(name+(cond?" ("+cond+")":"")+(triple?" ×2":"")).slice(0,60),dur:durText.slice(0,60),mods,free:!0}:null;
 let list=stock.map(x=>x.id===entry.id?{...x,qty:String(qty-needed)}:x);
 if(useGin)list=list.map(x=>x.id===gEntry.id?{...x,qty:String(mmHerbQty(x)-1)}:x);
 setStock(list);
@@ -1433,8 +1446,10 @@ if(effect)jobs.push(onSend(effect,{self,to:others}));
 if(rolled&&direct)jobs.push(onHeal({name},rolled.total,who));
 Promise.all(jobs).then(msgs=>{setBusy(!1);
 const lines=msgs.filter(Boolean);
-setRes({durText,rolled,left:qty-needed,lines,useGin,now:nowMods,self,names:who.map(p=>p.id===o.id?"te":p.name).join(", ")});
+setRes({durText,altText:pickAlt?pickAlt[0]+": "+pickAlt[1]+(triple?" ×2":""):"",endText,rolled,left:qty-needed,lines,useGin,now:nowMods,self,names:who.map(p=>p.id===o.id?"te":p.name).join(", ")});
 const fields=[{name:"Dose",value:(triple?"Tripletta (effetto e malus doppi)":"Singola")+" · usate "+needed,inline:!0},{name:"Su",value:who.map(p=>p.name).join(", "),inline:!0},{name:"Effetto",value:entry.effect||"—",inline:!1}];
+if(pickAlt)fields.push({name:"Preparazione scelta",value:pickAlt[0]+": "+pickAlt[1]+(triple?" ×2":""),inline:!0});
+if(endText)fields.push({name:"Alla fine",value:endText,inline:!1});
 if(durText)fields.push({name:"Durata",value:durText+(useGin?" (con San Ginepro)":""),inline:!0});
 if(nowMods.length)fields.push({name:"Bonus al tiro di adesso",value:mmHerbNowText(nowMods),inline:!0});
 if(rolled)fields.push({name:"Cura",value:rolled.text+(triple?" ×2":"")+" = "+rolled.total,inline:!0});
@@ -1453,10 +1468,12 @@ const targets=[{id:o.id,name:"Io"},...(people||[])];
 body=res?[head(entry.name,"Usata"),
 i.jsxs("div",{className:"mmc-prev",children:[
 i.jsx("div",{style:{fontWeight:800},children:entry.effect}),
+res.altText&&i.jsx("div",{className:"mma-bonus",children:res.altText}),
 res.durText&&i.jsx("div",{className:"mms-line",children:[i.jsx("span",{children:"Durata"+(res.useGin?" (con San Ginepro)":"")},"a"),i.jsx("strong",{style:{textAlign:"right"},children:res.durText},"b")]}),
 res.rolled&&i.jsx("div",{className:"mms-line",children:[i.jsx("span",{children:"Cura "+res.rolled.text+(triple?" ×2":"")},"a"),i.jsx("strong",{style:{fontSize:"18px"},children:res.rolled.total},"b")]}),
 res.rolled&&!direct&&i.jsx("div",{className:"mms-note",children:"Ognuno segna le vite curate sulla propria scheda."}),
 isPoison&&i.jsx("div",{className:"mms-warn",style:{margin:0},children:"Veleno "+h.p+": lo gestisce il master."}),
+res.endText&&i.jsx("div",{className:"mms-warn",style:{margin:0},children:res.endText}),
 res.lines.map((l,j)=>i.jsx("div",{style:{fontWeight:800,color:"#166534"},children:l},j)),
 res.now&&res.now.length>0&&i.jsxs("div",{className:"mma-bonus",children:["Vale per il tiro di adesso: "+mmHerbNowText(res.now),i.jsx("div",{style:{fontWeight:500},children:"Chi la prende lo aggiunge al tiro che sta facendo: non resta come effetto."})]}),
 res.self&&(res.now||[]).filter(x=>MM_TSL.some(t=>t[0]===x.k)).map(x=>i.jsx("button",{type:"button",className:"mms-b go",onClick:()=>onRollNow(x.k,x.v,entry.name),children:"🎲 Tira il tuo "+mmHerbNowText([x])},x.k)),
@@ -1469,13 +1486,16 @@ i.jsx("div",{className:"mms-ms",style:{margin:"2px 0"},children:"Preparazione (s
 i.jsxs("div",{style:{display:"flex",gap:"6px",flexWrap:"wrap"},children:[i.jsx("button",{type:"button",className:"mms-b",onClick:()=>onRollPrep("bot"),children:"🎲 Botanica (preparazioni)"}),i.jsx("button",{type:"button",className:"mms-b",onClick:()=>onRollPrep("tec"),children:"🎲 Tecnica"})]}),
 i.jsx("div",{className:"mms-ms",style:{margin:"4px 0 2px"},children:"Dose"}),
 i.jsxs("div",{style:{display:"flex",gap:"6px",flexWrap:"wrap"},children:[chip("one",!triple,"Singola",()=>setTriple(!1)),chip("tri",triple,"Tripletta (3): effetto e malus doppi",()=>setTriple(!0),qty<3)]}),
+h&&h.alt&&i.jsx("div",{className:"mms-ms",style:{margin:"4px 0 2px"},children:"Come la prendi"}),
+h&&h.alt&&i.jsx("div",{style:{display:"flex",gap:"6px",flexWrap:"wrap"},children:h.alt.map((x,k)=>chip("a"+k,alt===k,x[0]+": "+x[1]+" · "+x[2],()=>setAlt(k)))}),
 i.jsx("div",{className:"mms-ms",style:{margin:"4px 0 2px"},children:"Chi la prende"}),
 i.jsx("div",{style:{display:"flex",gap:"6px",flexWrap:"wrap"},children:targets.map(p=>chip(p.id,who.some(t=>t.id===p.id),p.name||"PG senza nome",()=>setWho(who.some(t=>t.id===p.id)?who.filter(t=>t.id!==p.id):[...who,{id:p.id,name:p.id===o.id?o.name:p.name}])))}),
 isPoison&&i.jsx("div",{className:"mms-warn",style:{margin:0},children:"Veleno "+h.p+": si segnano solo le dosi usate, il resto lo gestisce il master."}),
 nowMods.length>0&&i.jsx("div",{className:"mma-bonus",children:"Si somministra al momento del tiro: "+mmHerbNowText(nowMods)+" vale solo per quello."}),
-lasting&&!isPoison&&i.jsxs("label",{className:"mmc-check",children:[i.jsx("input",{type:"checkbox",checked:withFx,onChange:e=>setWithFx(e.target.checked)}),i.jsx("span",{children:"Aggiungi l'effetto temporaneo"+(h&&h.m?"":" (solo nome e durata)")})]}),
+endText&&i.jsx("div",{className:"mms-warn",style:{margin:0},children:endText}),
+hasFx&&i.jsxs("label",{className:"mmc-check",children:[i.jsx("input",{type:"checkbox",checked:withFx,onChange:e=>setWithFx(e.target.checked)}),i.jsx("span",{children:"Aggiungi l'effetto temporaneo"+(h&&h.m?"":" (solo nome e durata)")})]}),
 h&&h.h&&i.jsxs("label",{className:"mmc-check",children:[i.jsx("input",{type:"checkbox",checked:direct,onChange:e=>setDirect(e.target.checked)}),i.jsx("span",{children:"Cura direttamente i bersagli (altrimenti a mano)"})]}),
-lasting&&gEntry&&(!h||h.n!==MM_GINEPRO)&&i.jsxs("label",{className:"mmc-check",children:[i.jsx("input",{type:"checkbox",checked:gin,onChange:e=>setGin(e.target.checked)}),i.jsx("span",{children:"Con San Ginepro: durata +50% (usa 1 sua dose)"})]}),
+lasting&&String(durText0||"").trim()&&gEntry&&(!h||h.n!==MM_GINEPRO)&&i.jsxs("label",{className:"mmc-check",children:[i.jsx("input",{type:"checkbox",checked:gin,onChange:e=>setGin(e.target.checked)}),i.jsx("span",{children:"Con San Ginepro: durata +50% (usa 1 sua dose)"})]}),
 qty<needed&&i.jsx("div",{className:"mms-warn",style:{margin:0},children:"Servono "+needed+" dosi, ne hai "+qty+"."}),
 i.jsxs("div",{style:{display:"flex",gap:"8px"},children:[i.jsx("button",{type:"button",className:"mms-b",onClick:back,children:"← Indietro"}),i.jsx("button",{type:"button",className:"mms-b go",style:{flex:1,padding:"11px",fontSize:"14px"},disabled:busy||!who.length||qty<needed,onClick:use,children:busy?"Un attimo…":"🌿 Usa ("+needed+(needed===1?" dose":" dosi")+")"})]})]
 }else if(entry&&act.kind==="give"){
@@ -1764,7 +1784,7 @@ info.note&&i.jsx("div",{className:"mms-note",children:info.note}),
 info.markName&&i.jsxs("div",{style:{display:"flex",alignItems:"center",gap:"8px",borderTop:"1px solid #e2e8f0",paddingTop:"8px"},children:[i.jsx("span",{style:{flex:1,fontWeight:800},children:mmMarkText(o,info.markName)}),i.jsx("button",{className:"mms-b",title:"Togli una X",onClick:()=>d(mmSkillAddX(o,info.markName,-1)),children:"− X"}),i.jsx("button",{className:"mms-b",title:"Segna una X",onClick:()=>d(mmSkillAddX(o,info.markName,1)),children:"＋ X"})]}),
 i.jsxs("div",{style:{display:"flex",gap:"8px"},children:[i.jsx("button",{className:"mms-b go",style:{flex:1},onClick:()=>{openDlg({mods:[{k:info.add,v:""}]});setInfo(null)},children:"＋ Bonus / malus qui"}),i.jsx("button",{"data-nav":"1",className:"mms-b",onClick:()=>setInfo(null),children:"Chiudi"})]})]})}),
 roll&&roll.t==="cast"&&i.jsx(MmCastModal,{character:o,magic,pools,people,onLoadPeople:loadPeople,onCommit:commit,onCast,onEffect:openDlg,onHeal,onClose:close}),
-herbs&&i.jsx(MmHerbModal,{character:o,bot:herbBot,people,start:herbs==="cat"?"cat":null,onLoadPeople:loadPeople,onCommit:commit,onSend:onHerbSend,onHeal,onRollPrep:herbRoll,onRollNow:herbNow,onClose:()=>setHerbs(null)}),
+herbs&&i.jsx(MmHerbModal,{character:o,ene:eo.attributes.ENE,bot:herbBot,people,start:herbs==="cat"?"cat":null,onLoadPeople:loadPeople,onCommit:commit,onSend:onHerbSend,onHeal,onRollPrep:herbRoll,onRollNow:herbNow,onClose:()=>setHerbs(null)}),
 dlg&&i.jsx(MmFxDialog,{init:dlg,groups,people,onClose:()=>setDlg(null),onSave:saveEffect},dlg.id||"new"),
 ask&&i.jsx("div",{className:"mms-ov",onClick:()=>setAsk(null),children:i.jsxs("div",{className:"mms-dlg",style:{maxWidth:"340px"},onClick:e=>e.stopPropagation(),children:[i.jsx("strong",{style:{fontSize:"14px"},children:"Togliere «"+ask.name+"»?"}),i.jsx("div",{children:(ask.off?"È attivo solo su: ":"È attivo su di te e su: ")+ask.to.map(x=>x.name).join(", ")+"."}),i.jsx("button",{className:"mms-b go",onClick:()=>rmEveryone(ask),children:"Togli a tutti"}),!ask.off&&i.jsx("button",{className:"mms-b",onClick:()=>{saveFx(ownNow().map(x=>x.id===ask.id?{...x,off:!0}:x));setAsk(null)},children:"Toglilo solo a me"}),i.jsx("button",{className:"mms-b",onClick:()=>setAsk(null),children:"Annulla"})]})}),
 roll&&roll.t==="dice"&&i.jsx(MmDiceModal,{character:o,onClose:close}),
