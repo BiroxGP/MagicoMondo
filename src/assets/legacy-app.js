@@ -1354,12 +1354,12 @@ const MM_HERBS=[
 [6,"Latte di Lamba","R","cascate","PR","bollire fino a farne cera","conferisce AP a un'arma","1d6 colpi"],
 [6,"Polline di Loto Grigio","R","laghi salati","AU","insufflare","riduce lo svenimento di 1d6-1 round","immediata"],
 [6,"(Fungo) Trugugulogugulo","R","paludi infestate di fantasmi","PR","ingoiare intero","delirante, 11 px; check FRE-4: se fallisce -1 FRE","9d6 ore/perm"],
-[1,"Polline di Carabarco","R","macchia costiera","ALL","nessuna","decuplica le dimensioni di qualunque insetto","",{"nofx":1}],
+[1,"Polline di Carabarco","R","macchia costiera","PR/ES","nessuna","decuplica le dimensioni di qualunque insetto","",{"nofx":1}],
 [2,"Spaccamente","NC","spiagge a ciottoli","ALL","naturale o tintura","al naturale -2 EGO; in tintura detossificata +1 EGO","2d6 ore (naturale), 1d6 ore (tintura)",{"alt":[["Al naturale","-2 EGO","2d6 ore"],["Tintura detossificata","+1 EGO","1d6 ore"]]}],
-[3,"Alga Rabatta","C","acque calde","ALL","estratto","Veleno «B»: +1 dmg, -4 TS veleni, chi è colpito subisce +33% danni da Essenza","2d6 ore",{"p":"B"}],
+[3,"Alga Rabatta","C","acque calde","PR","estratto","Veleno «B»: +1 dmg, -4 TS veleni, chi è colpito subisce +33% danni da Essenza","2d6 ore",{"p":"B"}],
 [4,"Lichigliana","NC","tronchi di arbusti su dune","ALL","polverizzare","permette di respirare sott'acqua (tripletta: 20+ENEx2 minuti); alla fine strizzoni, -1 a tutti i roll per il resto del giorno","10+ENE minuti",{"ene":[10,1,20,2],"end":1,"c":"poi -1 a tutti i roll"}],
-[5,"Alga Nera di Thule","R","acque fredde","ALL","estratto","Veleno «D»: +2d6 dmg e confusione -2 a tutti i roll (TS veleni dimezza)","",{"p":"D"}],
-[6,"Lagrima di Froggolone","NC","spiagge","ALL","tintura con resina di pino","colla ultra-adesiva, staccabile con movimenti perpendicolari: +4 a scalare e simili","",{"m":"sk:Atletica 4","c":"scalare e simili"}]
+[5,"Alga Nera di Thule","R","acque fredde","IN","estratto","Veleno «D»: +2d6 dmg e confusione -2 a tutti i roll (TS veleni dimezza)","",{"p":"D"}],
+[6,"Lagrima di Froggolone","NC","spiagge","AU","tintura con resina di pino","colla ultra-adesiva, staccabile con movimenti perpendicolari: +4 a scalare e simili","",{"m":"sk:Atletica 4","c":"scalare e simili"}]
 ];
 const MM_HERB_BOT=[1,3,5,7,9,11];
 const MM_GINEPRO=11; // numero di «(Fungo) San Ginepro» nell'elenco (da 1)
@@ -1371,12 +1371,13 @@ if(!n){const k=mmHerbKey(entry&&entry.name);if(k)n=MM_HERBS.findIndex(h=>mmHerbK
 const h=n>0?MM_HERBS[n-1]:null;
 return h?{n,lv:h[0],name:h[1],rar:h[2],hab:h[3],per:h[4],prep:h[5],eff:h[6],dur:h[7],...(h[8]||{})}:null
 }
-const MM_HERB_OLD={18:{name:"(Lichene) Girnolino"},24:{effect:"causa il vomito, +1 TS malattie"},48:{effect:/^\+1 OCV contro i cri\w+ni$/},59:{effect:"furia: +1 danni, OCV e tabella critici, -2 DCV, spammer ΠΠ (+ΠΠ se ha già furia)"},60:{duration:"6d6 minuti"},67:{effect:"+3% roll magico e mistico"}};
+const MM_HERB_OLD={18:{name:"(Lichene) Girnolino"},24:{effect:"causa il vomito, +1 TS malattie"},48:{effect:/^\+1 OCV contro i cri\w+ni$/},59:{effect:"furia: +1 danni, OCV e tabella critici, -2 DCV, spammer ΠΠ (+ΠΠ se ha già furia)"},60:{duration:"6d6 minuti"},67:{effect:"+3% roll magico e mistico"},73:{period:"ALL · nessuna"},75:{period:"ALL · estratto"},77:{period:"ALL · estratto"},78:{period:"ALL · tintura con resina di pino"}};
 function mmHerbFresh(e){
 const n=Number(e&&e.herb)||0,old=MM_HERB_OLD[n];
 if(!old)return e;
 const h=MM_HERBS[n-1];let out=e;
 for(const[k,ix]of[["name",1],["effect",6],["duration",7]])if(old[k]&&(old[k].test?old[k].test(e[k]||""):e[k]===old[k]))out={...out,[k]:h[ix]};
+if(old.period&&e.period===old.period)out={...out,period:h[4]+" · "+h[5]};
 return out
 }
 // «TS Malattie +1»: il bonus di un'erba che vale solo per il tiro che si sta facendo.
