@@ -582,6 +582,44 @@ if(tec){p+=2;s+=2;why.push("Tecnica arma e pugnale +2 / +2")}
 return{p,s,why}
 }
 function mmIsDagger(r){return/pugnal|coltell|daga|stiletto/i.test((r&&(r.name+" "+r.skill))||"")}
+// ---- Tiro dei danni di un'arma: «1d6+2», «2d6 AP», «1d6+1d3-1» ----
+function mmParseDmg(text){
+const s=String(text==null?"":text).replace(/[−–]/g,"-").trim();
+const m=s.match(/^\(?\s*([+\-]?\s*\d+(?:\s*d\s*\d+)?(?:\s*[+\-]\s*\d+(?:\s*d\s*\d+)?)*)/i);
+if(!m)return null;
+const terms=[...m[1].matchAll(/([+\-]?)\s*(\d+)(?:\s*d\s*(\d+))?/gi)].map(x=>({neg:x[1]==="-",n:Number(x[2]),sides:x[3]?Number(x[3]):0}));
+if(!terms.some(x=>x.sides)||terms.some(x=>x.sides?(!x.n||x.n>50||x.sides<2||x.sides>1000):x.n>10000))return null;
+return{terms,tag:s.slice(m[0].length).replace(/^\)?\s*/,"").trim()}
+}
+function mmRollDmg(p,extra){
+let total=0;const parts=[];
+const sg=(neg)=>parts.length?(neg?"− ":"+ "):(neg?"−":"");
+for(const x of p.terms){
+if(x.sides){const r=Array.from({length:x.n},()=>mmRoll(x.sides)),sum=r.reduce((a,b)=>a+b,0);total+=(x.neg?-1:1)*sum;parts.push(sg(x.neg)+x.n+"d"+x.sides+" ["+r.join(", ")+"]")}
+else{total+=(x.neg?-1:1)*x.n;parts.push(sg(x.neg)+x.n)}
+}
+if(extra){total+=extra;parts.push(sg(extra<0)+Math.abs(extra)+" a mano")}
+return{total:Math.max(0,total),raw:total,text:parts.join(" "),tag:p.tag}
+}
+function mmDmgSend(o,name,formula,r,setSt){
+const nm=o.name||"Personaggio",what=String(name||"Arma");
+setSt&&setSt("Invio a Discord...");
+return mmSendDiscord(mmHookFor(o.id),{username:nm,content:"**"+nm+"** tira i danni di **"+what+"**\n🎲 "+r.text+" = **"+r.total+"**"+(r.tag?" "+r.tag:""),embeds:[{color:15158332,fields:[{name:"Arma",value:what.slice(0,200),inline:!0},{name:"Formula",value:String(formula).slice(0,200),inline:!0},{name:"Dadi",value:r.text.slice(0,900),inline:!1},{name:"Danni",value:r.total+(r.tag?" "+r.tag:""),inline:!0}]}]}).then(x=>{setSt&&setSt(x.ok?"Inviato su Discord ✓":x.reason);return x})
+}
+function MmDmgModal({character:o,name,formula,onClose}){
+const[f,setF]=Se.useState(String(formula||"")),[res,setRes]=Se.useState(null),[st,setSt]=Se.useState(""),[err,setErr]=Se.useState(""),
+go=()=>{const q=mmParseDmg(f);if(!q){setErr("Non trovo i dadi: scrivi la formula come 1d6+2.");return}setErr("");const r=mmRollDmg(q,0);setRes(r);mmDmgSend(o,name,f,r,setSt)};
+return i.jsx("div",{className:"mms-ov",onClick:onClose,children:i.jsxs("div",{className:"mms-dlg",style:{maxWidth:"380px",gap:"8px"},onClick:e=>e.stopPropagation(),children:[
+i.jsx("style",{children:MM_SUM_CSS}),
+i.jsxs("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"flex-start",gap:"8px"},children:[i.jsxs("div",{style:{minWidth:0},children:[i.jsx("strong",{style:{fontSize:"15px"},children:"🎲 Danni · "+(name||"Arma")}),i.jsx("div",{className:"mms-note",children:o.name||"Personaggio"})]}),i.jsx("button",{type:"button","data-nav":"1",className:"mms-b",onClick:onClose,children:"Chiudi"})]}),
+i.jsx("input",{type:"text",className:"mms-in",value:f,"aria-label":"Formula dei danni",onChange:e=>{setF(e.target.value);setRes(null);setErr("")}}),
+i.jsx("div",{className:"mms-note",children:"Puoi correggere la formula (per esempio aggiungere +1d6 di un potere). Il tiro va su Discord con il nome dell'arma e di chi la usa."}),
+err&&i.jsx("div",{style:{color:"#b91c1c",fontWeight:700},children:err}),
+i.jsx("button",{type:"button",className:"mms-b go",style:{padding:"11px",fontSize:"14px"},onClick:go,children:res?"🎲 Tira di nuovo":"🎲 Tira i danni"}),
+res&&i.jsxs("div",{style:{textAlign:"center"},children:[i.jsx("div",{style:{fontSize:"44px",fontWeight:900,lineHeight:1},children:res.total}),i.jsx("div",{className:"mms-note",children:res.text+(res.raw<0?" (i danni non scendono sotto 0)":"")}),res.tag&&i.jsx("div",{style:{fontWeight:800},children:res.tag})]}),
+st&&i.jsx("div",{className:"mms-note",style:{fontWeight:800},children:st}),
+i.jsx(MmHookField,{charId:o.id,charName:o.name})]})})
+}
 function MmAttackModal({character:o,rows,start,onChange,onClose}){
 // si attacca con un set alla volta: le sue armi e le sue mosse speciali; un rigo senza set attacca da solo
 const find=id=>rows.find(r=>r.id===id),first=find(start)||rows[0],
@@ -592,7 +630,7 @@ ones=weapons.filter(r=>r.kind==="1m"&&!r.twoHands),
 setup=o.atkSetup||{},
 [prim,setPrim]=Se.useState(()=>ones.length>1?ones[0].id:weapons.some(r=>r.id===start)?start:(weapons[0]&&weapons[0].id)||""),
 [sec,setSec]=Se.useState(()=>ones.length>1?ones[1].id:""),
-[hits,setHits]=Se.useState({p:1,s:1}),[mod,setMod]=Se.useState(0),[dag,setDag]=Se.useState(null),[res,setRes]=Se.useState({}),[marks,setMarks]=Se.useState({}),[st,setSt]=Se.useState(""),
+[hits,setHits]=Se.useState({p:1,s:1}),[mod,setMod]=Se.useState(0),[dag,setDag]=Se.useState(null),[res,setRes]=Se.useState({}),[marks,setMarks]=Se.useState({}),[dm,setDm]=Se.useState({}),[st,setSt]=Se.useState(""),
 off=Array.isArray(setup.off)?setup.off:[],
 a=find(prim),two=a&&!a.twoHands,b=two&&sec&&sec!==prim?find(sec):null,bOk=b&&!b.twoHands?b:null,
 // solo per i tiri a distanza: tutto scelto a mano
@@ -603,7 +641,7 @@ dagger=!!bOk&&(dag===null?mmIsDagger(bOk):dag),daggerBonus=tec&&dagger,
 knife=!!bOk&&dagger&&(Pe(o,"coltello_difensivo")||Pe(o,"coltello difensivo")),
 tw=bOk?mmTwoWeapon(o,tec):{p:0,s:0,why:[]},
 wi=mmWoundInfo(o,!1),
-clear=()=>{setRes({});setMarks({});setSt("")},
+clear=()=>{setRes({});setMarks({});setDm({});setSt("")},
 level=(row,n)=>n===3&&row&&row.letters.triple?3:n>=2&&row&&row.letters.double?2:1,
 hp=level(a,hits.p),hs=level(bOk,hits.s),worst=Math.max(a&&!a.ranged?hp:1,bOk&&!bOk.ranged?hs:1),hitMal=n=>n===3?-5:n===2?-3:0,
 dcvMal=hitMal(worst),dcvPlus=(daggerBonus?1:0)+(knife?1:0),
@@ -638,6 +676,7 @@ mmSendDiscord(mmHookFor(o.id),{username:nm,content:"**"+nm+"** attacca"+(list.le
 rollOne=x=>{const v=one(x);setRes(m=>({...m,[x.key]:v}));setMarks(m=>({...m,[x.key]:!1}));autoX([x],{[x.key]:v});send([x],{[x.key]:v})},
 rollAll=()=>{const vals={};for(const x of seq)vals[x.key]=one(x);setRes(vals);setMarks({});autoX(seq,vals);send(seq,vals)},
 mark=(x,on)=>{onChange(mmSkillAddX(o,x.row.skill,on?1:-1));setMarks(m=>({...m,[x.key]:on}))},
+dmgOne=x=>{const q=mmParseDmg(x.dmg);if(!q)return;const r=mmRollDmg(q,0);setDm(m=>({...m,[x.key]:r}));mmDmgSend(o,x.name,x.dmg,r,setSt)},
 chip=(key,on,label,fn)=>i.jsx("button",{type:"button",className:"mms-b"+(on?" on":""),"aria-pressed":on,onClick:fn,children:(on?"✓ ":"")+label},key),
 hitChips=(slot,row,cur)=>row&&(row.letters.double||row.letters.triple)?i.jsxs("div",{style:{display:"flex",gap:"4px",flexWrap:"wrap",alignItems:"center"},children:[i.jsx("span",{className:"mms-note",style:{fontWeight:800},children:row.name+":"}),chip("1",cur===1,"Normale",()=>{setHits({...hits,[slot]:1});clear()}),row.letters.double&&chip("2",cur===2,"Doppio (−3)",()=>{setHits({...hits,[slot]:2});clear()}),row.letters.triple&&chip("3",cur===3,"Triplo (−5)",()=>{setHits({...hits,[slot]:3});clear()})]}):null,
 pick=(label,value,list,fn,empty)=>i.jsxs("label",{style:{display:"flex",alignItems:"center",gap:"8px",fontWeight:800},children:[i.jsx("span",{style:{minWidth:"82px"},children:label}),i.jsxs("select",{className:"mms-in",style:{flex:1},value,onChange:e=>{fn(e.target.value);setHits({p:1,s:1});setDag(null);clear()},children:[empty&&i.jsx("option",{value:"",children:empty}),list.map(r=>i.jsx("option",{value:r.id,children:r.name+" ("+(r.ranged?"tiro ":"OCV ")+mmFmt(r.ocv)+")"},r.id))]})]});
@@ -678,6 +717,7 @@ i.jsxs("div",{style:{textAlign:"center"},children:[i.jsx("div",{className:"mms-n
 v&&i.jsxs("div",{style:{textAlign:"center",minWidth:"42px"},children:[i.jsx("div",{className:"mms-note",style:{fontSize:"9px",fontWeight:800},children:"d20"}),i.jsx("strong",{style:{fontFamily:"monospace",fontSize:"26px",color:v.kind==="crit"?"#b45309":v.kind==="fumble"?"#991b1b":"#0f172a"},children:v.r})]}),
 i.jsx("button",{type:"button",className:"mms-b go",onClick:()=>rollOne(x),title:"Tira solo questo",children:"🎲"})]}),
 i.jsx("div",{className:"mms-note",style:{fontSize:"10px"},children:partsText(x)}),
+mmParseDmg(x.dmg)&&i.jsxs("div",{style:{display:"flex",alignItems:"center",gap:"8px",flexWrap:"wrap"},children:[i.jsx("button",{type:"button",className:"mms-b",onClick:()=>dmgOne(x),title:"Tira i danni e scrivili su Discord",children:"🎲 Danni "+x.dmg}),dm[x.key]&&i.jsx("strong",{style:{fontSize:"18px"},children:dm[x.key].total+" danni"+(dm[x.key].tag?" "+dm[x.key].tag:"")}),dm[x.key]&&i.jsx("span",{className:"mms-note",children:dm[x.key].text})]}),
 v&&v.short&&i.jsx("div",{style:{fontWeight:900,textAlign:"center"},children:v.short}),
 v&&(x.ranged?v.hit&&marks[x.key]!==void 0:v.kind!=="fumble")&&onChange&&x.row.skill&&(marks[x.key]?i.jsxs("div",{style:{display:"flex",gap:"8px",alignItems:"center",justifyContent:"center",fontWeight:700,color:"#065f46"},children:[i.jsx("span",{children:"✔ X su "+x.row.skill+" — "+mmMarkText(o,x.row.skill)}),i.jsx("button",{type:"button",className:"mms-b",onClick:()=>mark(x,!1),children:"Annulla"})]}):i.jsx("button",{type:"button",className:"mms-b",style:{borderColor:"#10b981",color:"#065f46"},onClick:()=>mark(x,!0),children:"✔ A segno: X su "+x.row.skill}))]},x.key)}),
 i.jsx("div",{className:"mms-note",children:(seq.some(x=>!x.ranged)?"In mischia, se colpisce lo dice il confronto con la DCV avversaria. ":"")+"20 = fallimento critico."+([...new Set([...(a?a.letters.notes:[]),...(bOk?bOk.letters.notes:[])])].map(n=>" "+n+".").join(""))}),
@@ -685,7 +725,7 @@ st&&i.jsx("div",{className:"mms-note",style:{fontWeight:800},children:st}),
 i.jsx(MmHookField,{charId:o.id,charName:o.name})]})]})
 }
 const MM_KINDS=[["1m","Arma a una mano"],["2m","Arma a due mani"],["scudo","Scudo"],["speciale","Mossa speciale"]];
-function MmCombatPage({o,d,onIni}){const[atk,setAtk]=Se.useState(null);
+function MmCombatPage({o,d,onIni}){const[atk,setAtk]=Se.useState(null),[dmgW,setDmgW]=Se.useState(null);
 const m=kb(o),db=o.derivedBonuses||{},iniTot=Math.round(((m.ini||0)+(db.ini||0))*10)/10,dex=(o.attributes.DEX||0)+Agp(o.age).DEX,
 cs=ct.filter(s=>s.category==="Combattimento").map(s=>s.name),
 real=o.weapons||[],styles=o.combatStyles||[],active=o.activeStyleId||"",
@@ -730,7 +770,7 @@ i.jsxs("div",{className:"grid gap-1.5 "+(spec?"grid-cols-2 sm:grid-cols-4":"grid
 i.jsxs("div",{className:box+" bg-slate-50",children:[i.jsx("div",{className:lbl,children:c.ranged?"Tiro (d20 sotto)":"OCV"}),i.jsxs("div",{className:"flex items-center justify-center gap-1",children:[i.jsx("span",{className:"font-mono font-black text-lg text-slate-900",children:c.ocv===null?"—":c.ocv}),c.ocv!==null&&i.jsx("button",{onClick:()=>setAtk(w.id),className:"px-1.5 py-0.5 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 text-[10px] font-extrabold cursor-pointer",title:"Tiro per colpire (d20)",children:"🎲 Colpisci"})]})]}),
 i.jsxs("div",{className:box+" bg-slate-50",children:[i.jsx("div",{className:lbl,children:"DCV"}),i.jsx("div",{className:"font-mono font-black text-lg text-slate-900",children:c.dcv===null?"—":c.dcv})]}),
 spec&&i.jsxs("div",{className:box+yel,children:[i.jsx("div",{className:lbl+" text-amber-900",children:"Iniziativa"}),i.jsxs("div",{className:"flex items-center justify-center gap-1",children:[i.jsx("span",{className:"font-mono font-black text-lg text-amber-950",children:c.ini}),iniBtn(w.name||w.skill||"",c.ini)]})]}),
-i.jsxs("div",{className:box+yel,children:[i.jsx("div",{className:lbl+" text-amber-900",children:"Danni totali"}),i.jsx("div",{className:"font-mono font-black text-base text-amber-950",title:c.lot?"Danni a mani nude dalla Forza":"Danni base + bonus Forza ("+(c.bonus>=0?"+":"")+c.bonus+")",children:c.tot})]})]}),(c.ltr.dmg||c.ltr.crit||c.ltr.mv)?i.jsx("div",{className:"text-[10px] text-slate-500",children:"Lettere già contate: "+[c.ltr.dmg?"+"+c.ltr.dmg+" danni":"",c.ltr.crit?"+1 critico (con «Colpisci»)":"",c.ltr.mv?"+1 MV (da aggiungere al campo MV)":""].filter(Boolean).join(", ")}):null
+i.jsxs("div",{className:box+yel,children:[i.jsx("div",{className:lbl+" text-amber-900",children:"Danni totali"}),i.jsxs("div",{className:"flex items-center justify-center gap-1",children:[i.jsx("span",{className:"font-mono font-black text-base text-amber-950",title:c.lot?"Danni a mani nude dalla Forza":"Danni base + bonus Forza ("+(c.bonus>=0?"+":"")+c.bonus+")",children:c.tot}),mmParseDmg(String(c.tot))&&i.jsx("button",{onClick:()=>setDmgW({name:w.name||w.skill||"Arma",formula:String(c.tot)}),className:"px-1.5 py-0.5 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 text-[10px] font-extrabold cursor-pointer",title:"Tira i danni e scrivili su Discord",children:"🎲 Danni"})]})]})]}),(c.ltr.dmg||c.ltr.crit||c.ltr.mv)?i.jsx("div",{className:"text-[10px] text-slate-500",children:"Lettere già contate: "+[c.ltr.dmg?"+"+c.ltr.dmg+" danni":"",c.ltr.crit?"+1 critico (con «Colpisci»)":"",c.ltr.mv?"+1 MV (da aggiungere al campo MV)":""].filter(Boolean).join(", ")}):null
 ]},w.id)},
 styleCard=s=>{const mem=members(s),on=active===s.id,hands=handsOf(mem);
 return i.jsxs("div",{className:"border-2 rounded-2xl p-3 space-y-2 "+(on?"border-emerald-500 bg-emerald-50/40":"border-slate-400 bg-slate-50"),children:[
@@ -753,7 +793,7 @@ i.jsxs("div",{className:box,children:[i.jsx("div",{className:lbl,children:"Criti
 i.jsxs("div",{className:box+yel,title:"Dalla scheda (derivata + bonus), non modificabile qui",children:[i.jsx("div",{className:lbl+" text-amber-900",children:"INI base"}),i.jsx("div",{className:"font-mono font-bold text-amber-950",children:iniTot})]}),
 i.jsxs("div",{className:box,children:[i.jsx("div",{className:lbl,children:"Bonus danno (FOR)"}),i.jsx("div",{className:"font-mono font-bold text-slate-900",children:m.strDmgBonus>0?"+"+m.strDmgBonus:m.strDmgBonus})]}),
 i.jsxs("div",{className:box,children:[i.jsx("div",{className:lbl,children:"Danni a mani nude"}),i.jsx("div",{className:"font-mono font-bold text-slate-900",children:String(m.unarmedDamage)})]})]}),
-i.jsx("p",{className:"text-[10px] text-slate-500",children:"OCV = (DEX + skill + BIL) / 2 per difetto. DCV = lo stesso + DFB. Armi a distanza (arco, balestra, fionda, armi da lancio): tiro diretto con d20 sotto caratteristica + skill + BIL, senza OCV; DCV 1, migliorata da talenti, abilità ed effetti, mai sotto 1 (effetti e ingombro contano nel Riepilogo). Il bonus FOR ai danni vale per le armi da lancio, non per arco, balestra e fionda. Ogni stile di combattimento (per esempio arma e scudo) ha una sola iniziativa: INI base + IBV dello stile. Con «🎲 Colpisci» si attacca con tutto lo stile: le armi, poi le sue mosse speciali (morso, testata…). I danni restano separati per riga: danni base + bonus FOR (doppio per le armi a due mani). CRI dell'arma = critici in più rispetto a quelli del personaggio: con «🎲 Colpisci» il colpo è critico con un d20 da 1 alla somma dei due."}),atk&&i.jsx(MmAttackModal,{character:o,rows:rows.map(w=>{const c=calc(w);return c.ocv===null?null:{dcv:c.dcv,ranged:c.ranged,formula:c.formula,twoHands:mmTwoHands(w),id:w.id,kind:c.k,styleId:w.styleId,name:w.name||w.skill||"",skill:w.skill,ocv:c.ocv,ocvBase:c.ocv,critC:c.critC,critW:c.critW,critL:c.ltr.crit,dmg:c.tot,letters:c.ltr,critBad:!c.lot&&mmCritBad(w.cri)?String(w.cri):""}}).filter(Boolean),start:atk,onChange:d,onClose:()=>setAtk(null)},"atk"),
+i.jsx("p",{className:"text-[10px] text-slate-500",children:"OCV = (DEX + skill + BIL) / 2 per difetto. DCV = lo stesso + DFB. Armi a distanza (arco, balestra, fionda, armi da lancio): tiro diretto con d20 sotto caratteristica + skill + BIL, senza OCV; DCV 1, migliorata da talenti, abilità ed effetti, mai sotto 1 (effetti e ingombro contano nel Riepilogo). Il bonus FOR ai danni vale per le armi da lancio, non per arco, balestra e fionda. Ogni stile di combattimento (per esempio arma e scudo) ha una sola iniziativa: INI base + IBV dello stile. Con «🎲 Colpisci» si attacca con tutto lo stile: le armi, poi le sue mosse speciali (morso, testata…). I danni restano separati per riga: danni base + bonus FOR (doppio per le armi a due mani). CRI dell'arma = critici in più rispetto a quelli del personaggio: con «🎲 Colpisci» il colpo è critico con un d20 da 1 alla somma dei due."}),atk&&i.jsx(MmAttackModal,{character:o,rows:rows.map(w=>{const c=calc(w);return c.ocv===null?null:{dcv:c.dcv,ranged:c.ranged,formula:c.formula,twoHands:mmTwoHands(w),id:w.id,kind:c.k,styleId:w.styleId,name:w.name||w.skill||"",skill:w.skill,ocv:c.ocv,ocvBase:c.ocv,critC:c.critC,critW:c.critW,critL:c.ltr.crit,dmg:c.tot,letters:c.ltr,critBad:!c.lot&&mmCritBad(w.cri)?String(w.cri):""}}).filter(Boolean),start:atk,onChange:d,onClose:()=>setAtk(null)},"atk"),dmgW&&i.jsx(MmDmgModal,{character:o,name:dmgW.name,formula:dmgW.formula,onClose:()=>setDmgW(null)}),
 cur&&i.jsxs("div",{className:"text-xs text-slate-700",children:["Stile in uso: ",i.jsx("strong",{children:cur.name||"senza nome"})," · iniziativa ",i.jsx("strong",{children:styleIni(cur)})]}),
 i.jsxs("div",{className:"space-y-2",children:[i.jsx("h5",{className:"text-xs font-bold uppercase tracking-wider text-slate-700 border-b border-slate-300 pb-1",children:"Stili di combattimento"}),
 styles.length===0&&i.jsx("p",{className:"text-[11px] text-slate-500",children:"Crea uno stile (per esempio «Spada e scudo» o «Due armi») e metti dentro le sue righe: ogni stile ha una sola iniziativa."}),
@@ -1731,7 +1771,7 @@ return{w,lot,pen,atk,sk:sk===null?null:sk+skFx,cells:[ocvS,dcvS,dmg,cri],ownIni}
 cRows=shownRows.map(combat),
 sumRow=r=>i.jsxs("div",{className:"mms-row",children:[
 i.jsxs("div",{style:{fontSize:"12px"},children:[i.jsx("strong",{children:r.w.name||r.w.skill||"Senza nome"}),r.w.skill&&i.jsx("span",{className:"mms-note",children:" · "+r.w.skill+" "+r.sk+(r.pen?" · non posseduta −2":"")})]}),
-i.jsxs("div",{className:"mms-g five",children:[r.cells.map((s,ix)=>tile(s,ix===0&&r.atk?{dice:()=>setRoll({t:"atk",atk:r.atk})}:{})),r.ownIni&&tile(r.ownIni,{dice:()=>setRoll({t:"ini",cfg:{ini:!0,label:r.w.name||r.w.skill||"",title:"Iniziativa",base:r.ownIni.base,fx:mmR2(r.ownIni.total-r.ownIni.base),fxLabel:mmFxWhy(r.ownIni)}})})]})]},r.w.id),
+i.jsxs("div",{className:"mms-g five",children:[r.cells.map((s,ix)=>tile(s,ix===0&&r.atk?{dice:()=>setRoll({t:"atk",atk:r.atk})}:ix===2&&mmParseDmg(s.show)?{dice:()=>setRoll({t:"dmg",name:r.w.name||r.w.skill||"Arma",formula:String(s.show)})}:{})),r.ownIni&&tile(r.ownIni,{dice:()=>setRoll({t:"ini",cfg:{ini:!0,label:r.w.name||r.w.skill||"",title:"Iniziativa",base:r.ownIni.base,fx:mmR2(r.ownIni.total-r.ownIni.base),fxLabel:mmFxWhy(r.ownIni)}})})]})]},r.w.id),
 // ---- Movimento ----
 moves=[der("mov","Movimento",{ing:ing.other,min:0}),der("salto","Salto",{min:0}),S({key:"solleva",add:"solleva",label:"Sollevare",base:m0.solleva||0,eff:m.solleva||0,keys:["solleva"],min:0}),S({key:"sposta",add:"sposta",label:"Spostare",base:m0.sposta||0,eff:m.sposta||0,keys:["sposta"],min:0})],
 // ---- Magia ----
@@ -1877,6 +1917,7 @@ pw&&i.jsx(MmPowerDialog,{init:pw,groups:mmPowerGroups(),onSave:savePower,onClose
 ask&&i.jsx("div",{className:"mms-ov",onClick:()=>setAsk(null),children:i.jsxs("div",{className:"mms-dlg",style:{maxWidth:"340px"},onClick:e=>e.stopPropagation(),children:[i.jsx("strong",{style:{fontSize:"14px"},children:"Togliere «"+ask.name+"»?"}),i.jsx("div",{children:(ask.off?"È attivo solo su: ":"È attivo su di te e su: ")+ask.to.map(x=>x.name).join(", ")+"."}),i.jsx("button",{className:"mms-b go",onClick:()=>rmEveryone(ask),children:"Togli a tutti"}),!ask.off&&i.jsx("button",{className:"mms-b",onClick:()=>{saveFx(ownNow().map(x=>x.id===ask.id?{...x,off:!0}:x));setAsk(null)},children:"Toglilo solo a me"}),i.jsx("button",{className:"mms-b",onClick:()=>setAsk(null),children:"Annulla"})]})}),
 roll&&roll.t==="dice"&&i.jsx(MmDiceModal,{character:o,onClose:close}),
 roll&&roll.t==="atk"&&i.jsx(MmAttackModal,{character:o,rows:wRows.map(combat).map(r=>r.atk).filter(Boolean),start:roll.atk.id,onChange:d,onClose:close}),
+roll&&roll.t==="dmg"&&i.jsx(MmDmgModal,{character:o,name:roll.name,formula:roll.formula,onClose:close}),
 roll&&roll.t==="gen"&&i.jsx(MmRollModal,{character:o,cfg:roll.cfg,onClose:close}),
 roll&&roll.t==="ini"&&i.jsx(MmIniModal,{character:o,cfg:roll.cfg,onClose:close}),
 roll&&roll.t==="skill"&&i.jsx(SkillRollModal,{character:o,skill:roll.skill,onChange:d,onClose:close}),
