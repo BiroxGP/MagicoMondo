@@ -2072,7 +2072,7 @@ a.w!==void 0&&i.jsx("div",{className:"mms-note",children:"✔ Sei a "+mmWoundLev
 a.cond&&i.jsx("div",{className:"mms-note",children:a.cond})
 ]},a.id)),
 mmActAbil(o).some(a=>!a.avail)&&i.jsx("div",{className:"mms-note",children:"Con le ferite di ora non compaiono: "+mmActAbil(o).filter(a=>!a.avail).map(a=>a.name).join(", ")+"."}),
-i.jsx("div",{className:"mms-note",children:"I bonus entrano nei valori del Riepilogo e negli attacchi solo mentre l'abilità è accesa. Le Rabbie compaiono da sole solo con le ferite richieste; per il resto le condizioni le decidi tu."})
+i.jsx("div",{className:"mms-note",children:"I bonus entrano nei valori del Riepilogo e negli attacchi solo mentre l'abilità è accesa. Le Rabbie si accendono da sole quando le ferite arrivano alla soglia e si spengono quando ne esci: finché resti in quello stato puoi spegnerle tu. Per il resto le condizioni le decidi tu."})
 ]})),
 mmPowers(o).some(q=>q.active)&&card("⚡ Poteri attivi",i.jsxs("div",{style:{display:"flex",flexDirection:"column",gap:"6px"},children:[
 mmPowers(o).filter(q=>q.active).map(q=>i.jsxs("div",{className:"mmh-item"+(q.on?"":" off"),children:[
@@ -2749,6 +2749,7 @@ Se.useEffect(()=>{load();if(pwRef.current)mmApi("POST","",{action:"verify",id,pa
 Se.useEffect(()=>{mmGameCtx={id,getPw:()=>pwRef.current};return()=>{mmGameCtx=null}},[id]);
 const lastSync=Se.useRef(null);
 Se.useEffect(()=>{if(unlocked&&ch&&!conflict&&mmPowersNeedSync(ch))change(mmPowersSet(ch,mmPowers(ch)))},[unlocked,ch&&JSON.stringify(ch.powers)]);
+Se.useEffect(()=>{if(!unlocked||!ch||conflict)return;const au0=ch.abilAuto||{};let on=null,au=null;for(const a of mmActAbil(ch))if(a.w!==void 0&&a.avail!==!!au0[a.id]){on=on||{...(ch.abilOn||{})};au=au||{...au0};on[a.id]=a.avail;au[a.id]=a.avail}if(on)change({...ch,abilOn:on,abilAuto:au,updatedAt:Date.now()})},[unlocked,ch&&JSON.stringify(ch.wounds),ch&&ch.primaryClassId,ch&&ch.secondaryClassId,ch&&ch.primaryClassLevel,ch&&ch.secondaryClassLevel,ch&&ch.level]);
 Se.useEffect(()=>{if(!unlocked||!ch)return;const inf=mmPgInfo(ch),key=[inf.wound,inf.wl,inf.cls,inf.mov].join("|");if(lastSync.current===key)return;
 const tm=setTimeout(()=>{mmBoardApi("GET").then(r=>{if(!r.ok||r.data.empty)return;const tk=(r.data.tokens||[]).find(x=>x.pgId===id);lastSync.current=key;if(!tk)return;if((tk.wound||0)===inf.wound&&(tk.wl||"")===inf.wl&&(tk.cls||"")===inf.cls&&(tk.mov||0)===inf.mov)return;mmBoardApi("POST","",{action:"pgSync",pgId:id,password:pwRef.current,wound:inf.wound,wl:inf.wl,cls:inf.cls,mov:inf.mov})})},1500);return()=>clearTimeout(tm)},[unlocked,ch&&JSON.stringify(ch.wounds),ch&&ch.primaryClassId,ch&&ch.secondaryClassId,ch&&ch.primaryClassLevel,ch&&ch.secondaryClassLevel,ch&&JSON.stringify(ch.derivedBonuses),ch&&JSON.stringify(ch.attributes)]);
 const showDice=dice&&unlocked,box={borderRadius:"12px",padding:"10px 14px",fontSize:"12px",display:"flex",flexWrap:"wrap",alignItems:"center",gap:"8px",justifyContent:"space-between"},sb="px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer border bg-slate-800 hover:bg-slate-700 text-amber-300 border-slate-700";
