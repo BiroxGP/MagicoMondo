@@ -1016,14 +1016,14 @@ function mmVitaFx(o){
 let n=0;
 for(const e of(Array.isArray(o.tempFx)?o.tempFx:[]))if(!e.off)for(const m of(e.mods||[]))if(m.k==="vita")n+=Number(m.v)||0;
 for(const a of mmActAbil(o))if(a.on&&a.avail)for(const[k,v]of a.mods)if(k==="vita")n+=v;
-for(const q of mmPowers(o))if(!q.active||q.on)for(const m of(q.mods||[]))if(m.k==="vita")n+=Number(m.v)||0;
+for(const q of mmPowers(o))if(q.active?q.on:!q.off)for(const m of(q.mods||[]))if(m.k==="vita")n+=Number(m.v)||0;
 return Math.max(0,Math.floor(n))
 }
 // ---- Poteri: capacità personali del PG (non talenti): testo, valori fissi e punti magia in più ----
 // Valori che la scheda calcola da sola: un potere permanente li somma qui, così compaiono nelle caselle della scheda.
 const MM_PW_KB=["tsAll","tsGenerale","tsMalattie","tsVeleni","tsRiflesso","tsMagico","tsMistico","critici","vdd","mov","ini","salto","solleva","sposta","ego","cosmo","primaImpressione"];
 function mmApplyPowersKb(o,r){
-const ps=mmPowers(o).filter(q=>!q.active);
+const ps=mmPowers(o).filter(q=>!q.active&&!q.off);
 if(!ps.length)return r;
 const add=k=>mmR2(ps.reduce((s,q)=>s+(q.mods||[]).reduce((a,x)=>a+(x.k===k?Number(x.v)||0:0),0),0)),n={...r},all=add("tsAll");
 for(const k of["tsGenerale","tsMalattie","tsVeleni","tsRiflesso","tsMagico","tsMistico"])n[k]=mmR2((Number(r[k])||0)+add(k)+all);
@@ -1033,7 +1033,17 @@ if(add("critici"))n.critici=Math.max(1,mmR2((Number(r.critici)||0)+add("critici"
 return n
 }
 function mmPowers(o){return(Array.isArray(o&&o.powers)?o.powers:[]).filter(p=>p&&p.id)}
-function mmPowerPm(o){let f=0,e=0;for(const p of mmPowers(o)){f+=Math.max(0,Math.floor(Number(p.pmF)||0));e+=Math.max(0,Math.floor(Number(p.pmE)||0))}return{f,e}}
+// Caratteristiche che un potere permanente (non sospeso) somma alla scheda.
+function mmPowerAttrWant(p){const w={};if(p.active||p.off)return w;for(const m of p.mods||[])if(MM_ATTRS.some(a=>a[0]===m.k))w[m.k]=mmR2((w[m.k]||0)+(Number(m.v)||0));return w}
+// Salva i poteri e aggiorna le caratteristiche: prima toglie quanto era stato sommato (applied), poi somma quello di adesso.
+function mmPowersSet(o,list){
+const at={...o.attributes};
+for(const q of mmPowers(o)){const a=q.applied||{};for(const k in a)at[k]=mmR2((Number(at[k])||0)-a[k])}
+const out=list.map(q=>{const w=mmPowerAttrWant(q),a={};for(const k in w){const b=Number(at[k])||0,n=Math.max(0,mmR2(b+w[k]));at[k]=n;if(n!==b)a[k]=mmR2(n-b)}return{...q,applied:a}});
+return{...o,attributes:at,powers:out,updatedAt:Date.now()}
+}
+function mmPowersNeedSync(o){return mmPowers(o).some(q=>{const has=Object.keys(mmPowerAttrWant(q)).length>0;return has?q.applied===void 0:!!q.applied&&Object.keys(q.applied).length>0})}
+function mmPowerPm(o){let f=0,e=0;for(const p of mmPowers(o)){if(p.off)continue;f+=Math.max(0,Math.floor(Number(p.pmF)||0));e+=Math.max(0,Math.floor(Number(p.pmE)||0))}return{f,e}}
 function mmPowerLine(p){
 const parts=(p.mods||[]).map(x=>(x.l||mmFxName(x.k))+" "+(x.v<0?"−"+mmFmt(Math.abs(x.v)):"+"+mmFmt(x.v)));
 if(Number(p.pmF)>0)parts.push("PM Flusso +"+Math.floor(Number(p.pmF)));
@@ -1055,16 +1065,17 @@ return[
 // Poteri nella pagina «Speciali» (gioco): elenco, aggiunta, modifica.
 function MmPowersBlock({o,d}){
 const[pw,setPw]=Se.useState(null),list=mmPowers(o),
-save=l=>d({...o,powers:l,updatedAt:Date.now()}),
+save=l=>d(mmPowersSet(o,l)),
+sus=q=>save(list.map(x=>x.id===q.id?{...x,off:!x.off}:x)),
 put=q=>{save(list.some(x=>x.id===q.id)?list.map(x=>x.id===q.id?q:x):[...list,q]);setPw(null)},
-del=q=>{if(window.confirm("Togliere il potere «"+q.name+"»? I suoi valori e i punti magia in più spariscono dalla scheda."))save(list.filter(x=>x.id!==q.id))},
+del=q=>{if(window.confirm("Togliere il potere «"+q.name+"»? I suoi valori e i punti magia in più spariscono dalla scheda, comprese le caratteristiche che aveva sommato."))save(list.filter(x=>x.id!==q.id))},
 btn="shrink-0 px-2 py-1 rounded border border-slate-300 text-[11px] font-bold cursor-pointer hover:bg-amber-100";
 return i.jsxs("div",{children:[
 i.jsx("h4",{className:"text-xs font-bold uppercase tracking-wider text-slate-700 border-b border-slate-300 pb-1 mb-2",children:"Poteri"}),
 list.length?list.map(q=>i.jsxs("div",{className:"py-1.5 border-b border-slate-200 text-xs",children:[
-i.jsxs("div",{className:"flex items-center justify-between gap-2",children:[i.jsxs("span",{className:"flex-1 min-w-0 font-bold",children:[q.name," ",i.jsx("span",{className:"text-slate-400 font-normal",children:q.active?"(attivo)":"(permanente)"})]}),i.jsx("button",{onClick:()=>setPw(q),className:btn,children:"Modifica"}),i.jsx("button",{onClick:()=>del(q),className:btn,title:"Togli il potere",children:"✕"})]}),
+i.jsxs("div",{className:"flex items-center justify-between gap-2",children:[i.jsxs("span",{className:"flex-1 min-w-0 font-bold",children:[q.name," ",i.jsx("span",{className:"text-slate-400 font-normal",children:q.active?"(attivo)":q.off?"(permanente, sospeso)":"(permanente)"})]}),!q.active&&i.jsx("button",{onClick:()=>sus(q),className:btn+(q.off?" bg-amber-100":""),title:q.off?"Il potere è sospeso: i suoi valori sono tolti dalla scheda. Premi per riattivarlo.":"Sospendi il potere (soppresso da qualcosa o qualcuno): toglie i suoi valori dalla scheda finché non lo riattivi.",children:q.off?"▶ Riattiva":"⏸ Sospendi"}),i.jsx("button",{onClick:()=>setPw(q),className:btn,children:"Modifica"}),i.jsx("button",{onClick:()=>del(q),className:btn,title:"Togli il potere",children:"✕"})]}),
 q.text&&i.jsx("div",{className:"text-[11px] text-slate-700 mt-0.5 whitespace-pre-wrap",children:q.text}),
-mmPowerLine(q)&&i.jsx("div",{className:"text-[10px] text-amber-700 font-bold mt-0.5",children:mmPowerLine(q)})
+mmPowerLine(q)&&i.jsx("div",{className:"text-[10px] font-bold mt-0.5 "+(q.off?"text-slate-400 line-through":"text-amber-700"),children:mmPowerLine(q)})
 ]},q.id)):i.jsx("p",{className:"text-xs text-slate-500 italic",children:"Nessun potere: qui vanno le capacità personali del personaggio che non sono talenti. I permanenti entrano nella scheda, quelli attivi compaiono nel Riepilogo."}),
 i.jsx("div",{className:"pt-2",children:i.jsx("button",{onClick:()=>setPw({}),className:btn,children:"+ Aggiungi potere"})}),
 pw&&i.jsx(MmPowerDialog,{init:pw,groups:mmPowerGroups(),onSave:put,onClose:()=>setPw(null)},pw.id||"new")
@@ -1080,7 +1091,7 @@ names={};
 for(const g of groups)for(const[k,l]of g[1])names[k]=l;
 const ok=()=>{const name=D.name.trim();if(!name){setErr("Scrivi il nome del potere.");return}
 const mods=D.mods.filter(m=>m.k&&num(m.v)!==0).map(m=>({k:m.k,v:mmR2(num(m.v)),l:names[m.k]||mmFxName(m.k)}));
-onSave({id:init.id||"pw_"+Date.now()+"_"+Math.floor(Math.random()*1e6),name:name.slice(0,60),text:D.text.trim().slice(0,1500),mods,pmF:D.pmF,pmE:D.pmE,...(D.active?{active:!0,...(init.on?{on:!0}:{})}:{})})};
+onSave({id:init.id||"pw_"+Date.now()+"_"+Math.floor(Math.random()*1e6),name:name.slice(0,60),text:D.text.trim().slice(0,1500),mods,pmF:D.pmF,pmE:D.pmE,...(D.active?{active:!0,...(init.on?{on:!0}:{})}:init.off?{off:!0}:{})})};
 return i.jsx("div",{className:"mms-ov",onClick:onClose,children:i.jsxs("div",{className:"mms-dlg",onClick:e=>e.stopPropagation(),children:[
 i.jsx("style",{children:MM_SUM_CSS}),
 i.jsx("strong",{style:{fontSize:"14px"},children:init.id?"Modifica potere":"Nuovo potere"}),
@@ -1100,14 +1111,14 @@ i.jsx(MmStep,{label:"Punti magia Flusso in più",value:D.pmF,min:0,max:99,onChan
 i.jsx(MmStep,{label:"Punti magia Essenza in più",value:D.pmE,min:0,max:99,onChange:v=>set({pmE:v})}),
 i.jsx("div",{className:"mms-note",children:"Si sommano alla tua riserva: il massimo sale e, se il tuo dominio non li usa, compare anche la riserva dell'altro."})]}):i.jsx("button",{type:"button",className:"mms-b",onClick:()=>set({pm:!0}),children:"＋ Punti magia in più"}),
 i.jsxs("label",{className:"mmc-check",children:[i.jsx("input",{type:"checkbox",checked:D.active,onChange:e=>set({active:e.target.checked})}),i.jsx("span",{children:"Potere attivo, da accendere quando lo usi (per esempio di combattimento o di magia)"})]}),
-i.jsx("div",{className:"mms-note",children:D.active?"Compare nel Riepilogo: i valori contano solo mentre è acceso.":"Potere permanente: i valori entrano nella scheda e non compare nel Riepilogo."}),
+i.jsx("div",{className:"mms-note",children:D.active?"Compare nel Riepilogo: i valori contano solo mentre è acceso.":"Potere permanente: le caratteristiche (per esempio +1 Karma) si sommano direttamente in quelle della scheda, gli altri valori entrano nei calcoli; non compare nel Riepilogo. Lo puoi sospendere e riattivare dalla scheda."}),
 err&&i.jsx("div",{style:{color:"#b91c1c",fontWeight:700},children:err}),
 i.jsxs("div",{style:{display:"flex",gap:"8px"},children:[i.jsx("button",{type:"button",className:"mms-b go",style:{flex:1},onClick:ok,children:init.id?"Salva":"Aggiungi"}),i.jsx("button",{type:"button",className:"mms-b",onClick:onClose,children:"Annulla"})]})
 ]})})
 }
 function mmSummaryData(o,inbox){
 // attivi su questo PG: i propri (tranne quelli lanciati solo su altri) e quelli ricevuti
-const list=[...(Array.isArray(o.tempFx)?o.tempFx:[]).filter(e=>!e.off),...(inbox||[]).map(e=>({...e,label:(e.name||"Effetto")+" (da "+((e.from&&e.from.name)||"?")+")"})),...mmPowers(o).map(p=>p.active?(p.on?{id:"pot_"+p.id,name:p.name,label:p.name,mods:p.mods||[]}:null):{id:"pot_"+p.id,name:p.name,label:p.name,mods:(p.mods||[]).filter(x=>MM_PW_KB.indexOf(x.k)<0)}).filter(Boolean),...mmActAbil(o).filter(a=>a.on&&a.avail).map(a=>({id:"ab_"+a.id,name:a.name,label:a.name,mods:a.mods.map(([k,v])=>({k,v}))}))],at={...o.attributes};
+const list=[...(Array.isArray(o.tempFx)?o.tempFx:[]).filter(e=>!e.off),...(inbox||[]).map(e=>({...e,label:(e.name||"Effetto")+" (da "+((e.from&&e.from.name)||"?")+")"})),...mmPowers(o).map(p=>p.active?(p.on?{id:"pot_"+p.id,name:p.name,label:p.name,mods:p.mods||[]}:null):p.off?null:{id:"pot_"+p.id,name:p.name,label:p.name,mods:(p.mods||[]).filter(x=>MM_PW_KB.indexOf(x.k)<0&&!(p.applied&&MM_ATTRS.some(a=>a[0]===x.k)))}).filter(Boolean),...mmActAbil(o).filter(a=>a.on&&a.avail).map(a=>({id:"ab_"+a.id,name:a.name,label:a.name,mods:a.mods.map(([k,v])=>({k,v}))}))],at={...o.attributes};
 for(const[k]of MM_ATTRS){const v=mmFxSum(list,[k]);if(v)at[k]=Math.max(0,(Number(at[k])||0)+v)}
 const eo={...o,attributes:at},m0=kb(o),m=kb(eo),
 f=ge.find(x=>x.id===o.primaryClassId),b=o.secondaryClassId&&o.secondaryClassId!=="none"?ge.find(x=>x.id===o.secondaryClassId):void 0,
@@ -2710,6 +2721,7 @@ remove=()=>{const nm=(ch&&ch.name)||"";if(mmTest()){if(!confirm("Eliminare il PG
 Se.useEffect(()=>{load();if(pwRef.current)mmApi("POST","",{action:"verify",id,password:pwRef.current}).then(r=>{if(r.ok&&r.data.ok){setUnlocked(!0);setMaster(!!r.data.master)}else{mmPwSet(id,"");pwRef.current=""}});return()=>{if(timer.current){clearTimeout(timer.current);save()}}},[id]);
 Se.useEffect(()=>{mmGameCtx={id,getPw:()=>pwRef.current};return()=>{mmGameCtx=null}},[id]);
 const lastSync=Se.useRef(null);
+Se.useEffect(()=>{if(unlocked&&ch&&!conflict&&mmPowersNeedSync(ch))change(mmPowersSet(ch,mmPowers(ch)))},[unlocked,ch&&JSON.stringify(ch.powers)]);
 Se.useEffect(()=>{if(!unlocked||!ch)return;const inf=mmPgInfo(ch),key=[inf.wound,inf.wl,inf.cls,inf.mov].join("|");if(lastSync.current===key)return;
 const tm=setTimeout(()=>{mmBoardApi("GET").then(r=>{if(!r.ok||r.data.empty)return;const tk=(r.data.tokens||[]).find(x=>x.pgId===id);lastSync.current=key;if(!tk)return;if((tk.wound||0)===inf.wound&&(tk.wl||"")===inf.wl&&(tk.cls||"")===inf.cls&&(tk.mov||0)===inf.mov)return;mmBoardApi("POST","",{action:"pgSync",pgId:id,password:pwRef.current,wound:inf.wound,wl:inf.wl,cls:inf.cls,mov:inf.mov})})},1500);return()=>clearTimeout(tm)},[unlocked,ch&&JSON.stringify(ch.wounds),ch&&ch.primaryClassId,ch&&ch.secondaryClassId,ch&&ch.primaryClassLevel,ch&&ch.secondaryClassLevel,ch&&JSON.stringify(ch.derivedBonuses),ch&&JSON.stringify(ch.attributes)]);
 const showDice=dice&&unlocked,box={borderRadius:"12px",padding:"10px 14px",fontSize:"12px",display:"flex",flexWrap:"wrap",alignItems:"center",gap:"8px",justifyContent:"space-between"},sb="px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer border bg-slate-800 hover:bg-slate-700 text-amber-300 border-slate-700";
