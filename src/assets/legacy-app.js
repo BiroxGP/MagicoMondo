@@ -1437,7 +1437,7 @@ i.jsx("button",{type:"button",className:"mms-b",style:{width:"32px",padding:"5px
 i.jsx("strong",{style:{width:"20px",textAlign:"center",fontSize:"14px"},children:value}),
 i.jsx("button",{type:"button",className:"mms-b",style:{width:"32px",padding:"5px 0"},disabled:disabled||value>=max,onClick:()=>onChange(value+1),"aria-label":label+": più",children:"+"})]})
 }
-function MmCastModal({character:o,magic,pools,people,onLoadPeople,onCommit,onCast,onEffect,onHeal,onClose}){
+function MmCastModal({character:o,magic,pools,people,onLoadPeople,onCommit,onCast,onEludere,onEffect,onHeal,onClose}){
 const known=mmKnownSpells(o),[pick,setPick]=Se.useState(null),[q,setQ]=Se.useState(""),entry=pick&&known.find(x=>x.sp.id===pick),
 head=title=>i.jsxs("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"center",gap:"8px"},children:[i.jsx("strong",{style:{fontSize:"14px"},children:title}),i.jsx("button",{type:"button","data-nav":"1",className:"mms-b",onClick:onClose,children:"Chiudi"})]}),
 poolText=pools.map(p=>p.label+" "+mmFmt(p.total)).join(" · ");
@@ -1451,9 +1451,9 @@ lists.length?lists.map(ls=>i.jsxs("div",{children:[i.jsx("div",{className:"mms-m
 return i.jsxs("button",{type:"button",className:"mmc-sp",disabled:over>1,onClick:()=>setPick(x.sp.id),children:[i.jsx("span",{className:"mmc-lv",children:x.sp.level}),i.jsxs("span",{style:{flex:1,minWidth:0,textAlign:"left"},children:[x.sp.name,i.jsx("span",{className:"mmc-short",children:mmSpellShort(x.sp)})]}),over===1&&i.jsx("span",{className:"mmc-tag warn",children:"3 raise"}),over>1&&i.jsx("span",{className:"mmc-tag",children:"troppo alto"})]},x.sp.id)})]},ls.id)):i.jsx("div",{className:"mms-note",children:known.length?"Nessun incantesimo trovato.":"Non hai ancora imparato incantesimi (Pagina 7 — Magia)."})]
 }else body=null;
 return i.jsx("div",{className:"mms-ov",onClick:onClose,children:i.jsxs("div",{className:"mms-dlg",style:{maxWidth:"440px",gap:"8px"},onClick:e=>e.stopPropagation(),children:[
-entry?i.jsx(MmCastSpell,{character:o,entry,magic,pools,people,onLoadPeople,onCommit,onCast,onEffect,onHeal,onClose,onBack:()=>setPick(null)},entry.sp.id):body]})})
+entry?i.jsx(MmCastSpell,{character:o,entry,magic,pools,people,onLoadPeople,onCommit,onCast,onEludere,onEffect,onHeal,onClose,onBack:()=>setPick(null)},entry.sp.id):body]})})
 }
-function MmCastSpell({character:o,entry,magic,pools,people,onLoadPeople,onCommit,onCast,onEffect,onHeal,onClose,onBack}){
+function MmCastSpell({character:o,entry,magic,pools,people,onLoadPeople,onCommit,onCast,onEludere,onEffect,onHeal,onClose,onBack}){
 const{ls,sp,which,lv}=entry,modes=mmSpellModes(ls,sp),
 realms=(ls.realm.indexOf("/")>=0?["Flusso","Essenza"]:[ls.realm.startsWith("Essenza")?"Essenza":"Flusso"]),
 statFor=r=>magic.find(s=>s.key===(r==="Essenza"?"rollMagico":"rollMistico")),
@@ -1504,6 +1504,7 @@ pmKey=pool?pool.key.slice(3):poolKey,curPm=o[pmKey]!==void 0&&o[pmKey]!==""?Numb
 ok=oc.ok&&!fumble,rtext=MM_RAISES.filter(x=>n(x[0])).map(x=>x[1]+" "+n(x[0])).concat(quiet?["Quiete "+quiet]:[]),
 endsConc=ok&&mode==="conc"&&o.concentration?o.concentration.name:"";
 onCast({poolKey:pmKey,pm:leftPm,conc:ok&&mode==="conc"?{spell:sp.id,name:sp.name}:null});
+if(ok&&onEludere&&(sp.id==="cc_9"||sp.name==="Eludere"))setTimeout(onEludere,700);
 setRes({r,ok,fumble,short,color:fumble?10038562:oc.color,target,cost,leftPm:pool?mmR2(pool.total-cost):leftPm,durText,tsText,endsConc,rtext});
 const fields=[{name:"Modalità",value:curMode.label+(asMeta?" · instant aggiuntivo ("+metaName+")":""),inline:!0},{name:"Punti magia",value:(cost?"−"+cost:"nessun costo (Maestria)")+(pool?" ("+realm+": "+mmFmt(Math.max(0,pool.total-cost))+")":""),inline:!0},{name:"Soglia",value:mmFmt(base)+" − "+sp.level+" liv"+(paid?" − "+2*paid+" raise":"")+(wi.mod?" "+mmDelta(wi.mod)+" ferite":"")+(talent?" +"+talent+" talenti":"")+(mod?" "+mmDelta(mod)+" mod.":"")+" = "+mmFmt(target),inline:!1}];
 if(spent)fields.push({name:"Raise "+spent+(free?" ("+free+" gratis)":""),value:(forced?"3 per l'incantesimo superiore"+(rtext.length?"; ":""):"")+rtext.join(", ")||"gratis",inline:!1});
@@ -2113,7 +2114,7 @@ i.jsxs("div",{className:"mms-line",style:{borderBottom:0,fontSize:"14px"},childr
 info.note&&i.jsx("div",{className:"mms-note",children:info.note}),
 info.markName&&i.jsxs("div",{style:{display:"flex",alignItems:"center",gap:"8px",borderTop:"1px solid #e2e8f0",paddingTop:"8px"},children:[i.jsx("span",{style:{flex:1,fontWeight:800},children:mmMarkText(o,info.markName)}),i.jsx("button",{className:"mms-b",title:"Togli una X",onClick:()=>d(mmSkillAddX(o,info.markName,-1)),children:"− X"}),i.jsx("button",{className:"mms-b",title:"Segna una X",onClick:()=>d(mmSkillAddX(o,info.markName,1)),children:"＋ X"})]}),
 i.jsxs("div",{style:{display:"flex",gap:"8px"},children:[i.jsx("button",{className:"mms-b go",style:{flex:1},onClick:()=>{openDlg({mods:[{k:info.add,v:""}]});setInfo(null)},children:"＋ Bonus / malus qui"}),i.jsx("button",{"data-nav":"1",className:"mms-b",onClick:()=>setInfo(null),children:"Chiudi"})]})]})}),
-roll&&roll.t==="cast"&&i.jsx(MmCastModal,{character:o,magic,pools,people,onLoadPeople:loadPeople,onCommit:commit,onCast,onEffect:openDlg,onHeal,onClose:close}),
+roll&&roll.t==="cast"&&i.jsx(MmCastModal,{character:o,magic,pools,people,onLoadPeople:loadPeople,onCommit:commit,onCast,onEludere:()=>{const rf=ts.find(s=>s.key==="tsRiflesso");if(rf)genRoll({...rf,label:"Eludere (TS Riflesso)"})()},onEffect:openDlg,onHeal,onClose:close}),
 herbs&&i.jsx(MmHerbModal,{character:o,ene:eo.attributes.ENE,bot:herbBot,people,start:herbs==="cat"?"cat":null,onLoadPeople:loadPeople,onCommit:commit,onSend:onHerbSend,onHeal,onRollPrep:herbRoll,onRollNow:herbNow,onClose:()=>setHerbs(null)}),
 dlg&&i.jsx(MmFxDialog,{init:dlg,groups,people,onClose:()=>setDlg(null),onSave:saveEffect},dlg.id||"new"),
 
