@@ -2782,13 +2782,15 @@ return i.jsx(vx,{character:ch,isBlankSheet:blank,onToggleBlank:setBlank,onBack,p
 function MmNumIn(p){
 const{value,onChange,stepper,step,...rest}=p,[txt,setTxt]=Se.useState(null),st=Number(step)||1,
 bump=d=>{const n=Math.round(((Number(value)||0)+d*st)*100)/100;if(rest.min!==void 0&&n<rest.min)return;if(rest.max!==void 0&&n>rest.max)return;setTxt(null);onChange&&onChange({target:{value:String(n)}})},
-inp=i.jsx("input",{...rest,step,type:"number",value:txt!==null?txt:value,
+inp=i.jsx("input",{...rest,className:(rest.className||"")+(stepper?" mm-nospin":""),step,type:"number",value:txt!==null?txt:value,
 onChange:e=>{const v=e.target.value;setTxt(v);if(v!==""&&onChange)onChange(e)},
 onBlur:e=>{if(txt!==null){if(txt===""&&onChange)onChange({target:{value:""}});setTxt(null)}rest.onBlur&&rest.onBlur(e)}});
 if(!stepper)return inp;
 const bt={type:"button",tabIndex:-1,style:{width:"22px",height:"26px",flex:"none",fontWeight:900,lineHeight:1,border:"1px solid #cbd5e1",borderRadius:"6px",background:"#f1f5f9",color:"#0f172a",cursor:"pointer"}};
 return i.jsxs("span",{style:{display:/w-full/.test(rest.className||"")?"flex":"inline-flex",alignItems:"center",gap:"3px",width:/w-full/.test(rest.className||"")?"100%":void 0},children:[i.jsx("button",{...bt,"aria-label":"meno",onClick:()=>bump(-1),children:"−"}),inp,i.jsx("button",{...bt,"aria-label":"più",onClick:()=>bump(1),children:"+"})]})
 }
+// Dove ci sono già i miei + e −, le freccette del browser dentro al campo non servono.
+if(typeof document<"u"&&!document.getElementById("mm-nospin")){const sty=document.createElement("style");sty.id="mm-nospin";sty.textContent=".mm-nospin::-webkit-outer-spin-button,.mm-nospin::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}.mm-nospin{-moz-appearance:textfield;appearance:textfield}";document.head.appendChild(sty)}
 // Toccando un campo numerico se ne seleziona tutto il contenuto: riscrivendo lo si sostituisce.
 if(typeof document<"u"&&!window.__mmSelNum){window.__mmSelNum=1;document.addEventListener("focusin",e=>{const t=e.target;if(t&&t.tagName==="INPUT"&&(t.type==="number"||t.inputMode==="decimal"||t.inputMode==="numeric"||(t.type==="text"&&/^[+-]?d+([.,]d+)?(s*ds*d+)?(s*[+-]s*d+)?$/i.test(t.value)))){try{t.select()}catch(_){}setTimeout(()=>{try{if(document.activeElement===t)t.select()}catch(_){}},0)}})}
 function MmDecimal({value,onChange,decimals,className,title}){
