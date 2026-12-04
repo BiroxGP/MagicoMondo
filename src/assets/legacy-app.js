@@ -647,7 +647,7 @@ if(mmClassHas(o,/Combattimento a due mani migliorato/i)){p+=1;s+=1;why.push("Com
 if(tec){p+=2;s+=2;why.push("Tecnica arma e pugnale +2 / +2")}
 return{p,s,why}
 }
-function mmIsDagger(r){return/pugnal|coltell|daga|stiletto/i.test((r&&(r.name+" "+r.skill))||"")}
+function mmIsDagger(r){return!!(r&&r.dagger)}
 // ---- Tiro dei danni di un'arma: «1d6+2», «2d6 AP», «1d6+1d3-1» ----
 function mmParseDmg(text){
 const s=String(text==null?"":text).replace(/[−–]/g,"-").trim();
@@ -696,14 +696,14 @@ ones=weapons.filter(r=>r.kind==="1m"&&!r.twoHands),
 setup=o.atkSetup||{},
 [prim,setPrim]=Se.useState(()=>ones.length>1?ones[0].id:weapons.some(r=>r.id===start)?start:(weapons[0]&&weapons[0].id)||""),
 [sec,setSec]=Se.useState(()=>ones.length>1?ones[1].id:""),
-[hits,setHits]=Se.useState({p:1,s:1}),[mod,setMod]=Se.useState(0),[dag,setDag]=Se.useState(null),[res,setRes]=Se.useState({}),[marks,setMarks]=Se.useState({}),[dm,setDm]=Se.useState({}),[st,setSt]=Se.useState(""),
+[hits,setHits]=Se.useState({p:1,s:1}),[mod,setMod]=Se.useState(0),[res,setRes]=Se.useState({}),[marks,setMarks]=Se.useState({}),[dm,setDm]=Se.useState({}),[st,setSt]=Se.useState(""),
 off=Array.isArray(setup.off)?setup.off:[],
 a=find(prim),two=a&&!a.twoHands,b=two&&sec&&sec!==prim?find(sec):null,bOk=b&&!b.twoHands?b:null,
 // solo per i tiri a distanza: tutto scelto a mano
 [back,setBack]=Se.useState(!1),[far,setFar]=Se.useState(0),[aim,setAim]=Se.useState(0),[moving,setMoving]=Se.useState(!1),[cover,setCover]=Se.useState(!1),[steady,setSteady]=Se.useState(0),[light,setLight]=Se.useState(0),[table,setTable]=Se.useState(!1),[rbonus,setRbonus]=Se.useState(0),
 rParts=[far?{v:far,label:"distanza"}:null,aim?{v:MM_AIM[aim][1],label:MM_AIM[aim][2]}:null,moving?{v:-3,label:"bersaglio in movimento"}:null,cover?{v:-2,label:"copertura/a terra"}:null,steady?{v:steady,label:"mira"}:null,light?{v:light,label:light===-1?"torce":light===-3?"penombra":"buio"}:null,rbonus?{v:rbonus,label:"talenti/abilità"}:null].filter(Boolean),
 bs=mmBackstab(o),bsDmg=t=>back&&bs.dice?String(t).indexOf("(")>=0?t+" +"+bs.dice:mmAddDice(t,bs.dice):t,hasTec=mmClassHas(o,/Tecnica arma e pugnale/i),tec=!!(hasTec&&setup.tec!==!1&&bOk),
-dagger=!!bOk&&(dag===null?mmIsDagger(bOk):dag),daggerBonus=tec&&dagger,
+dagger=!!bOk&&mmIsDagger(bOk),daggerBonus=tec&&dagger,
 knife=!!bOk&&dagger&&(Pe(o,"coltello_difensivo")||Pe(o,"coltello difensivo")),
 tw=bOk?mmTwoWeapon(o,tec):{p:0,s:0,why:[]},
 wi=mmWoundInfo(o,!1),
@@ -745,13 +745,13 @@ mark=(x,on)=>{onChange(mmSkillAddX(o,x.row.skill,on?1:-1));setMarks(m=>({...m,[x
 dmgOne=x=>{const q=mmParseDmg(x.dmg);if(!q)return;const r=mmRollDmg(q,0);setDm(m=>({...m,[x.key]:r}));mmDmgSend(o,x.name,x.dmg,r,setSt)},
 chip=(key,on,label,fn)=>i.jsx("button",{type:"button",className:"mms-b"+(on?" on":""),"aria-pressed":on,onClick:fn,children:(on?"✓ ":"")+label},key),
 hitChips=(slot,row,cur)=>row&&(row.letters.double||row.letters.triple)?i.jsxs("div",{style:{display:"flex",gap:"4px",flexWrap:"wrap",alignItems:"center"},children:[i.jsx("span",{className:"mms-note",style:{fontWeight:800},children:row.name+":"}),chip("1",cur===1,"Normale",()=>{setHits({...hits,[slot]:1});clear()}),row.letters.double&&chip("2",cur===2,"Doppio (−3)",()=>{setHits({...hits,[slot]:2});clear()}),row.letters.triple&&chip("3",cur===3,"Triplo (−5)",()=>{setHits({...hits,[slot]:3});clear()})]}):null,
-pick=(label,value,list,fn,empty)=>i.jsxs("label",{style:{display:"flex",alignItems:"center",gap:"8px",fontWeight:800},children:[i.jsx("span",{style:{minWidth:"82px"},children:label}),i.jsxs("select",{className:"mms-in",style:{flex:1},value,onChange:e=>{fn(e.target.value);setHits({p:1,s:1});setDag(null);clear()},children:[empty&&i.jsx("option",{value:"",children:empty}),list.map(r=>i.jsx("option",{value:r.id,children:r.name+" ("+(r.ranged?"tiro ":"OCV ")+mmFmt(r.ocv)+")"},r.id))]})]});
+pick=(label,value,list,fn,empty)=>i.jsxs("label",{style:{display:"flex",alignItems:"center",gap:"8px",fontWeight:800},children:[i.jsx("span",{style:{minWidth:"82px"},children:label}),i.jsxs("select",{className:"mms-in",style:{flex:1},value,onChange:e=>{fn(e.target.value);setHits({p:1,s:1});clear()},children:[empty&&i.jsx("option",{value:"",children:empty}),list.map(r=>i.jsx("option",{value:r.id,children:r.name+" ("+(r.ranged?"tiro ":"OCV ")+mmFmt(r.ocv)+")"},r.id))]})]});
 return i.jsxs("div",{className:"mms-ov",onClick:onClose,children:[i.jsx("style",{children:MM_SUM_CSS}),i.jsxs("div",{className:"mms-dlg mmh-dlg",style:{maxWidth:"440px",gap:"8px"},onClick:e=>e.stopPropagation(),children:[
 i.jsxs("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"flex-start",gap:"8px"},children:[i.jsxs("div",{style:{minWidth:0},children:[i.jsx("strong",{style:{fontSize:"15px"},children:"⚔ "+(set?set.name||"Set senza nome":(a&&a.name)||"Attacco")}),i.jsx("div",{className:"mms-note",children:set?"Set di combattimento":"Rigo senza set"})]}),i.jsx("button",{type:"button","data-nav":"1",className:"mms-b",onClick:onClose,children:"Chiudi"})]}),
 weapons.length>1&&pick("Primaria",prim,weapons,v=>{setPrim(v);if(v===sec)setSec(prim)}),
 weapons.length>1&&(two?pick("Secondaria",bOk?bOk.id:"",weapons.filter(r=>r.id!==prim&&!r.twoHands),setSec,"— nessuna —"):i.jsx("div",{className:"mms-note",children:"Arma a due mani: niente seconda arma."})),
 hasTec&&bOk&&i.jsxs("label",{className:"mmc-check",children:[i.jsx("input",{type:"checkbox",checked:tec,onChange:e=>{save({tec:e.target.checked});clear()}}),i.jsx("span",{children:"Tecnica arma e pugnale (Cavaliere)"})]}),
-bOk&&(hasTec||Pe(o,"coltello difensivo")||Pe(o,"coltello_difensivo"))&&i.jsxs("label",{className:"mmc-check",children:[i.jsx("input",{type:"checkbox",checked:dagger,onChange:e=>{setDag(e.target.checked);clear()}}),i.jsx("span",{children:"La seconda arma è un pugnale"})]}),
+bOk&&(hasTec||Pe(o,"coltello difensivo")||Pe(o,"coltello_difensivo"))&&i.jsx("div",{className:"mms-note",children:dagger?"Seconda arma: pugnale.":"La seconda arma non è un pugnale: per Tecnica arma e pugnale o Coltello difensivo, in Pagina 5 imposta il suo tipo su «Pugnale»."}),
 bOk&&i.jsx("div",{className:"mms-note",children:"Due armi: primaria "+signed(tw.p)+" · secondaria "+signed(tw.s)+(tw.why.length?" ("+tw.why.join("; ")+")":"")}),
 hitChips("p",a,hp),hitChips("s",bOk,hs),
 bs.any&&i.jsxs("div",{style:{display:"flex",gap:"6px",flexWrap:"wrap",alignItems:"center"},children:[i.jsx("span",{className:"mms-note",style:{fontWeight:800},children:"Alle spalle:"}),chip("back",back,"Attacco alle spalle",()=>{setBack(!back);clear()}),back&&i.jsx("span",{className:"mms-note",children:bs.txt+(bs.brig?" (da dietro se non visto o avversario ingaggiato)":"")})]}),
@@ -962,7 +962,7 @@ if(s.max!==void 0&&total>s.max&&(via||parts.length))total=s.max;
 return{...s,parts,via,ing,total}
 }
 // ---- Armi: tipo (da nome e skill), talenti per tipo di arma, abilità da accendere (Rabbia, Furia) ----
-const MM_WTYPES=[["auto","Automatico"],["botta","Da botta"],["taglio","Spada e simili"],["ascia","Ascia"],["frusta","Catena o frusta"],["lancio","Da lancio"],["balestra","Balestra"],["distanza","Arco o fionda"],["impropria","Arma impropria"],["altro","Altra arma"]];
+const MM_WTYPES=[["auto","Automatico"],["botta","Da botta"],["taglio","Spada e simili"],["ascia","Ascia"],["frusta","Catena o frusta"],["lancio","Da lancio"],["balestra","Balestra"],["distanza","Arco o fionda"],["impropria","Arma impropria"],["pugnale","Pugnale (arma leggera)"],["altro","Altra arma"]];
 function mmWType(w){
 if(!w)return"altro";
 if(w.wtype&&w.wtype!=="auto")return w.wtype;
@@ -971,6 +971,7 @@ if(w.builtin==="lottare"||s==="Lottare")return"lottare";
 if(s==="Balestra")return"balestra";
 if(s==="Arco"||s==="Fionda")return"distanza";
 if(s==="Armi da lancio")return"lancio";
+if(/pugnal|coltell|dag[ah]|stilett/.test(n))return"pugnale";
 if(/frust|caten|nerbo/.test(n))return"frusta";
 if(/\basc|scur|accett|labrys/.test(n))return"ascia";
 if(/mazz|martell|clava|randell|basto|maglio|flagell|manganell|nodos/.test(n))return"botta";
@@ -993,7 +994,7 @@ if((ty==="distanza"||ty==="balestra"||ty==="lancio")&&has("attitudine_distanza")
 return r
 }
 // Arma leggera (gladi, stocchi, pugnali…): se il rigo non lo dice, lo si deduce dal nome; chi ha «Competenza armi leggere» usa il bTEC al posto del bSTR se è più alto.
-function mmIsLight(w){if(!w)return false;if(w.light===true)return true;if(w.light===false)return false;return/pugnal|gladi|stocc|dag[ah]|coltell|stilett|sottil/i.test(String(w.name||""))}
+function mmIsLight(w){if(!w)return false;if(mmWType(w)==="pugnale")return true;if(w.light===true)return true;if(w.light===false)return false;return/pugnal|gladi|stocc|dag[ah]|coltell|stilett|sottil/i.test(String(w.name||""))}
 // Abilità «alle spalle»: Colpire alle spalle (Ladro, Brigante: I, II, III = 1d6, 2d6, 3d6), Stordire alle spalle, talento Attacco vile.
 function mmBackstab(o){const tier=mmClassHas(o,/Colpire alle spalle III/i)?3:mmClassHas(o,/Colpire alle spalle II(?!I)/i)?2:mmClassHas(o,/Colpire alle spalle/i)?1:0,stun=mmClassHas(o,/Stordire alle spalle/i),vile=Pe(o,"attacco vile"),brig=mmClassHas(o,/Colpire alle spalle: \+1d6 da dietro/i),dice=tier?tier+"d6":"",crit=vile?1:0,txt=[dice?"+"+dice+" danni":"",crit?"+1 critici (Attacco vile)":"",vile?"+1 sulla tabella dei critici":"",stun?"−6 TS Stun al nemico":""].filter(Boolean).join(" · ");return{any:!!(tier||stun||vile),tier,dice,crit,stun,vile,brig,txt}}
 function mmBad(o,w,m,k){const mul=k==="2m"?2:1,s=m.strDmgBonus*mul;if(Pe(o,"comp_armi_leggere")&&mmIsLight(w)){const x=(m.bTEC||0)*mul;if(x>s)return{v:x,tec:true}}return{v:s,tec:false}}
@@ -1949,7 +1950,7 @@ ownIni=!(selStyle&&w.styleId===selStyle.id)&&(isSpec(w)||mmN(w.ibv)!==0)?iniStat
 const rg=mmRanged(w.skill)&&sk!==null,rAt=rg?mmRangedAttr(w.skill):"",rFix=pen+mmN(w.bil),rDcv=rg?mmRangedDcv(o,w.skill):[],rDcvSum=rDcv.reduce((a,x)=>a+x[1],0),
 ocvS=rg?S({key:w.id+"ocv",add:"ocv",label:"Tiro",base:(Number(o.attributes[rAt])||0)+sk+rFix,eff:(Number(eo.attributes[rAt])||0)+sk+skFx+rFix,keys:["ranged"],ing:ing.other,viaText:"Da caratteristica / skill modificate",note:"Tiro diretto: colpisci con un d20 uguale o sotto. OCV non si usa."}):cv("ocv","OCV",mmN(w.ocvBonus)+tw.ocv),
 dcvS=rg?S({key:w.id+"dcv",add:"dcv",label:"DCV",base:1+rDcvSum,keys:["dcv"],ing:ing.cv,min:1,detail:rDcv.map(x=>[x[0],"+"+x[1]]),note:"Chi tira a distanza parte da DCV 1: la migliorano talenti, abilità ed effetti, e non scende sotto 1."}):cv("dcv","DCV",mmN(w.dfb)+mmN(w.dcvBonus)+(k==="scudo"?mmCavDef(o).dcv:0)),
-atk=sk===null?null:{ranged:rg,twoHands:mmTwoHands(w),formula:rg?rAt+" "+(Number(eo.attributes[rAt])||0)+" + "+w.skill+" "+(sk+skFx)+(rFix?" "+mmDelta(rFix):"")+(ocvS.total!==(Number(eo.attributes[rAt])||0)+sk+skFx+rFix?" "+mmDelta(ocvS.total-((Number(eo.attributes[rAt])||0)+sk+skFx+rFix))+" effetti/ingombro":""):"",dcv:dcvS.total,id:w.id,kind:k,styleId:w.styleId,name:w.name||w.skill||"",skill:w.skill,ocv:ocvS.total,ocvBase:ocvS.base,critC:cri.total-wx-ltr.crit,critW:wx+tw.crit,critL:ltr.crit,noAim:tw.noAim||0,dmg:dmg.show,letters:ltr,critBad:cBad?cRaw:""};
+atk=sk===null?null:{ranged:rg,twoHands:mmTwoHands(w),formula:rg?rAt+" "+(Number(eo.attributes[rAt])||0)+" + "+w.skill+" "+(sk+skFx)+(rFix?" "+mmDelta(rFix):"")+(ocvS.total!==(Number(eo.attributes[rAt])||0)+sk+skFx+rFix?" "+mmDelta(ocvS.total-((Number(eo.attributes[rAt])||0)+sk+skFx+rFix))+" effetti/ingombro":""):"",dcv:dcvS.total,id:w.id,kind:k,styleId:w.styleId,dagger:mmWType(w)==="pugnale",name:w.name||w.skill||"",skill:w.skill,ocv:ocvS.total,ocvBase:ocvS.base,critC:cri.total-wx-ltr.crit,critW:wx+tw.crit,critL:ltr.crit,noAim:tw.noAim||0,dmg:dmg.show,letters:ltr,critBad:cBad?cRaw:""};
 return{w,lot,pen,atk,sk:sk===null?null:sk+skFx,cells:[ocvS,dcvS,dmg,cri],ownIni}},
 cRows=shownRows.map(combat),
 sumRow=r=>i.jsxs("div",{className:"mms-row",children:[
