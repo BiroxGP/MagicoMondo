@@ -1055,6 +1055,13 @@ if(cid==="sapiente"&&!out.some(x=>x.id==="cfx_sapiente"))out.push({id:"cfx_sapie
 if(cid==="veggente"&&!out.some(x=>x.id==="cfx_veggente")){const ms=mmPctList(o).filter(a=>a.key.indexOf("veggente:")===0).map(a=>({k:"pct:"+a.key,v:15}));if(ms.length)out.push({id:"cfx_veggente",name:"Prescienza",label:"Prescienza",mods:ms})}}
 return out
 }
+// Eludere: dove un TS dimezza il danno (crolli, soffi, esplosioni, magie) un TS Riflessi riuscito lo annulla. Viene da abilità di classe (Ladro 6°, Brigante 9°, Spadaccino 12°), da un potere o da un talento.
+function mmEludere(o){const src=[];
+for(const which of["p","s"]){const id=which==="s"?o.secondaryClassId:o.primaryClassId,cls=id&&id!=="none"?ge.find(z=>z.id===id):void 0;if(!cls||!Array.isArray(cls.specialAbilities))continue;const lv=mmCL(o,which);
+for(const a of cls.specialAbilities){if(a.level>lv)continue;if(/eludere/i.test(a.description||""))src.push(cls.name+" "+a.level+"°")}}
+for(const q of mmPowers(o))if(!q.off&&/eludere/i.test((q.name||"")+" "+(q.text||"")))src.push("potere «"+q.name+"»");
+if((o.talents||[]).some(t=>/eludere/i.test((t.name||"")+" "+(t.id||""))))src.push("talento");
+return{has:src.length>0,src:src.filter((x,k)=>src.indexOf(x)===k)}}
 // Bonus alla schivata (la schivata la sceglie il giocatore quando lo attaccano: qui solo come promemoria).
 function mmDodgeNotes(o){
 const out=[],arch=String(o.archetypeRace||"").toLowerCase();
@@ -2047,7 +2054,7 @@ card("Stato",i.jsxs("div",{style:{display:"flex",flexDirection:"column",gap:"6px
 i.jsxs("div",{className:wi.label?"mms-warn":"mms-note",style:{margin:0},children:wi.label?["Ferite: ",i.jsx("strong",{children:wi.label}),wi.mod?" · "+mmDelta(wi.mod)+" ai tiri di d20":" · nessun malus ai tiri",wiG.mod!==wi.mod?" · TS Generale "+mmDelta(wiG.mod):"",wi.mod||wiG.mod?" (si applica da solo quando tiri)":""]:["Ferite: nessuna"]}),
 pens.map(p=>i.jsx("div",{className:"mms-note",children:"• "+[p.description,p.bonusMalus,p.time,p.notes].filter(Boolean).join(" — ")},p.id)),
 pools.length>0&&i.jsx("div",{className:"mms-g wide",children:pools.map(s=>tile(s))})]})),
-card("Tiri salvezza",i.jsx("div",{className:"mms-g",children:ts.map(s=>tile(s,{dice:genRoll(s)}))})),
+card("Tiri salvezza",(()=>{const el=mmEludere(o),rf=ts.find(s=>s.key==="tsRiflesso");return i.jsxs(i.Fragment,{children:[i.jsx("div",{className:"mms-g",children:[...ts.map(s=>tile(s,{dice:genRoll(s)})),...(el.has&&rf?[tile({...rf,key:"eludere",label:"Eludere",sub:"TS Riflesso"},{dice:genRoll({...rf,label:"Eludere (TS Riflesso)"})})]:[])]}),el.has&&i.jsx("div",{className:"mms-note",style:{marginTop:"6px"},children:"Eludere ("+el.src.join(", ")+"): dove un TS dimezza il danno (crolli, soffi, esplosioni, magie…) un TS Riflessi riuscito lo annulla del tutto. Il check è qui sopra."})]})})()),
 card("Difesa",i.jsxs(i.Fragment,{children:[
 ing.lvl>0&&i.jsxs("div",{className:"mms-warn",children:[i.jsx("strong",{children:"Ingombro "+mmFmt(ing.tot)+": superata la soglia "+ing.lvl+" ("+mmFmt(ing.soglie[ing.lvl-1])+(ing.extra?", con Competenza armature":"")+")"}),i.jsx("div",{children:mmDelta(ing.cv)+" OCV e DCV · "+mmDelta(ing.other)+" iniziativa, movimento, atletica, correre, nuotare, cadere, roll incantesimi (già contati qui)"})]}),
 i.jsxs("div",{className:"mms-g",children:[tile(vdd),(headItems.length>0||headPct.parts.length>0)&&tile(headPct,{dice:headPct.total>0?()=>setRoll({t:"head",pct:headPct.total,fx:mmR2(headPct.total-headPct.base)}):void 0}),tile(ego,{dice:genRoll(ego)})]}),
