@@ -617,6 +617,7 @@ return out
 }
 function mmRangedAttr(skill){const s=ct.find(x=>x.name===skill);return(s&&s.associatedAttr)||"DEX"}
 const MM_DIST=[["1-4",0],["5-7",-1],["8-10",-2],["11-13",-3],["14-17",-4],["18-21",-5],["22-25",-6],["26-29",-7],["30-34",-8],["35-40",-9],["41-47",-10],["48-54",-11],["55-61",-12],["62-70",-13],["71-82",-14],["83-95",-15],["96-120",-16],["121-145",-17],["146-180",-18],["181-230",-19],["231-300",-20]];
+const MM_AIM_WHERE=["","al petto/tronco","a gamba o braccio","alla mano","alla testa"];
 const MM_AIM=[["No",0,""],["Petto/tronco",-1,"mirato petto"],["Gamba/braccio",-3,"mirato arto"],["Mano",-4,"mirato mano"],["Testa",-7,"mirato testa"]];
 // Talenti e abilità di classe che riguardano il tiro: i bonus al tiro, alla distanza e ai danni si applicano a mano.
 const MM_RANGED_TALENTS=[[/occhio d.aquila/i,"Occhio d'aquila: +1 alle penalità di distanza"],[/mira migliorata/i,"Mira migliorata: il +2 di mira in 2 round invece di 3"],[/attitudine a distanza/i,"Attitudine a distanza: +1 danno, +5 m di portata"],[/lanciatore/i,"Lanciatore: armi da lancio +25% portata, +1 danno"],[/balestriere/i,"Balestriere: balestre +1d6 danni, +20 di portata"],[/assetto rapido/i,"Assetto rapido: +2 INI con armi a distanza"],[/freccia rapida/i,"Freccia rapida: +2 INI se tiri"]];
@@ -715,7 +716,7 @@ save=p=>onChange&&onChange({...o,atkSetup:{...setup,...p},updatedAt:Date.now()})
 // la sequenza: primaria, secondaria, poi le ripetizioni nello stesso ordine; le mosse del set in coda
 seq=(()=>{const out=[],push=(key,role,row,parts,x={})=>{if(!row)return;
 const all=row.ranged?[...parts,...rParts]:[...parts,...(aim?[{v:MM_AIM[aim][1],label:MM_AIM[aim][2]}]:[])],total=mmR2(row.ocv+all.reduce((s,p)=>s+p.v,0)+wi.mod+mod),crit=Math.max(1,Math.min(19,row.critC+row.critW+row.critL+(x.crit||0)+(back&&bs.crit?bs.crit:0)));
-out.push({key,role,row,name:row.name,ocv:total,crit,dmg:bsDmg(mmDmgPlus(row.dmg,(x.dmgPlus||0)-(aim&&row.noAim?row.noAim:0))),parts:all,ranged:!!row.ranged})},
+out.push({key,role,row,name:row.name,ocv:total,crit,dmg:bsDmg(mmDmgPlus(row.dmg,(x.dmgPlus||0)-(aim&&row.noAim?row.noAim:0))),parts:all,ranged:!!row.ranged,aim:aim?"mirato "+MM_AIM_WHERE[aim]:""})},
 mal=(v,label)=>v?[{v,label}]:[];
 for(let n=0;n<Math.max(hp,bOk?hs:0);n++){
 if(n<hp)push("p"+n,"Primaria"+(hp>1?" "+(n+1)+"ª":""),a,[...mal(tw.p,"due armi"),...mal(hitMal(hp),hp===3?"triplo colpo":"doppio colpo")]);
@@ -732,7 +733,7 @@ if(x.ranged){const crit=r!==20&&r<=x.crit&&(r<=x.ocv||r===1),hit=r!==20&&(crit||
 const kind=r<=x.crit?"crit":r===20?"fumble":"";return{r,kind,ocv:x.ocv,short:kind==="crit"?"🌟 CRITICO":kind==="fumble"?"💀 FALLIMENTO CRITICO":""}},
 // i tiri a distanza riusciti segnano da soli la X sull'abilità, come gli altri roll di skill
 autoX=(list,vals)=>{let n=o;const done={};for(const x of list)if(x.ranged&&vals[x.key].hit&&x.row.skill){n=mmSkillAddX(n,x.row.skill,1);done[x.key]=!0}if(n!==o&&onChange){onChange(n);setMarks(m=>({...m,...done}))}},
-field=(x,v,n)=>({name:(n+". "+x.role+" — "+x.name).slice(0,250),value:"Tiro **"+v.r+"** · "+(x.ranged?"soglia":"OCV")+" **"+mmFmt(x.ocv)+"** · critico "+critText(x.crit)+(x.dmg&&x.dmg!=="—"?" · danni "+x.dmg:"")+(v.short?"\n**"+v.short+"**":""),inline:!1}),
+field=(x,v,n)=>({name:(n+". "+x.role+" — "+x.name+(x.aim?" ("+x.aim+")":"")).slice(0,250),value:"Tiro **"+v.r+"** · "+(x.ranged?"soglia":"OCV")+" **"+mmFmt(x.ocv)+"** · critico "+critText(x.crit)+(x.dmg&&x.dmg!=="—"?" · danni "+x.dmg:"")+(v.short?"\n**"+v.short+"**":""),inline:!1}),
 send=(list,vals)=>{const nm=o.name||"Personaggio",fields=list.map(x=>field(x,vals[x.key],seq.indexOf(x)+1)),
 head=fields.length>9?[...fields.slice(0,8),{name:"Altri attacchi",value:fields.slice(8).map(f=>"**"+f.name+"**: "+f.value.split("\n").join(" ")).join("\n").slice(0,1000),inline:!1}]:[...fields];
 if(dcvMal&&list.length>1)head.push({name:"DCV in questo round",value:signed(dcvMal+dcvPlus),inline:!1});
@@ -742,7 +743,7 @@ mmSendDiscord(mmHookFor(o.id),{username:nm,content:"**"+nm+"** attacca"+(back?" 
 rollOne=x=>{const v=one(x);setRes(m=>({...m,[x.key]:v}));setMarks(m=>({...m,[x.key]:!1}));autoX([x],{[x.key]:v});send([x],{[x.key]:v})},
 rollAll=()=>{const vals={};for(const x of seq)vals[x.key]=one(x);setRes(vals);setMarks({});autoX(seq,vals);send(seq,vals)},
 mark=(x,on)=>{onChange(mmSkillAddX(o,x.row.skill,on?1:-1));setMarks(m=>({...m,[x.key]:on}))},
-dmgOne=x=>{const q=mmParseDmg(x.dmg);if(!q)return;const r=mmRollDmg(q,0);setDm(m=>({...m,[x.key]:r}));mmDmgSend(o,x.name,x.dmg,r,setSt)},
+dmgOne=x=>{const q=mmParseDmg(x.dmg);if(!q)return;const r=mmRollDmg(q,0);setDm(m=>({...m,[x.key]:r}));mmDmgSend(o,x.name+(x.aim?" ("+x.aim+")":""),x.dmg,r,setSt)},
 chip=(key,on,label,fn)=>i.jsx("button",{type:"button",className:"mms-b"+(on?" on":""),"aria-pressed":on,onClick:fn,children:(on?"✓ ":"")+label},key),
 hitChips=(slot,row,cur)=>row&&(row.letters.double||row.letters.triple)?i.jsxs("div",{style:{display:"flex",gap:"4px",flexWrap:"wrap",alignItems:"center"},children:[i.jsx("span",{className:"mms-note",style:{fontWeight:800},children:row.name+":"}),chip("1",cur===1,"Normale",()=>{setHits({...hits,[slot]:1});clear()}),row.letters.double&&chip("2",cur===2,"Doppio (−3)",()=>{setHits({...hits,[slot]:2});clear()}),row.letters.triple&&chip("3",cur===3,"Triplo (−5)",()=>{setHits({...hits,[slot]:3});clear()})]}):null,
 pick=(label,value,list,fn,empty)=>i.jsxs("label",{style:{display:"flex",alignItems:"center",gap:"8px",fontWeight:800},children:[i.jsx("span",{style:{minWidth:"82px"},children:label}),i.jsxs("select",{className:"mms-in",style:{flex:1},value,onChange:e=>{fn(e.target.value);setHits({p:1,s:1});clear()},children:[empty&&i.jsx("option",{value:"",children:empty}),list.map(r=>i.jsx("option",{value:r.id,children:r.name+" ("+(r.ranged?"tiro ":"OCV ")+mmFmt(r.ocv)+")"},r.id))]})]});
@@ -781,7 +782,7 @@ seq.length>1&&i.jsx("button",{type:"button",className:"mms-b go",style:{padding:
 seq.map((x,n)=>{const v=res[x.key];
 return i.jsxs("div",{className:"mma-row"+(v?v.kind?" "+v.kind:" done":""),children:[
 i.jsxs("div",{style:{display:"flex",alignItems:"center",gap:"8px"},children:[
-i.jsxs("div",{style:{flex:1,minWidth:0},children:[i.jsx("div",{style:{fontWeight:800},children:(n+1)+". "+x.name}),i.jsx("div",{className:"mms-note",children:x.role+" · critico "+critText(x.crit)+(x.dmg&&x.dmg!=="—"?" · danni "+x.dmg:"")})]}),
+i.jsxs("div",{style:{flex:1,minWidth:0},children:[i.jsx("div",{style:{fontWeight:800},children:(n+1)+". "+x.name+(x.aim?" — "+x.aim:"")}),i.jsx("div",{className:"mms-note",children:x.role+" · critico "+critText(x.crit)+(x.dmg&&x.dmg!=="—"?" · danni "+x.dmg:"")})]}),
 i.jsxs("div",{style:{textAlign:"center"},children:[i.jsx("div",{className:"mms-note",style:{fontSize:"9px",fontWeight:800},children:x.ranged?"Soglia":"OCV"}),i.jsx("strong",{style:{fontFamily:"monospace",fontSize:"20px"},children:mmFmt(x.ocv)})]}),
 v&&i.jsxs("div",{style:{textAlign:"center",minWidth:"42px"},children:[i.jsx("div",{className:"mms-note",style:{fontSize:"9px",fontWeight:800},children:"d20"}),i.jsx("strong",{style:{fontFamily:"monospace",fontSize:"26px",color:v.kind==="crit"?"#b45309":v.kind==="fumble"?"#991b1b":"#0f172a"},children:v.r})]}),
 i.jsx("button",{type:"button",className:"mms-b go",onClick:()=>rollOne(x),title:"Tira solo questo",children:"🎲"})]}),
