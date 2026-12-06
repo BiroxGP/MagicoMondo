@@ -1072,6 +1072,7 @@ function mmClassFx(o){
 const out=[],arch=String(o.archetypeRace||"").toLowerCase(),lv=o.level||1;
 if(arch==="magico"&&lv>=8)out.push({id:"cfx_magico",name:"Magico (8°)",label:"Magico (8°)",mods:[{k:"pctAll",v:5}]});
 if(arch==="brawo"&&lv>=4)out.push({id:"cfx_brawo",name:"Brawo ("+(lv>=11?"11":"4")+"°)",label:"Brawo ("+(lv>=11?"11":"4")+"°)",mods:[{k:"skNC",v:lv>=11?2:1}]});
+if(arch==="brawo"&&lv>=8)out.push({id:"cfx_brawo_chk",name:"Brawo check ("+(lv>=11?"11":"8")+"°)",label:"Brawo check ("+(lv>=11?"11":"8")+"°)",mods:[{k:"chkAll",v:lv>=11?2:1}]});
 if(arch==="cattivo"&&lv>=8)out.push({id:"cfx_cattivo",name:"Cattivo (8°)",label:"Cattivo (8°)",mods:[{k:"ocv",v:1}]});
 for(const which of["p","s"]){const cid=which==="s"?o.secondaryClassId:o.primaryClassId;if(!cid||cid==="none"||mmCL(o,which)<12)continue;
 if(cid==="sapiente"&&!out.some(x=>x.id==="cfx_sapiente"))out.push({id:"cfx_sapiente",name:"Competenza metafisica",label:"Competenza metafisica",mods:[{k:"pctAll",v:15}]});
@@ -1124,7 +1125,7 @@ return[
 ["Movimento",[["mov","Movimento"],["salto","Salto"],["solleva","Sollevare"],["sposta","Spostare"]]],
 ["Caratteristiche",[...MM_ATTRS,["primaImpressione","1ª Impressione"]]],
 ["Magia",[["rollMagico","Roll Magico (Essenza)"],["rollMistico","Roll Mistico (Flusso)"],["cosmo","Cosmo"],["spScac","Scacciare non morti"],["spEso","Esorcismo"],["pctAll","Tutte le abilità a percentuale"]]],
-["Abilità",[["skAll","Tutte le skill"],["skNC","Tutte le skill non di combattimento"],...ct.filter(s=>s.id!=="lingue").map(s=>["sk:"+s.name,s.name])]]
+["Check",[["chkAll","Check di tutte le caratteristiche (tiro ×2)"]]],["Abilità",[["skAll","Tutte le skill"],["skNC","Tutte le skill non di combattimento"],...ct.filter(s=>s.id!=="lingue").map(s=>["sk:"+s.name,s.name])]]
 ]
 }
 // Poteri nella pagina «Speciali» (gioco): elenco, aggiunta, modifica.
@@ -2030,7 +2031,7 @@ groups=[
 ["Movimento",pairs(moves)],
 ["Caratteristiche",[...MM_ATTRS,["primaImpressione","1ª Impressione"]]],
 ["Magia e poteri",[["rollMagico","Roll Magico (Essenza)"],["rollMistico","Roll Mistico (Flusso)"],...pairs(pools),["cosmo","Cosmo"],["spScac","Scacciare non morti"],["spEso","Esorcismo"],["pctAll","Tutte le abilità a percentuale"],...pairs(pcts)]],
-["Abilità",[["skAll","Tutte le skill"],["skNC","Tutte le skill non di combattimento"],...pairs(skills.filter(s=>s.owned))]],
+["Check",[["chkAll","Check di tutte le caratteristiche (tiro ×2)"]]],["Abilità",[["skAll","Tutte le skill"],["skNC","Tutte le skill non di combattimento"],...pairs(skills.filter(s=>s.owned))]],
 ["Altre skill (che non hai)",pairs(skills.filter(s=>!s.owned))]
 ].filter(g=>g[1].length),
 names={};
@@ -2065,10 +2066,10 @@ has=inner.length>0||rest.length>0,shown=!!open["a:"+k]&&has,changed=stats.some(s
 dir=a.total>a.base?"up":a.total<a.base?"down":a.parts.length?"mod":"",bonus=m["b"+k];
 return i.jsxs("div",{className:"mms-attr"+(dir?" "+dir:""),children:[i.jsxs("div",{className:"mms-ah",children:[
 i.jsxs("button",{"data-nav":"1",type:"button",className:"mms-an",disabled:!has,"aria-expanded":shown,onClick:()=>setOpen({...open,["a:"+k]:!shown}),children:[(has?shown?"▾ ":"▸ ":"· ")+a.label,inner.length>0&&i.jsx("span",{className:"mms-note",children:" ("+inner.length+")"}),changed&&i.jsx("span",{title:"Contiene valori modificati",style:{color:"#b45309",marginLeft:"4px"},children:"●"})]}),
-i.jsxs("div",{className:"mms-av",title:"Tocca per vedere da dove viene",onClick:()=>setInfo(a),children:[dir&&i.jsx("span",{children:"scheda "+mmFmt(a.base)}),i.jsx("span",{children:"bonus "+(bonus>0?"+":"")+bonus}),i.jsx("strong",{children:mmFmt(a.total)})]}),
-i.jsx("button",{className:"mms-dice",title:"Tira "+a.label+" ×2",onClick:()=>setRoll({t:"gen",cfg:{title:a.label+" ×2",baseLabel:"CHAR×2",formula:a.label+" "+a.base+" × 2",base:a.base*2,fx:mmR2((a.total-a.base)*2),canRaise:!0,maxRaises:3,free:mmCharFree(o,k)}}),children:"🎲 ×2"})]}),
+i.jsxs("div",{className:"mms-av",title:"Tocca per vedere da dove viene",onClick:()=>setInfo(a),children:[dir&&i.jsx("span",{children:"scheda "+mmFmt(a.base)}),i.jsx("span",{children:"bonus "+(bonus>0?"+":"")+bonus}),chkB!==0&&i.jsx("span",{children:"check "+(chkB>0?"+":"")+chkB}),i.jsx("strong",{children:mmFmt(a.total)})]}),
+i.jsx("button",{className:"mms-dice",title:"Tira "+a.label+" ×2",onClick:()=>setRoll({t:"gen",cfg:{title:a.label+" ×2",baseLabel:"CHAR×2",formula:a.label+" "+a.base+" × 2",base:a.base*2,fx:mmR2((a.total-a.base)*2+chkB),canRaise:!0,maxRaises:3,free:mmCharFree(o,k)}}),children:"🎲 ×2"})]}),
 shown&&i.jsxs("div",{className:"mms-ab",children:[inner.length>0&&i.jsx("div",{className:"mms-g wide",children:inner}),rest.length>0&&i.jsx("div",{className:"mms-note",style:{fontWeight:800,margin:"8px 0 4px"},children:"Non possedute: si tirano con −2"}),rest.length>0&&i.jsx("div",{className:"mms-g wide",children:rest.map(skTile)})]})]},k)},
-wi=mmWoundInfo(o,!1),wiG=mmWoundInfo(o,!0),
+chkB=mmStat(list,{key:"chk",base:0,keys:["chkAll"]}).total,wi=mmWoundInfo(o,!1),wiG=mmWoundInfo(o,!0),
 rr=mmRerollInfo(o),rrSet=n=>commit({rerollUsed:Math.max(0,Math.min(mmRerollInfo(oRef.current).total,n))}),rrUse=()=>{const c=mmRerollInfo(oRef.current);if(c.left>0)commit({rerollUsed:c.used+1})},
 pens=((o.wounds&&o.wounds.penalties)||[]).filter(p=>p.description||p.time||p.notes);
 mmRrCtx=rr.total>0?{total:rr.total,left:rr.left,use:rrUse}:null;
