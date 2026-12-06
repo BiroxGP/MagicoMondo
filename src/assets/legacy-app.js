@@ -1045,12 +1045,12 @@ return n
 // ---- Reroll: tiri andati male da rifare. Caselle da abilità di classe (Sette vite come i gatti, Prescienza), da poteri o da effetti; quelle usate stanno in o.rerollUsed ----
 const MM_REROLL_CLS={brigante:[[6,1],[12,4]],saltimbanco:[[3,1],[6,2],[9,3],[12,4]],veggente:[[12,3]]};
 function mmRerollInfo(o){
-const parts=[];
-for(const which of["p","s"]){const cid=which==="s"?o.secondaryClassId:o.primaryClassId,t=cid&&MM_REROLL_CLS[cid];if(!t)continue;const lv=mmCL(o,which);let n=0;for(const[l,c]of t)if(lv>=l)n=c;if(n>0){const cls=ge.find(z=>z.id===cid);parts.push({label:(cls?cls.name:cid)+" "+lv+"°",n})}}
+const parts=[],notes=[];
+for(const which of["p","s"]){const cid=which==="s"?o.secondaryClassId:o.primaryClassId;if(cid==="cavaliere"&&mmCL(o,which)>=9)notes.push("Arte a cavallo (Cavaliere): reroll su attacchi, critici e TS solo se sei a cavallo (a mano, non ha caselle).");const t=cid&&MM_REROLL_CLS[cid];if(!t)continue;const lv=mmCL(o,which);let n=0;for(const[l,c]of t)if(lv>=l)n=c;if(n>0){const cls=ge.find(z=>z.id===cid);parts.push({label:(cls?cls.name:cid)+" "+lv+"°",n})}}
 for(const q of mmPowers(o))if(q.active?q.on:!q.off){const n=(q.mods||[]).reduce((a,m)=>a+(m.k==="reroll"?Number(m.v)||0:0),0);if(n)parts.push({label:q.name,n})}
 for(const e of(Array.isArray(o.tempFx)?o.tempFx:[]))if(!e.off){const n=(e.mods||[]).reduce((a,m)=>a+(m.k==="reroll"?Number(m.v)||0:0),0);if(n)parts.push({label:e.name||"Effetto",n})}
 const total=Math.max(0,Math.floor(parts.reduce((a,p)=>a+p.n,0))),used=Math.max(0,Math.min(total,Math.floor(Number(o.rerollUsed)||0)));
-return{parts,total,used,left:total-used}
+return{parts,notes,total,used,left:total-used}
 }
 // Stato dei reroll del PG che sta giocando: lo scrive il Riepilogo a ogni disegno, lo leggono le finestre dei tiri.
 let mmRrCtx=null;
@@ -2083,12 +2083,13 @@ card("Stato",i.jsxs("div",{style:{display:"flex",flexDirection:"column",gap:"6px
 i.jsxs("div",{className:wi.label?"mms-warn":"mms-note",style:{margin:0},children:wi.label?["Ferite: ",i.jsx("strong",{children:wi.label}),wi.mod?" · "+mmDelta(wi.mod)+" ai tiri di d20":" · nessun malus ai tiri",wiG.mod!==wi.mod?" · TS Generale "+mmDelta(wiG.mod):"",wi.mod||wiG.mod?" (si applica da solo quando tiri)":""]:["Ferite: nessuna"]}),
 pens.map(p=>i.jsx("div",{className:"mms-note",children:"• "+[p.description,p.bonusMalus,p.time,p.notes].filter(Boolean).join(" — ")},p.id)),
 pools.length>0&&i.jsx("div",{className:"mms-g wide",children:pools.map(s=>tile(s))})]})),
-rr.total>0&&card("Reroll",i.jsxs("div",{style:{display:"flex",flexDirection:"column",gap:"8px"},children:[
-i.jsx("div",{style:{display:"flex",gap:"8px",flexWrap:"wrap",alignItems:"center"},children:Array.from({length:rr.total},(_,ix)=>{const used=ix<rr.used;return i.jsx("button",{type:"button",title:used?"Usato: tocca per riaverlo":"Disponibile: tocca per segnarlo usato","aria-pressed":used,onClick:()=>rrSet(used?rr.used-1:rr.used+1),style:{width:"38px",height:"38px",borderRadius:"8px",border:"2px solid "+(used?"#94a3b8":"#10b981"),background:used?"#e2e8f0":"#ecfdf5",color:used?"#64748b":"#047857",fontSize:"20px",fontWeight:900,cursor:"pointer",lineHeight:1},children:used?"✕":"↻"},ix)})}),
-i.jsx("div",{style:{fontSize:"12px",fontWeight:800},children:rr.left+" su "+rr.total+" disponibili"+(rr.used?" · "+rr.used+" usat"+(rr.used===1?"o":"i"):"")}),
-i.jsx("div",{className:"mms-note",children:rr.parts.map(p=>p.label+" "+p.n).join(" · ")}),
-i.jsxs("div",{style:{display:"flex",gap:"6px",flexWrap:"wrap"},children:[rr.left>0&&i.jsx("button",{className:"mms-b",onClick:()=>rrSet(rr.used+1),children:"Segna un reroll usato"}),rr.used>0&&i.jsx("button",{className:"mms-b",onClick:()=>rrSet(0),children:"Ridai tutti"})]}),
-i.jsx("div",{className:"mms-note",children:"Se un tiro fallisce, nella sua finestra compare «Usa un reroll e ritira». Li ridai tu quando il master dice che tornano."})]})),
+(rr.total>0||rr.notes.length>0)&&card("Reroll",i.jsxs("div",{style:{display:"flex",flexDirection:"column",gap:"8px"},children:[
+rr.total>0&&i.jsx("div",{style:{display:"flex",gap:"8px",flexWrap:"wrap",alignItems:"center"},children:Array.from({length:rr.total},(_,ix)=>{const used=ix<rr.used;return i.jsx("button",{type:"button",title:used?"Usato: tocca per riaverlo":"Disponibile: tocca per segnarlo usato","aria-pressed":used,onClick:()=>rrSet(used?rr.used-1:rr.used+1),style:{width:"38px",height:"38px",borderRadius:"8px",border:"2px solid "+(used?"#94a3b8":"#10b981"),background:used?"#e2e8f0":"#ecfdf5",color:used?"#64748b":"#047857",fontSize:"20px",fontWeight:900,cursor:"pointer",lineHeight:1},children:used?"✕":"↻"},ix)})}),
+rr.total>0&&i.jsx("div",{style:{fontSize:"12px",fontWeight:800},children:rr.left+" su "+rr.total+" disponibili"+(rr.used?" · "+rr.used+" usat"+(rr.used===1?"o":"i"):"")}),
+rr.parts.length>0&&i.jsx("div",{className:"mms-note",children:rr.parts.map(p=>p.label+" "+p.n).join(" · ")}),
+rr.notes.map((t,j)=>i.jsx("div",{className:"mms-note",children:t},j)),
+rr.left>0&&i.jsx("div",{style:{display:"flex",gap:"6px",flexWrap:"wrap"},children:i.jsx("button",{className:"mms-b",onClick:()=>rrSet(rr.used+1),children:"Segna un reroll usato"})}),
+rr.total>0&&i.jsx("div",{className:"mms-note",children:"I reroll usati non tornano: se ne ottieni di nuovi aggiungili con un potere. Se un tiro fallisce, nella sua finestra compare «Usa un reroll e ritira». Per rimediare a un errore tocca una casella usata."})]})),
 card("Tiri salvezza",(()=>{const el=mmEludere(o),rf=ts.find(s=>s.key==="tsRiflesso");return i.jsxs(i.Fragment,{children:[i.jsx("div",{className:"mms-g",children:[...ts.map(s=>tile(s,{dice:genRoll(s)})),...(el.has&&rf?[tile({...rf,key:"eludere",label:"Eludere",sub:"TS Riflesso"},{dice:genRoll({...rf,label:"Eludere (TS Riflesso)"})})]:[])]}),el.has&&i.jsx("div",{className:"mms-note",style:{marginTop:"6px"},children:"Eludere ("+el.src.join(", ")+"): dove un TS dimezza il danno (crolli, soffi, esplosioni, magie…) un TS Riflessi riuscito lo annulla del tutto. Il check è qui sopra."})]})})()),
 card("Difesa",i.jsxs(i.Fragment,{children:[
 ing.lvl>0&&i.jsxs("div",{className:"mms-warn",children:[i.jsx("strong",{children:"Ingombro "+mmFmt(ing.tot)+": superata la soglia "+ing.lvl+" ("+mmFmt(ing.soglie[ing.lvl-1])+(ing.extra?", con Competenza armature":"")+")"}),i.jsx("div",{children:mmDelta(ing.cv)+" OCV e DCV · "+mmDelta(ing.other)+" iniziativa, movimento, atletica, correre, nuotare, cadere, roll incantesimi (già contati qui)"})]}),
