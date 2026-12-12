@@ -176,6 +176,23 @@ function normPrefs(p) {
   }
   return out;
 }
+// soldi: rame, argento, oro (100 rame = 1 argento, 10 argento = 1 oro)
+const COIN = ['r', 'a', 'o'];
+const cleanMoney = (m) => Object.fromEntries(COIN.map((k) => [k, Math.round(num(m && m[k], 0, 99999999, 0))]));
+const moneyEmpty = (m) => !COIN.some((k) => m[k] > 0);
+const moneyTxt = (m) => [m.r && m.r + ' rame', m.a && m.a + ' argento', m.o && m.o + ' oro'].filter(Boolean).join(', ');
+// i soldi dati a una persona restano un «oggetto» Monete finché non li mette nella scheda (si uniscono tra loro)
+function creditOwner(st, person, m) {
+  const cur = st.items.find((x) => x.kind === 'denaro' && x.where === 'owner' && x.owner && x.owner.id === person.id && !x.onSheet);
+  if (cur) {
+    for (const k of COIN) cur.m[k] = (Number(cur.m[k]) || 0) + m[k];
+    return;
+  }
+  st.items.unshift({
+    id: rid('it_'), name: 'Monete', kind: 'denaro', grade: 'normale', value: 0, desc: '', powerName: '', power: '', w: null, p: null, qty: null, herb: null,
+    m: { ...m }, where: 'owner', owner: { id: person.id, name: person.name, type: person.type }, onSheet: false, at: Date.now(),
+  });
+}
 async function loadChest() {
   let st = null;
   try {
@@ -188,6 +205,7 @@ async function loadChest() {
   return {
     rev: Number(st.rev) || 0,
     items: Array.isArray(st.items) ? st.items : [],
+    money: cleanMoney(st.money),
     people: Array.isArray(st.people) ? st.people : [],
     sharers: Array.isArray(st.sharers) ? st.sharers : [],
     scores: st.scores && typeof st.scores === 'object' ? st.scores : {},
@@ -675,8 +693,17 @@ async function main(req, res) {
           Object.assign(cur, clean);
         } else {
           if (st.items.length >= 300) return res.status(400).json({ error: 'too_many' });
-          st.items.unshift({ id: rid('it_'), ...clean, where: 'cassa', owner: null, at: Date.now() });
+          const made = { id: rid('it_'), ...clean, where: 'cassa', owner: null, at: Date.now() };
+          st.items.unshift(made);
           logAdd({ how: 'aggiunto', item: clean.name, value: clean.value });
+          // dalla scheda: «lo do a qualcuno» invece che in cassa
+          const dest = body.to ? await resolvePerson(st, body.to) : null;
+          if (dest) {
+            made.where = 'owner';
+            made.onSheet = false;
+            made.owner = { id: dest.id, name: dest.name, type: dest.type };
+            logAdd({ how: 'diretto', item: clean.name, value: clean.value, to: dest.id, toName: dest.name });
+          }
         }
         await saveChest(st);
         return reply();
@@ -715,6 +742,49 @@ async function main(req, res) {
         return reply({ imported, bad });
       }
 
+      // soldi della cassa: aggiungi/togli (chiunque sia collegato), dai a una persona, dividi tra i partecipanti
+      if (action === 'chestMoney') {
+        const d = body.delta && typeof body.delta === 'object' ? body.delta : {};
+        const delta = Object.fromEntries(COIN.map((k) => [k, Math.round(num(d[k], -99999999, 99999999, 0))]));
+        if (!COIN.some((k) => delta[k] !== 0)) return res.status(400).json({ error: 'bad_request' });
+        if (COIN.some((k) => st.money[k] + delta[k] < 0)) return res.status(400).json({ error: 'not_enough' });
+        for (const k of COIN) st.money[k] += delta[k];
+        const plus = Object.fromEntries(COIN.map((k) => [k, Math.max(0, delta[k])]));
+        const minus = Object.fromEntries(COIN.map((k) => [k, Math.max(0, -delta[k])]));
+        if (!moneyEmpty(plus)) logAdd({ how: 'soldi', item: '💰 +' + moneyTxt(plus) });
+        if (!moneyEmpty(minus)) logAdd({ how: 'soldi', item: '💰 −' + moneyTxt(minus) });
+        await saveChest(st);
+        return reply();
+      }
+
+      if (action === 'chestMoneyGive') {
+        const amt = cleanMoney(body.amt);
+        if (moneyEmpty(amt)) return res.status(400).json({ error: 'bad_request' });
+        if (COIN.some((k) => st.money[k] < amt[k])) return res.status(400).json({ error: 'not_enough' });
+        const person = await resolvePerson(st, body.to);
+        if (!person) return res.status(400).json({ error: 'bad_request' });
+        for (const k of COIN) st.money[k] -= amt[k];
+        creditOwner(st, person, amt);
+        logAdd({ how: 'soldi', item: '💰 ' + moneyTxt(amt), to: person.id, toName: person.name });
+        await saveChest(st);
+        return reply();
+      }
+
+      if (action === 'chestMoneySplit') {
+        if (!canShare) return res.status(403).json({ error: 'forbidden' });
+        const members = st.people.filter((p) => p.share !== false);
+        if (!members.length) return res.status(400).json({ error: 'bad_request' });
+        const each = Object.fromEntries(COIN.map((k) => [k, Math.floor(st.money[k] / members.length)]));
+        if (moneyEmpty(each)) return res.status(400).json({ error: 'not_enough' });
+        for (const p of members) {
+          creditOwner(st, p, each);
+          for (const k of COIN) st.money[k] -= each[k];
+        }
+        logAdd({ how: 'soldi', item: '💰 divisi in parti uguali: ' + moneyTxt(each) + ' a testa (' + members.length + ' persone)' });
+        await saveChest(st);
+        return reply();
+      }
+
       if (action === 'chestDel') {
         const it = findItem();
         if (!it) return res.status(404).json({ error: 'not_found' });
@@ -728,7 +798,8 @@ async function main(req, res) {
       if (action === 'chestGive') {
         const it = findItem();
         if (!it) return res.status(404).json({ error: 'not_found' });
-        if (!me.master && it.where !== 'cassa') return res.status(403).json({ error: 'forbidden' });
+        const mine = it.where === 'owner' && me.pgId && it.owner && it.owner.id === me.pgId && !it.onSheet;
+        if (!me.master && it.where !== 'cassa' && !mine) return res.status(403).json({ error: 'forbidden' });
         const person = await resolvePerson(st, body.to);
         if (!person) return res.status(400).json({ error: 'bad_request' });
         it.where = 'owner';
@@ -743,6 +814,13 @@ async function main(req, res) {
         const it = findItem();
         if (!it || it.where !== 'owner') return res.status(404).json({ error: 'not_found' });
         if (!me.master && !(me.pgId && it.owner && it.owner.id === me.pgId)) return res.status(403).json({ error: 'forbidden' });
+        if (it.kind === 'denaro') {
+          for (const k of COIN) st.money[k] += Number(it.m && it.m[k]) || 0;
+          st.items = st.items.filter((x) => x !== it);
+          logAdd({ how: 'soldi', item: '💰 ' + moneyTxt(it.m || {}) + ' tornano in cassa', to: it.owner ? it.owner.id : '', toName: '' });
+          await saveChest(st);
+          return reply();
+        }
         // un consumabile torna in cassa con le dosi che gli restano (a zero sparisce)
         if (it.kind === 'consumabile' && body.qty !== undefined && Number.isFinite(Number(body.qty))) {
           const q = Math.round(Number(body.qty));
@@ -753,6 +831,15 @@ async function main(req, res) {
             return reply();
           }
           it.qty = Math.min(999, q);
+        }
+        const dest = body.to ? await resolvePerson(st, body.to) : null;
+        if (dest) {
+          // dalla scheda direttamente a un altro
+          logAdd({ how: 'diretto', item: it.name, value: it.value, to: dest.id, toName: dest.name });
+          it.owner = { id: dest.id, name: dest.name, type: dest.type };
+          it.onSheet = false;
+          await saveChest(st);
+          return reply();
         }
         logAdd({ how: 'cassa', item: it.name, value: it.value, to: it.owner ? it.owner.id : '', toName: it.owner ? it.owner.name : '' });
         it.where = 'cassa';
@@ -767,6 +854,12 @@ async function main(req, res) {
         const it = findItem();
         if (!it || it.where !== 'owner') return res.status(404).json({ error: 'not_found' });
         if (!me.master && !(me.pgId && it.owner && it.owner.id === me.pgId)) return res.status(403).json({ error: 'forbidden' });
+        if (it.kind === 'denaro' && body.on) {
+          st.items = st.items.filter((x) => x !== it);
+          logAdd({ how: 'scheda', item: '💰 ' + moneyTxt(it.m || {}), value: 0, to: it.owner.id, toName: it.owner.name });
+          await saveChest(st);
+          return reply();
+        }
         it.onSheet = !!body.on;
         if (it.onSheet) logAdd({ how: 'scheda', item: it.name, value: it.value, to: it.owner.id, toName: it.owner.name });
         await saveChest(st);
