@@ -2884,6 +2884,78 @@ return i.jsxs("div",{style:{display:"flex",flexDirection:"column",gap:"4px"},chi
 i.jsxs("select",{value:typing?"__altra":v,onChange:e=>{const x=e.target.value;if(x==="__altra"){setOther(!0);onChange(custom?v:void 0)}else{setOther(!1);onChange(x||void 0)}},style:st,children:[i.jsx("option",{value:"",children:"— classe: nessuna —"}),i.jsx("option",{value:"__altra",children:"✎ Altra (scrivi)…"}),...names.map(n=>i.jsx("option",{value:n,children:n},n))]}),
 typing&&i.jsx("input",{type:"text",maxLength:40,autoFocus:!custom,value:v,placeholder:"Scrivi la classe (es. Mercante)",onChange:e=>onChange(e.target.value||void 0),style:st})]})
 }
+// ---- Bottino di gruppo: punteggio di chi ha già preso oggetti; chi è più indietro vince, a pari punteggio decide il d20 ----
+const MM_LOOT_PRESETS=[[1,"buono"],[2,"incantato"],[3,"magico"],[5,"art. minore"],[8,"art. maggiore"]];
+const MM_LOOT_HOW={solo:"unico interessato",punteggio:"punteggio più basso",d20:"d20 a pari punteggio",cassa:"dalla cassa",nessuno:"nessuno lo vuole",master:"scelto dal master"};
+function mmLootRun(st,queue,pgs){
+const scores={...st.scores},cassa=[...st.cassa],log=[...st.log],nm=id=>(pgs.find(p=>p.id===id)||{}).name||(scores[id]&&scores[id].name)||"?",sc=id=>scores[id]?scores[id].score:0,res=[];
+queue.forEach(it=>{
+const who=it.who.filter(id=>pgs.some(p=>p.id===id)),base={id:"l"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),at:Date.now(),item:it.name,value:it.value};
+if(!who.length){cassa.unshift({id:"c"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),name:it.name,value:it.value});const e={...base,to:"",toName:"",how:"nessuno",rolls:[]};log.unshift(e);res.push(e);return}
+const min=Math.min(...who.map(sc)),cands=who.filter(id=>sc(id)===min);
+let how=who.length===1?"solo":cands.length===1?"punteggio":"d20",rolls=[],pool=cands,win=cands[0];
+if(cands.length>1){do{const round=pool.map(id=>({id,name:nm(id),r:1+Math.floor(Math.random()*20)})),best=Math.max(...round.map(x=>x.r));rolls=rolls.concat(round.map(x=>({name:x.name,r:x.r})));pool=round.filter(x=>x.r===best).map(x=>x.id)}while(pool.length>1);win=pool[0]}
+scores[win]={name:nm(win),score:sc(win)+it.value};
+const e={...base,to:win,toName:nm(win),how,rolls};log.unshift(e);res.push(e)
+});
+return{state:{scores,cassa,log:log.slice(0,120)},res}
+}
+function MmLootBox({api,post,master,offList}){
+const h=(t,p,...c)=>c.length?i.jsxs(t,{...p,children:c}):i.jsx(t,p||{}),[open,setOpen]=Se.useState(!1),[loot,setLoot]=Se.useState(null),[err,setErr]=Se.useState(""),[busy,setBusy]=Se.useState(!1),[queue,setQueue]=Se.useState([]),[nn,setNn]=Se.useState(""),[nv,setNv]=Se.useState("2"),[last,setLast]=Se.useState([]),[giveTo,setGiveTo]=Se.useState({}),
+pgs=master?offList:Object.entries(loot&&loot.scores||{}).map(([id,v])=>({id,name:v.name})),
+load=()=>api("GET","?loot=1").then(r=>{if(r.ok&&r.data&&r.data.scores)setLoot(r.data);else if(!loot)setErr("Non riesco a leggere il bottino.")}),
+seed=(st)=>{const scores={...st.scores};offList.forEach(p=>{scores[p.id]={name:p.name,score:scores[p.id]?scores[p.id].score:0}});return{...st,scores}},
+save=(st)=>{setBusy(!0);setErr("");return post({action:"lootSave",state:seed(st)}).then(r=>{setBusy(!1);if(r.ok&&r.data.loot){setLoot(r.data.loot);return!0}setErr(mmBoardErr(r));return!1})};
+Se.useEffect(()=>{if(!open)return;load();const t=setInterval(load,master?60000:20000);return()=>clearInterval(t)},[open,master]);
+Se.useEffect(()=>{if(open&&master&&loot&&offList.some(p=>!loot.scores[p.id]||loot.scores[p.id].name!==p.name))save(loot)},[open,master,loot&&loot.at,offList.length]);
+const st=loot||{scores:{},cassa:[],log:[]},rows=pgs.map(p=>({id:p.id,name:p.name,score:st.scores[p.id]?st.scores[p.id].score:0})).sort((a,b)=>a.score-b.score||a.name.localeCompare(b.name)),
+fmt=t=>t?new Date(t).toLocaleString("it-IT",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"",
+addItem=()=>{const name=nn.trim(),value=Math.max(0,Math.round(Number(nv)||0));if(!name)return;setQueue(q=>[...q,{id:"q"+Date.now().toString(36)+Math.random().toString(36).slice(2,5),name,value,who:pgs.map(p=>p.id)}]);setNn("")},
+toggle=(qid,pid)=>setQueue(q=>q.map(it=>it.id===qid?{...it,who:it.who.indexOf(pid)>=0?it.who.filter(x=>x!==pid):[...it.who,pid]}:it)),
+run=()=>{if(!queue.length)return;const o=mmLootRun(st,queue,pgs);save(o.state).then(ok=>{if(ok){setLast(o.res);setQueue([])}})},
+adjust=(id,name,d)=>save({...st,scores:{...st.scores,[id]:{name,score:(st.scores[id]?st.scores[id].score:0)+d}}}),
+give=c=>{const to=giveTo[c.id];if(!to)return;const nmv=(pgs.find(p=>p.id===to)||{}).name||"",e={id:"l"+Date.now().toString(36),at:Date.now(),item:c.name,value:c.value,to,toName:nmv,how:"cassa",rolls:[]};save({...st,cassa:st.cassa.filter(x=>x.id!==c.id),log:[e,...st.log].slice(0,120)})},
+dropCassa=c=>save({...st,cassa:st.cassa.filter(x=>x.id!==c.id)}),
+reset=()=>{if(window.confirm("Azzerare tutti i punteggi, la cassa e lo storico del bottino?"))save({scores:{},cassa:[],log:[]})},
+box="bg-slate-900/60 border border-slate-800 rounded-xl p-2",lab={fontSize:"10px",color:"#94a3b8",textTransform:"uppercase",letterSpacing:"0.05em"},sb="px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer border bg-slate-800 hover:bg-slate-700 text-amber-300 border-slate-700",sbOn="px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer border bg-amber-500 text-slate-950 border-amber-300/40",
+howTxt=e=>MM_LOOT_HOW[e.how]+(e.rolls&&e.rolls.length?": "+e.rolls.map(r=>r.name+" "+r.r).join(", "):"");
+return h("div",{className:box,style:{display:"flex",flexDirection:"column",gap:"6px"}},
+h("div",{style:{display:"flex",alignItems:"center",gap:"8px"}},h("button",{onClick:()=>setOpen(o=>!o),className:sb},(open?"▾ ":"▸ ")+"🎁 Bottino"),!open&&rows.length>0&&loot&&h("span",{className:"text-[11px] text-slate-400"},"In coda: "+rows.filter(r=>r.score===rows[0].score).map(r=>r.name).join(", ")),busy&&h("span",{className:"text-[11px] text-amber-300"},"Salvo…")),
+open&&h("div",{style:{display:"flex",flexDirection:"column",gap:"8px"}},
+err&&h("div",{className:"text-xs text-red-300"},err),
+h("div",{className:"text-[11px] text-slate-400"},"Chi ha preso meno vince l'oggetto; a pari punteggio decide il d20. Gli oggetti che nessuno vuole vanno nella cassa e non contano per nessuno."),
+h("div",null,h("div",{style:lab},"Classifica (punteggio = valore degli oggetti già presi)"),
+h("div",{style:{display:"flex",flexDirection:"column",gap:"3px",marginTop:"4px"}},
+rows.length===0&&h("span",{className:"text-[11px] text-slate-500"},master?"Nessun PG ufficiale.":"Il master non ha ancora aperto il bottino."),
+rows.map((r,ix)=>h("div",{key:r.id,style:{display:"flex",alignItems:"center",gap:"8px"},className:"text-xs text-slate-200"},
+h("span",{style:{flex:"1 1 auto"}},(rows.length>1&&r.score===rows[0].score&&r.score<rows[rows.length-1].score?"⬇ ":"")+r.name),
+master&&h("button",{onClick:()=>adjust(r.id,r.name,-1),className:sb,disabled:busy},"−"),
+h("strong",{style:{minWidth:"26px",textAlign:"center"},className:"text-amber-300"},String(r.score)),
+master&&h("button",{onClick:()=>adjust(r.id,r.name,1),className:sb,disabled:busy},"+"))))),
+master&&h("div",{style:{display:"flex",flexDirection:"column",gap:"6px"}},
+h("div",{style:lab},"Nuovo bottino: aggiungi gli oggetti, spunta chi li vuole, poi assegna tutto insieme"),
+h("div",{style:{display:"flex",flexWrap:"wrap",gap:"6px",alignItems:"center"}},
+h("input",{type:"text",maxLength:80,value:nn,placeholder:"Oggetto (es. Spada +1)",onChange:e=>setNn(e.target.value),onKeyDown:e=>{if(e.key==="Enter")addItem()},style:{...mmField,width:"auto",flex:"1 1 160px",minWidth:"140px"}}),
+h(MmNumIn,{value:nv,min:0,max:999,stepper:!0,onChange:e=>setNv(e.target.value),style:{...mmField,width:"56px"}}),
+h("button",{onClick:addItem,className:sbOn,disabled:!nn.trim()},"+ Aggiungi")),
+h("div",{style:{display:"flex",flexWrap:"wrap",gap:"4px"}},MM_LOOT_PRESETS.map(([v,l])=>h("button",{key:v,onClick:()=>setNv(String(v)),className:String(v)===String(nv)?sbOn:sb,title:"Valore rapido: lo puoi cambiare a mano"},l+" "+v))),
+queue.map(it=>h("div",{key:it.id,style:{border:"1px solid #334155",borderRadius:"8px",padding:"6px",display:"flex",flexDirection:"column",gap:"4px"}},
+h("div",{style:{display:"flex",alignItems:"center",gap:"6px"},className:"text-xs text-slate-100"},h("strong",{style:{flex:"1 1 auto"}},it.name+" · valore "+it.value),h("button",{onClick:()=>setQueue(q=>q.filter(x=>x.id!==it.id)),className:sb},"✕")),
+h("div",{style:{display:"flex",flexWrap:"wrap",gap:"4px"}},pgs.map(p=>h("button",{key:p.id,onClick:()=>toggle(it.id,p.id),className:it.who.indexOf(p.id)>=0?sbOn:sb},(it.who.indexOf(p.id)>=0?"✓ ":"")+p.name)),pgs.length===0&&h("span",{className:"text-[11px] text-slate-500"},"Nessun PG ufficiale.")),
+it.who.length===0&&h("span",{className:"text-[11px] text-slate-400"},"Nessuno interessato: va nella cassa."))),
+queue.length>0&&h("button",{onClick:run,disabled:busy,className:sbOn,style:{alignSelf:"flex-start",padding:"6px 12px",fontSize:"12px"}},"🎲 Assegna tutto ("+queue.length+")")),
+last.length>0&&h("div",{style:{border:"1px solid #16a34a",borderRadius:"8px",padding:"6px",background:"rgba(22,101,52,0.25)"},className:"text-xs text-emerald-200"},h("div",{style:lab},"Ultima assegnazione"),last.map(e=>h("div",{key:e.id},"• "+e.item+" → "+(e.to?e.toName:"cassa")+" ("+MM_LOOT_HOW[e.how]+(e.rolls.length?": "+e.rolls.map(r=>r.name+" "+r.r).join(", "):"")+")"))),
+st.cassa.length>0&&h("div",null,h("div",{style:lab},"Cassa comune"),
+st.cassa.map(c=>h("div",{key:c.id,style:{display:"flex",flexWrap:"wrap",alignItems:"center",gap:"6px",marginTop:"3px"},className:"text-xs text-slate-200"},
+h("span",{style:{flex:"1 1 auto"}},c.name+(c.value?" ("+c.value+")":"")),
+master&&h("select",{value:giveTo[c.id]||"",onChange:e=>setGiveTo(g=>({...g,[c.id]:e.target.value})),style:{...mmField,width:"auto",padding:"3px 6px",fontSize:"11px"}},h("option",{value:""},"Dai a…"),pgs.map(p=>h("option",{key:p.id,value:p.id},p.name))),
+master&&h("button",{onClick:()=>give(c),disabled:busy||!giveTo[c.id],className:sb},"Dai"),
+master&&h("button",{onClick:()=>dropCassa(c),disabled:busy,className:sb,title:"Toglie l'oggetto dalla cassa"},"✕")))),
+st.log.length>0&&h("div",null,h("div",{style:lab},"Storico"),
+st.log.slice(0,15).map(e=>h("div",{key:e.id,className:"text-[11px] text-slate-300",style:{marginTop:"2px"}},fmt(e.at)+" · "+e.item+(e.value?" ("+e.value+")":"")+" → "+(e.to?e.toName:"cassa")+" · "+howTxt(e)))),
+master&&(st.log.length>0||rows.some(r=>r.score!==0)||st.cassa.length>0)&&h("button",{onClick:reset,disabled:busy,className:sb,style:{alignSelf:"flex-start",color:"#fca5a5"}},"Azzera tutto")))
+}
+
 function MmBoardRoot(){const room=mmRoom();return i.jsx(MmBoardPage,{room},room||"uff")}
 function mmBoardApi(method,query,body,room){const rm=room===void 0?mmRoom():room;query=(query||"")+(rm?((query||"").indexOf("?")>=0?"&":"?")+"room="+rm:"");
 return fetch("/api/board"+(query||""),{method,headers:{"Content-Type":"application/json"},body:body?JSON.stringify(body):void 0}).then(r=>r.json().catch(()=>({})).then(j=>({status:r.status,ok:r.ok,data:j}))).catch(()=>({status:0,ok:false,data:{error:"network"}}))
@@ -3371,6 +3443,7 @@ const toolsSection=master&&draft&&tools&&!focus&&i.jsxs("div",{ref:toolsRef,styl
 return i.jsxs("div",{style:focus?{position:"fixed",left:0,top:0,right:0,bottom:0,zIndex:55,background:"#020617",padding:"8px",boxSizing:"border-box",display:"flex",flexDirection:"column",gap:"8px"}:{display:"flex",flexDirection:"column",gap:"8px"},children:[
 room&&i.jsxs("div",{style:{display:"flex",flexWrap:"wrap",alignItems:"center",gap:"8px",background:"rgba(91,33,182,0.35)",border:"2px dashed #a78bfa",color:"#ede9fe",borderRadius:"10px",padding:"6px 10px",fontSize:"12px"},children:[i.jsx("strong",{children:"🧪 LAVAGNA DI PROVA"}),i.jsx("span",{children:master?"separata da quelle ufficiali: puoi toccare tutto senza cambiare niente per i giocatori.":"vista di prova: non è la lavagna ufficiale."}),master&&i.jsx("button",{onClick:()=>{mmTestHandoff();window.open(location.pathname+"?prova=1","_blank","noopener")},className:sb,style:{marginLeft:"auto"},title:"Apre in un'altra scheda la lavagna di prova come la vede un giocatore",children:"👁 Vista giocatore"})]}),msg&&i.jsxs("div",{style:{background:"rgba(120,53,15,0.35)",border:"1px solid rgba(245,158,11,0.5)",color:"#fde68a",borderRadius:"12px",padding:"8px 12px",fontSize:"12px",display:"flex",justifyContent:"space-between",gap:"8px"},children:[i.jsx("span",{children:msg}),i.jsx("button",{onClick:()=>setMsg(""),className:"text-amber-200 cursor-pointer",children:"✕"})]}),
 busy&&i.jsx("div",{className:"text-xs text-amber-300",children:busy}),
+!focus&&i.jsx(MmLootBox,{api,post,master,offList}),
 master&&!draft&&!focus&&masterBar,loginBox,toolbar,mePanel,fogPanel,symPanel,txtPanel,view&&i.jsx(MmTurnStrip,{view,master,selId,onSelect:setSelId,onNext:nextTurn,onReset:resetTurn,onOrder:setOrder}),
 i.jsxs("div",{style:{display:"flex",flexDirection:"column",gap:"8px",flex:focus?"1 1 0":"0 0 auto",minHeight:0},children:[
 i.jsxs("div",{style:{position:"relative",flex:focus?"1 1 0":"0 0 auto",height:focus?void 0:(narrow?Math.min(Math.round(window.innerHeight*0.75),Math.max(260,Math.round(vh*zoom)+6)):"calc(100vh - 150px)"),minWidth:0,minHeight:focus?0:(narrow?void 0:"380px")},children:[i.jsx("div",{ref:wrapRef,onPointerDownCapture:gDown,onPointerMoveCapture:gMove,onPointerUpCapture:gUp,onPointerCancelCapture:gUp,onMouseDownCapture:e=>{e.button===1&&e.preventDefault()},style:{position:"absolute",left:0,top:0,right:0,bottom:0,overflow:"auto",border:"1px solid #1e293b",borderRadius:"12px",background:"#0f172a",touchAction:"none"},children:view?i.jsx(MmBoardCanvas,{imgUrl,w:vw,h:vh,grid:view.grid,tokens:view.tokens,effects:view.effects||[],onMoveEffect:(id,x,y)=>patchEffect(id,{x,y}),onSizeEffect:(id,r)=>patchEffect(id,{radius:r}),zoom,editable:master&&tool==="move",selId,onSelect:setSelId,onMove:master?moveToken:playerMove,ownIds,tool,drawings:view.drawings||[],pen,onStroke:master&&tool==="draw"?addStroke:null,onErase:master&&tool==="erase"?eraseStroke:null,turnActive:view.turn&&view.turn.active,abortKey,fog:view.fog,master,fogCfg:{m:fogCfg.m,shape:fogCfg.shape,w:Math.round(fogCfg.sq*view.grid.size)},onFogStroke:master&&tool==="fog"&&fgr.on?addFogStroke:null,marks:view.marks||[],symLabels:view.symLabels!==!1,onPlace:master&&(tool==="sym"||tool==="txt")?placeMark:null,onMoveMark:(id,x,y)=>patchMark(id,{x,y})}):i.jsx("div",{className:"text-center text-slate-400 text-sm",style:{padding:"60px 16px"},children:master?"Crea la tua prima lavagna con «＋ Nuova».":(pub&&pub.empty?"Il master non ha ancora attivato nessuna lavagna.":"Carico la lavagna…")})}),

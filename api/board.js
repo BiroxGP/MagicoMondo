@@ -25,6 +25,7 @@ const roomKeys = (prefix) => ({
   LIVE: prefix + 'board_live',
   LOCK: prefix + 'board_lock',
   NPC: prefix + 'board_npcs',
+  LOOT: prefix + 'loot',
 });
 const ROOMS = { official: roomKeys('mm:'), prova: roomKeys('mm:prova_') };
 const roomCtx = new AsyncLocalStorage();
@@ -158,6 +159,38 @@ async function pgPasswordOk(rec, password) {
 }
 
 // NPC fissi: pedine salvate dal master, richiamabili su ogni lavagna (solo aspetto, classe e movimento).
+// ---- Bottino di gruppo: punteggio di chi ha già preso oggetti, cassa comune e storico ----
+const LOOT_HOW = new Set(['solo', 'punteggio', 'd20', 'cassa', 'nessuno', 'master']);
+function cleanLoot(src) {
+  const st = src && typeof src === 'object' ? src : {};
+  const scores = {};
+  const rawScores = st.scores && typeof st.scores === 'object' ? st.scores : {};
+  for (const [id, v] of Object.entries(rawScores).slice(0, 60)) {
+    if (!ID_RE.test(id) || !v || typeof v !== 'object') continue;
+    scores[id] = { name: text(v.name, 40), score: Math.round(num(v.score, -9999, 99999, 0)) };
+  }
+  const cleanPg = (v) => (typeof v === 'string' && ID_RE.test(v) ? v : '');
+  const cassa = (Array.isArray(st.cassa) ? st.cassa : []).slice(0, 80).map((c, i) => ({
+    id: text(c && c.id, 24) || 'c' + i,
+    name: text(c && c.name, 80),
+    value: Math.round(num(c && c.value, 0, 999, 0)),
+  })).filter((c) => c.name);
+  const log = (Array.isArray(st.log) ? st.log : []).slice(0, 120).map((e, i) => ({
+    id: text(e && e.id, 24) || 'l' + i,
+    at: Math.round(num(e && e.at, 0, 9e12, 0)),
+    item: text(e && e.item, 80),
+    value: Math.round(num(e && e.value, 0, 999, 0)),
+    to: cleanPg(e && e.to),
+    toName: text(e && e.toName, 40),
+    how: LOOT_HOW.has(e && e.how) ? e.how : 'master',
+    rolls: (Array.isArray(e && e.rolls) ? e.rolls : []).slice(0, 16).map((r) => ({
+      name: text(r && r.name, 40),
+      r: Math.round(num(r && r.r, 0, 99, 0)),
+    })),
+  })).filter((e) => e.item);
+  return { scores, cassa, log, at: Date.now() };
+}
+
 function cleanNpc(src, id) {
   const t = cleanTokens([{ ...(src && typeof src === 'object' ? src : {}), id: 'x' }])[0];
   const out = { id, name: t.name.trim(), color: t.color, size: t.size, shape: t.shape };
@@ -412,6 +445,17 @@ async function main(req, res) {
   try {
     // ---- lettura libera ----
     if (method === 'GET') {
+      if (query.loot) {
+        res.setHeader('Cache-Control', 'public, s-maxage=3, stale-while-revalidate=3');
+        const rawLoot = await kGet(K().LOOT);
+        let loot = null;
+        try {
+          loot = rawLoot ? JSON.parse(rawLoot) : null;
+        } catch {
+          loot = null;
+        }
+        return res.status(200).json(loot || { scores: {}, cassa: [], log: [], at: 0 });
+      }
       if (query.img) {
         const id = String(query.img);
         if (!ID_RE.test(id)) return res.status(404).json({ error: 'not_found' });
@@ -634,6 +678,12 @@ async function main(req, res) {
         .filter(Boolean)
         .sort((x, y) => x.updatedAt - y.updatedAt);
       return res.status(200).json({ boards, activeId, npcs: await listNpcs() });
+    }
+
+    if (action === 'lootSave') {
+      const loot = cleanLoot(body.state);
+      await kSet(K().LOOT, JSON.stringify(loot));
+      return res.status(200).json({ ok: true, loot });
     }
 
     if (action === 'npcSave') {
