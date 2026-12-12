@@ -3079,10 +3079,10 @@ form&&h("div",{onClick:()=>setForm(null),style:{position:"fixed",top:0,left:0,ri
 h("div",{onClick:e=>e.stopPropagation(),style:{width:"100%",maxWidth:"520px",maxHeight:"90vh",overflowY:"auto",background:"#0f172a",borderRadius:"12px",padding:"10px"}},
 h(MmLootForm,{init:form.init,kinds:form.row?["consumabile","gemma","generico","protezione","arma"]:["consumabile","gemma","generico"],sheet:!0,busy:!1,onSave:save,onCancel:()=>setForm(null)}))))
 }
-function MmLootCard({it,children}){
+function MmLootCard({it,children,bare}){
 const h=(t,p,...c)=>c.length?i.jsxs(t,{...p,children:c}):i.jsx(t,p||{}),tone=it.grade==="normale"?"#94a3b8":it.grade==="incantato"?"#38bdf8":it.grade==="magico"?"#c084fc":"#fbbf24",line=it.kind==="gemma"?mmGemLine(it.m,it.qty):it.kind==="denaro"?mmMoneyTxt(it.m):it.kind==="arma"?mmLootWeaponLine(it.w):it.kind==="protezione"?mmLootProtLine(it.p):it.kind==="erba"?mmHerbLine(it.herb):"",miss=it.kind==="protezione"?mmLootProtMissing(it.p):[];
-return h("div",{style:{border:"1px solid #334155",borderLeft:"4px solid "+tone,borderRadius:"8px",padding:"6px 8px",display:"flex",flexDirection:"column",gap:"3px",background:"rgba(2,6,23,0.35)"}},
-h("div",{style:{display:"flex",flexWrap:"wrap",alignItems:"baseline",gap:"6px"}},h("strong",{className:"text-sm text-slate-100"},(it.kind==="gemma"?"💎 ":it.kind==="arma"?"⚔ ":it.kind==="protezione"?"🛡 ":it.kind==="generico"?"🎒 ":it.kind==="consumabile"?"🧪 ":it.kind==="erba"?"🌿 ":it.kind==="denaro"?"💰 ":"🔮 ")+it.name+(mmQtyKind(it.kind)&&it.qty?" × "+it.qty:"")),it.kind!=="denaro"&&h("span",{style:{color:tone},className:"text-[11px] font-bold"},it.grade),it.cursed&&h("span",{className:"text-[11px] font-bold",style:{color:"#fca5a5"}},"☠ maledetto"),it.kind!=="denaro"&&h("span",{className:"text-[11px] text-slate-400"},"valore "+it.value)),
+return h("div",{style:bare?{display:"flex",flexDirection:"column",gap:"3px",padding:"2px 8px 6px"}:{border:"1px solid #334155",borderLeft:"4px solid "+tone,borderRadius:"8px",padding:"6px 8px",display:"flex",flexDirection:"column",gap:"3px",background:"rgba(2,6,23,0.35)"}},
+!bare&&h("div",{style:{display:"flex",flexWrap:"wrap",alignItems:"baseline",gap:"6px"}},h("strong",{className:"text-sm text-slate-100"},(it.kind==="gemma"?"💎 ":it.kind==="arma"?"⚔ ":it.kind==="protezione"?"🛡 ":it.kind==="generico"?"🎒 ":it.kind==="consumabile"?"🧪 ":it.kind==="erba"?"🌿 ":it.kind==="denaro"?"💰 ":"🔮 ")+it.name+(mmQtyKind(it.kind)&&it.qty?" × "+it.qty:"")),it.kind!=="denaro"&&h("span",{style:{color:tone},className:"text-[11px] font-bold"},it.grade),it.cursed&&h("span",{className:"text-[11px] font-bold",style:{color:"#fca5a5"}},"☠ maledetto"),it.kind!=="denaro"&&h("span",{className:"text-[11px] text-slate-400"},"valore "+it.value)),
 it.desc&&h("div",{className:"text-xs text-slate-300",style:{whiteSpace:"pre-wrap"}},it.desc),
 line&&h("div",{className:"text-[11px] text-amber-200"},line),
 it.kind==="denaro"&&h("div",{className:"text-[10px] text-slate-400"},"I soldi finiscono da soli nella borsa della scheda quando il PG apre il Bottino o la scheda."),
@@ -3090,6 +3090,46 @@ miss.length>0&&h("div",{className:"text-[11px] font-bold",style:{color:"#fca5a5"
 (it.power||it.powerName)&&h("div",{className:"text-[11px] text-emerald-200",style:{whiteSpace:"pre-wrap"}},"⚡ "+(it.powerName||"")+(it.powerName&&it.power?": ":"")+(it.power||"")),
 !mmFxEmpty(it.fx)&&h("div",{className:"text-[11px] text-emerald-300 font-bold"},"⚙ "+mmPowerLine(it.fx)),
 children&&h("div",{style:{display:"flex",flexWrap:"wrap",alignItems:"center",gap:"6px",marginTop:"2px"}},children))
+}
+function MmLootList({items,actions,formFor,bare}){
+const h=(t,p,...c)=>c.length?i.jsxs(t,{...p,children:c}):i.jsx(t,p||{}),[flt,setFlt]=Se.useState("tutti"),[q,setQ]=Se.useState(""),[sort,setSort]=Se.useState("grado"),[shut,setShut]=Se.useState({}),[open,setOpen]=Se.useState({}),
+KS=[["arma","⚔ Armi"],["protezione","🛡 Protezioni"],["consumabile","🧪 Consumabili"],["gemma","💎 Pietre preziose"],["erba","🌿 Erbe"],["generico","🎒 Oggetti"],["denaro","💰 Monete"]],
+kd=it=>it.kind==="oggetto"?"generico":it.kind,
+rank=g=>MM_GRADES.findIndex(x=>x[0]===g),
+tone=g=>g==="normale"?"#94a3b8":g==="incantato"?"#38bdf8":g==="magico"?"#c084fc":"#fbbf24",
+ico={arma:"⚔",protezione:"🛡",consumabile:"🧪",gemma:"💎",erba:"🌿",generico:"🎒",denaro:"💰"},
+ql=q.trim().toLowerCase(),
+all=items.map((it,n)=>({it,n,k:kd(it)})),
+cnt=fn=>all.filter(x=>fn(x.it,x.k)).length,
+match=(x)=>(flt==="tutti"||(flt==="magico"?x.it.kind!=="denaro"&&x.it.grade!=="normale":flt==="maledetto"?!!x.it.cursed:x.k===flt))&&(!ql||(x.it.name+" "+(x.it.desc||"")+" "+(x.it.power||"")+" "+(x.it.powerName||"")).toLowerCase().indexOf(ql)>=0),
+shown=all.filter(match),
+chip=on=>({padding:"2px 8px",borderRadius:"999px",fontSize:"11px",fontWeight:700,cursor:"pointer",border:"1px solid "+(on?"#fbbf24":"#475569"),background:on?"#f59e0b":"#1e293b",color:on?"#0f172a":"#e2e8f0"}),
+row=x=>{const it=x.it,ed=formFor&&formFor(it);if(ed)return ed;const op=!!open[it.id],g=it.kind==="denaro"?"":it.grade;
+return h("div",{key:it.id,style:{borderLeft:"3px solid "+tone(g||"normale"),background:"rgba(2,6,23,0.35)",borderRadius:"6px"}},
+h("button",{onClick:()=>setOpen(o=>({...o,[it.id]:!o[it.id]})),style:{display:"flex",alignItems:"center",gap:"6px",width:"100%",textAlign:"left",padding:"4px 8px",cursor:"pointer",background:"transparent",border:"none",color:"#f1f5f9"}},
+h("span",{className:"text-xs font-bold",style:{flex:"1 1 auto",minWidth:0,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:op?"normal":"nowrap"}},it.name+(mmQtyKind(it.kind)&&it.qty?" × "+it.qty:"")),
+it.kind==="denaro"&&h("span",{className:"text-[10px] text-amber-300"},mmMoneyTxt(it.m)),
+g&&g!=="normale"&&h("span",{style:{color:tone(g)},className:"text-[10px] font-bold"},g),
+it.cursed&&h("span",{title:"Maledetto",style:{color:"#fca5a5"},className:"text-[11px]"},"☠"),
+(it.power||it.powerName)&&h("span",{title:"Ha un potere",className:"text-[11px]",style:{color:"#6ee7b7"}},"⚡"),
+!mmFxEmpty(it.fx)&&h("span",{title:"Con effetti veri",className:"text-[11px]",style:{color:"#6ee7b7"}},"⚙"),
+h("span",{className:"text-[10px] text-slate-500"},op?"▾":"▸")),
+op&&h(MmLootCard,{it,bare:!0},actions(it)))},
+groups=KS.map(([k,l])=>({k,l,list:shown.filter(x=>x.k===k).sort((a,b)=>sort==="grado"?rank(b.it.grade)-rank(a.it.grade)||String(a.it.name).localeCompare(String(b.it.name)):a.n-b.n)})).filter(g=>g.list.length),
+other=shown.filter(x=>!KS.some(k=>k[0]===x.k));
+return h("div",{style:{display:"flex",flexDirection:"column",gap:"6px"}},
+!bare&&items.length>3&&h("div",{style:{display:"flex",flexDirection:"column",gap:"6px"}},
+h("div",{style:{display:"flex",flexWrap:"wrap",gap:"4px"}},h("button",{onClick:()=>setFlt("tutti"),style:chip(flt==="tutti")},"Tutti ("+items.length+")"),
+KS.filter(([k])=>cnt((it,kk)=>kk===k)>0).map(([k,l])=>h("button",{key:k,onClick:()=>setFlt(flt===k?"tutti":k),style:chip(flt===k)},l+" ("+cnt((it,kk)=>kk===k)+")")),
+cnt(it=>it.kind!=="denaro"&&it.grade!=="normale")>0&&h("button",{onClick:()=>setFlt(flt==="magico"?"tutti":"magico"),style:chip(flt==="magico"),title:"Incantati, magici, artefatti"},"✨ Non normali ("+cnt(it=>it.kind!=="denaro"&&it.grade!=="normale")+")"),
+cnt(it=>!!it.cursed)>0&&h("button",{onClick:()=>setFlt(flt==="maledetto"?"tutti":"maledetto"),style:chip(flt==="maledetto")},"☠ Maledetti ("+cnt(it=>!!it.cursed)+")"),
+h("button",{onClick:()=>setSort(x=>x==="grado"?"recenti":"grado"),style:chip(!1)},sort==="grado"?"⇅ per grado di magia":"⇅ più recenti")),
+h("input",{type:"text",value:q,placeholder:"Cerca per nome, descrizione o potere…",onChange:e=>setQ(e.target.value),style:{...mmField,fontSize:"12px",padding:"4px 8px"}})),
+!bare&&shown.length===0&&items.length>0&&h("div",{className:"text-xs text-slate-500"},"Niente corrisponde al filtro."),
+groups.map(g=>{const closed=!!shut[g.k]&&flt==="tutti"&&!ql&&!bare;return h("div",{key:g.k,style:{display:"flex",flexDirection:"column",gap:"3px"}},
+!bare&&h("button",{onClick:()=>setShut(x=>({...x,[g.k]:!x[g.k]})),style:{textAlign:"left",cursor:"pointer",background:"transparent",border:"none",borderBottom:"1px solid #334155",color:"#cbd5e1",fontSize:"11px",fontWeight:700,padding:"2px 0"}},(closed?"▸ ":"▾ ")+g.l+" ("+g.list.length+")"),
+!closed&&g.list.map(row))}),
+other.map(row))
 }
 const MM_IMPORT_EX='[\n  {"name":"Spada lunga +1","kind":"arma","grade":"magico","owner":"Aldo","powerName":"Lama infuocata","power":"+1d6 fuoco per 3 round","w":{"kind":"1m","skill":"Armi bianche","mv":"+1","damage":"2d6"}},\n  {"name":"Elmo di ferro","kind":"protezione","grade":"incantato","p":{"vp":"3","enc":"2","pct":"10","locs":["3-4-5 Testa"]}},\n  {"name":"Pozione di cura","kind":"consumabile","qty":3,"desc":"Cura 1d6 vite"},\n  {"kind":"erba","herb":13,"qty":4},\n  {"name":"Corda di seta","kind":"generico","desc":"20 metri"}\n]';
 function MmLootImport({pgList,npcList,people,busy,onImport}){
@@ -3119,7 +3159,7 @@ prev.map(x=>x.bad?h("div",{key:x.ix,className:"text-[11px]",style:{color:"#fca5a
 }
 function MmLootPage({room}){
 const h=(t,p,...c)=>c.length?i.jsxs(t,{...p,children:c}):i.jsx(t,p||{}),tkKey="mm_board_token"+(room?"_"+room:""),
-[mv,setMv]=Se.useState({r:"",a:"",o:""}),[auth,setAuth]=Se.useState(null),[data,setData]=Se.useState(null),[err,setErr]=Se.useState(""),[busy,setBusy]=Se.useState(!1),[pgList,setPgList]=Se.useState([]),[npcList,setNpcList]=Se.useState([]),[mode,setMode]=Se.useState("pg"),[lp,setLp]=Se.useState({id:"",pw:""}),[mpw,setMpw]=Se.useState(""),[form,setForm]=Se.useState(null),[giveTo,setGiveTo]=Se.useState({}),[interest,setInterest]=Se.useState({}),[last,setLast]=Se.useState([]),[grp,setGrp]=Se.useState(!1),[freeName,setFreeName]=Se.useState(""),[boot,setBoot]=Se.useState(!0),authRef=Se.useRef(null);
+[mopen,setMopen]=Se.useState(!1),[mv,setMv]=Se.useState({r:"",a:"",o:""}),[auth,setAuth]=Se.useState(null),[data,setData]=Se.useState(null),[err,setErr]=Se.useState(""),[busy,setBusy]=Se.useState(!1),[pgList,setPgList]=Se.useState([]),[npcList,setNpcList]=Se.useState([]),[mode,setMode]=Se.useState("pg"),[lp,setLp]=Se.useState({id:"",pw:""}),[mpw,setMpw]=Se.useState(""),[form,setForm]=Se.useState(null),[giveTo,setGiveTo]=Se.useState({}),[interest,setInterest]=Se.useState({}),[last,setLast]=Se.useState([]),[grp,setGrp]=Se.useState(!1),[freeName,setFreeName]=Se.useState(""),[boot,setBoot]=Se.useState(!0),authRef=Se.useRef(null);
 authRef.current=auth;
 const err2=r=>MM_LOOT_E[r.data&&r.data.error]||mmBoardErr(r),
 call=(action,extra,a)=>{const ac=a||authRef.current;if(!ac)return Promise.resolve(null);setBusy(!0);setErr("");
@@ -3194,9 +3234,9 @@ form&&form.cassa?h(MmLootForm,{init:form.item,busy,onSave:saveItem,onCancel:()=>
 master&&h(MmLootImport,{pgList,npcList,people,busy,onImport:(items,money)=>call("chestImport",{items,...(money?{money}:{})})}),
 h("div",{style:{border:"1px solid #334155",borderRadius:"8px",padding:"6px 8px",display:"flex",flexDirection:"column",gap:"6px"}},
 h("div",{style:lab},"💰 Soldi in cassa"),
-h("div",{className:"text-sm font-bold text-amber-300"},mm.r+" Tristoni di Rame · "+mm.a+" Tristoni d'Argento · "+mm.o+" Calendari d'Oro"),
-h("div",{style:{display:"flex",flexWrap:"wrap",gap:"6px"}},[["r","Rame"],["a","Argento"],["o","Oro"]].map(([k,l])=>h("div",{key:k,style:{flex:"1 1 80px"}},h("div",{style:lab},l),h(MmNumIn,{value:mv[k],min:0,max:99999999,onChange:e=>setMv({...mv,[k]:e.target.value}),style:mmField})))),
-h("div",{style:{display:"flex",flexWrap:"wrap",alignItems:"center",gap:"6px"}},
+h("div",{style:{display:"flex",alignItems:"center",gap:"8px",flexWrap:"wrap"}},h("div",{className:"text-sm font-bold text-amber-300",style:{flex:"1 1 auto"}},mm.r+" Tristoni di Rame · "+mm.a+" Tristoni d'Argento · "+mm.o+" Calendari d'Oro"),h("button",{onClick:()=>setMopen(x=>!x),className:sb},mopen?"▾ Chiudi":"▸ Gestisci")),
+mopen&&h("div",{style:{display:"flex",flexWrap:"wrap",gap:"6px"}},[["r","Rame"],["a","Argento"],["o","Oro"]].map(([k,l])=>h("div",{key:k,style:{flex:"1 1 80px"}},h("div",{style:lab},l),h(MmNumIn,{value:mv[k],min:0,max:99999999,onChange:e=>setMv({...mv,[k]:e.target.value}),style:mmField})))),
+mopen&&h("div",{style:{display:"flex",flexWrap:"wrap",alignItems:"center",gap:"6px"}},
 h("button",{onClick:()=>moneyDo("chestMoney",{delta:mvAmt(1)}),disabled:busy||mvEmpty,className:sbOn},"＋ Aggiungi in cassa"),
 h("button",{onClick:()=>moneyDo("chestMoney",{delta:mvAmt(-1)}),disabled:busy||mvEmpty,className:sb},"− Togli dalla cassa"),
 h("select",{value:giveTo.$money||"",onChange:e=>setGiveTo(g=>({...g,$money:e.target.value})),style:{...mmField,width:"auto",padding:"3px 6px",fontSize:"11px"}},h("option",{value:""},"Dai a…"),people.map(p=>h("option",{key:p.id,value:p.id},p.name+(p.type==="npc"?" (PNG)":p.type==="name"?" (nome)":""))),master&&available.length>0&&h("optgroup",{label:"Altri"},available.map(p=>h("option",{key:p.id,value:p.id},p.name+(p.type==="npc"?" (PNG)":""))))),
@@ -3204,19 +3244,19 @@ h("button",{onClick:()=>{const v=giveTo.$money,p=people.find(x=>x.id===v);moneyD
 canShare&&h("button",{onClick:()=>{if(window.confirm("Dividere i soldi in cassa in parti uguali tra i "+members.length+" partecipanti? Il resto che non si divide resta in cassa."))moneyDo("chestMoneySplit",{})},disabled:busy||members.length===0,className:sb},"⚖ Dividi tra i partecipanti"))),
 h("div",{style:lab},"Nella cassa ("+cassa.length+")"),
 cassa.length===0&&h("div",{className:"text-xs text-slate-500"},"La cassa è vuota."),
-cassa.map(it=>form&&form.cassa&&form.item&&form.item.id===it.id?h(MmLootForm,{key:it.id,init:it,busy,onSave:saveItem,onCancel:()=>setForm(null)}):h(MmLootCard,{key:it.id,it},
+h(MmLootList,{items:cassa,formFor:it=>form&&form.cassa&&form.item&&form.item.id===it.id?h(MmLootForm,{key:it.id,init:it,busy,onSave:saveItem,onCancel:()=>setForm(null)}):null,actions:it=>h(Se.Fragment,null,
 h("select",{value:giveTo[it.id]||"",onChange:e=>setGiveTo(g=>({...g,[it.id]:e.target.value})),style:{...mmField,width:"auto",padding:"3px 6px",fontSize:"11px"}},h("option",{value:""},"Dai a…"),people.map(p=>h("option",{key:p.id,value:p.id},p.name+(p.type==="npc"?" (PNG)":p.type==="name"?" (nome)":""))),master&&available.length>0&&h("optgroup",{label:"Altri"},available.map(p=>h("option",{key:p.id,value:p.id},p.name+(p.type==="npc"?" (PNG)":""))))),
 h("button",{onClick:()=>give(it),disabled:busy||!giveTo[it.id],className:sbOn},"Dai"),
 h("button",{onClick:()=>giveName(it),disabled:busy,className:sb,title:"Per chi non ha scheda: scrivi un nome"},"A un nome…"),
 canShare&&h("button",{onClick:()=>call("chestShareSet",{id:it.id,on:!0}),disabled:busy,className:sb,title:"Mette l'oggetto tra quelli da spartire"},"→ Spartizione"),
 h("button",{onClick:()=>setForm({cassa:!0,item:it}),className:sb},"✎"),
-h("button",{onClick:()=>{if(window.confirm("Eliminare «"+it.name+"»?"))call("chestDel",{id:it.id})},disabled:busy,className:sb},"✕"))),
+h("button",{onClick:()=>{if(window.confirm("Eliminare «"+it.name+"»?"))call("chestDel",{id:it.id})},disabled:busy,className:sb},"✕"))}),
 h("div",{style:lab},"Chi ha cosa (in prestito dalla cassa)"),
 h("div",{className:"text-[11px] text-slate-400"},"Quello che ha una persona è in prestito: se lo usa, lo perde o lo cancella dalla scheda sparisce anche da qui; se lo rimette in cassa torna qui sopra. Mai duplicato."),
 byOwner.length===0&&h("div",{className:"text-xs text-slate-500"},"Nessun oggetto è ancora stato assegnato."),
 byOwner.map(p=>h("div",{key:p.id,style:{display:"flex",flexDirection:"column",gap:"4px"}},h("div",{className:"text-xs font-bold text-amber-200"},p.name+(p.type==="npc"?" (PNG)":p.type==="name"?" (nome)":"")+" · "+p.items.length),
-p.items.map(it=>form&&form.ownerEdit&&form.item&&form.item.id===it.id?h(MmLootForm,{key:it.id,init:it,busy,onSave:saveItem,onCancel:()=>setForm(null)}):h(MmLootCard,{key:it.id,it},
-(master||(me.pgId&&me.pgId===p.id))&&!it.onSheet&&it.kind!=="denaro"&&h("button",{onClick:()=>setForm({ownerEdit:!0,item:it}),disabled:busy,className:sb},"✎ Modifica"),me.pgId&&me.pgId===p.id&&!it.onSheet&&h("button",{onClick:()=>toSheet(it),disabled:busy,className:sbOn},"📥 Metti nella mia scheda"),it.onSheet&&h("span",{className:"text-[11px] text-emerald-300"},it.kind==="erba"?"✓ nelle scorte di erbe della scheda":"✓ nella scheda"),(master||(me.pgId&&me.pgId===p.id))&&!(it.kind==="erba"&&it.onSheet)&&h("button",{onClick:()=>backToCassa(it),disabled:busy,className:sb},"Rimetti in cassa"),(master||(me.pgId&&me.pgId===p.id))&&!it.onSheet&&h("select",{value:giveTo[it.id]||"",onChange:e=>setGiveTo(g=>({...g,[it.id]:e.target.value})),style:{...mmField,width:"auto",padding:"3px 6px",fontSize:"11px"}},h("option",{value:""},"Dai a…"),people.filter(x=>x.id!==p.id).map(x=>h("option",{key:x.id,value:x.id},x.name+(x.type==="npc"?" (PNG)":x.type==="name"?" (nome)":""))),master&&available.length>0&&h("optgroup",{label:"Altri"},available.filter(x=>x.id!==p.id).map(x=>h("option",{key:x.id,value:x.id},x.name+(x.type==="npc"?" (PNG)":"")))),),(master||(me.pgId&&me.pgId===p.id))&&!it.onSheet&&h("button",{onClick:()=>give(it),disabled:busy||!giveTo[it.id],className:sbOn},"Dai")))))),
+h(MmLootList,{items:p.items,bare:!0,formFor:it=>form&&form.ownerEdit&&form.item&&form.item.id===it.id?h(MmLootForm,{key:it.id,init:it,busy,onSave:saveItem,onCancel:()=>setForm(null)}):null,actions:it=>h(Se.Fragment,null,
+(master||(me.pgId&&me.pgId===p.id))&&!it.onSheet&&it.kind!=="denaro"&&h("button",{onClick:()=>setForm({ownerEdit:!0,item:it}),disabled:busy,className:sb},"✎ Modifica"),me.pgId&&me.pgId===p.id&&!it.onSheet&&h("button",{onClick:()=>toSheet(it),disabled:busy,className:sbOn},"📥 Metti nella mia scheda"),it.onSheet&&h("span",{className:"text-[11px] text-emerald-300"},it.kind==="erba"?"✓ nelle scorte di erbe della scheda":"✓ nella scheda"),(master||(me.pgId&&me.pgId===p.id))&&!(it.kind==="erba"&&it.onSheet)&&h("button",{onClick:()=>backToCassa(it),disabled:busy,className:sb},"Rimetti in cassa"),(master||(me.pgId&&me.pgId===p.id))&&!it.onSheet&&h("select",{value:giveTo[it.id]||"",onChange:e=>setGiveTo(g=>({...g,[it.id]:e.target.value})),style:{...mmField,width:"auto",padding:"3px 6px",fontSize:"11px"}},h("option",{value:""},"Dai a…"),people.filter(x=>x.id!==p.id).map(x=>h("option",{key:x.id,value:x.id},x.name+(x.type==="npc"?" (PNG)":x.type==="name"?" (nome)":""))),master&&available.length>0&&h("optgroup",{label:"Altri"},available.filter(x=>x.id!==p.id).map(x=>h("option",{key:x.id,value:x.id},x.name+(x.type==="npc"?" (PNG)":"")))),),(master||(me.pgId&&me.pgId===p.id))&&!it.onSheet&&h("button",{onClick:()=>give(it),disabled:busy||!giveTo[it.id],className:sbOn},"Dai"))})))),
 // ============ SPARTIZIONE ============
 h("div",{style:{border:"2px solid #38bdf8",borderRadius:"14px",padding:"10px",display:"flex",flexDirection:"column",gap:"10px"}},
 head("⚖ SPARTIZIONE","#38bdf8"),
