@@ -3222,10 +3222,11 @@ can&&no.length>0&&h("div",{style:{display:"flex",flexWrap:"wrap",gap:"4px",align
 
 nm=e=>e.to?e.toName:"cassa",fmt=t=>t?new Date(t).toLocaleString("it-IT",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"",
 howTxt=e=>(MM_LOOT_HOW[e.how]||e.how)+(e.rank?", sua priorità n. "+e.rank:"")+(e.rolls&&e.rolls.length?": "+e.rolls.map(r=>r.name+" "+r.r).join(", "):""),
+myP=members.find(p=>me.pgId&&p.id===me.pgId),
 available=[...pgList.filter(p=>!people.some(x=>x.id===p.id)).map(p=>({id:p.id,name:p.name,type:"pg"})),...npcList.filter(p=>!people.some(x=>x.id===p.id)).map(p=>({id:p.id,name:p.name,type:"npc"}))];
 return h("div",{style:{display:"flex",flexDirection:"column",gap:"14px",maxWidth:"900px",margin:"0 auto"}},
 h("div",{className:box,style:{display:"flex",flexWrap:"wrap",alignItems:"center",gap:"8px"}},h("span",{className:"text-xs text-slate-200"},"Collegato come "),h("strong",{className:"text-xs text-amber-300"},master?"🔓 Master":me.name),!master&&canShare&&h("span",{className:"text-[11px] text-emerald-300"},"· utente spartizione"),h("button",{onClick:()=>call("chestGet",{}),className:sb,style:{marginLeft:"auto"}},busy?"…":"↻ Aggiorna"),h("button",{onClick:logout,className:sb},"Esci")),
-err&&h("div",{className:"text-xs text-red-300"},err),
+err&&h("div",{className:"text-xs text-red-300"},err),myP&&(st.prefOpen[myP.id]||0)>0&&h("div",{style:{border:"2px solid #38bdf8",borderRadius:"14px",padding:"10px",display:"flex",flexDirection:"column",gap:"6px",background:"rgba(14,116,144,0.18)"}},h("div",{className:"text-sm font-bold text-sky-200"},"⚖ Hai "+st.prefOpen[myP.id]+(st.prefOpen[myP.id]===1?" oggetto":" oggetti")+" in spartizione su cui decidere"),h("div",{className:"text-[11px] text-slate-300"},"Per ognuno scegli «Lo voglio» (ordina le priorità) oppure «Rifiuto»: serve una volta sola."),prefBlock(myP)),
 // ============ CASSA COMUNE ============
 h("div",{style:{border:"2px solid #f59e0b",borderRadius:"14px",padding:"10px",display:"flex",flexDirection:"column",gap:"10px"}},
 head("📦 CASSA COMUNE","#fbbf24"),
