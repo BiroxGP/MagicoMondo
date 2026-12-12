@@ -229,6 +229,16 @@ async function saveChest(st) {
   st.log = st.log.slice(0, 200);
   await kSet(K().CHEST, JSON.stringify(st));
 }
+// effetti veri di un potere dell'oggetto: valori fissi (chiave, valore, etichetta) e punti magia in più
+function cleanFx(f) {
+  if (!f || typeof f !== 'object') return null;
+  const mods = (Array.isArray(f.mods) ? f.mods : []).slice(0, 12)
+    .map((m) => ({ k: text(m && m.k, 40).trim(), v: Math.round(num(m && m.v, -99, 99, 0) * 100) / 100, l: text(m && m.l, 60) }))
+    .filter((m) => m.k && m.v !== 0);
+  const pmF = Math.round(num(f.pmF, 0, 99, 0));
+  const pmE = Math.round(num(f.pmE, 0, 99, 0));
+  return mods.length || pmF || pmE ? { mods, pmF, pmE } : null;
+}
 function cleanItem(src) {
   const s = src && typeof src === 'object' ? src : {};
   const kind = ['arma', 'generico', 'protezione', 'consumabile', 'erba'].includes(s.kind) ? s.kind : 'generico';
@@ -248,6 +258,7 @@ function cleanItem(src) {
     powerName: text(s.powerName, 60),
     power: text(s.power, 600),
     cursed: s.cursed === true,
+    fx: cleanFx(s.fx),
     w: kind === 'arma' ? w : null,
     // consumabile / erba: dosi o cariche; erba: numero nell'elenco delle erbe del manuale (le caratteristiche le prende l'app da lì)
     qty: kind === 'consumabile' || kind === 'erba' ? Math.round(num(s.qty, 1, 999, 1)) : null,
