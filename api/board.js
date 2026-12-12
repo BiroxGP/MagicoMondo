@@ -247,6 +247,7 @@ function cleanItem(src) {
     desc: text(s.desc, 600),
     powerName: text(s.powerName, 60),
     power: text(s.power, 600),
+    cursed: s.cursed === true,
     w: kind === 'arma' ? w : null,
     // consumabile / erba: dosi o cariche; erba: numero nell'elenco delle erbe del manuale (le caratteristiche le prende l'app da lì)
     qty: kind === 'consumabile' || kind === 'erba' ? Math.round(num(s.qty, 1, 999, 1)) : null,
