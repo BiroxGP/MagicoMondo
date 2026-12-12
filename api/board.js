@@ -241,7 +241,7 @@ function cleanFx(f) {
 }
 function cleanItem(src) {
   const s = src && typeof src === 'object' ? src : {};
-  const kind = ['arma', 'generico', 'protezione', 'consumabile', 'erba'].includes(s.kind) ? s.kind : 'generico';
+  const kind = ['arma', 'generico', 'protezione', 'consumabile', 'erba', 'gemma'].includes(s.kind) ? s.kind : 'generico';
   const grade = Object.prototype.hasOwnProperty.call(GRADES, s.grade) ? s.grade : 'normale';
   const given = s.value === undefined || s.value === null || s.value === '' ? GRADES[grade] : Number(s.value);
   const w = {};
@@ -261,7 +261,9 @@ function cleanItem(src) {
     fx: cleanFx(s.fx),
     w: kind === 'arma' ? w : null,
     // consumabile / erba: dosi o cariche; erba: numero nell'elenco delle erbe del manuale (le caratteristiche le prende l'app da lì)
-    qty: kind === 'consumabile' || kind === 'erba' ? Math.round(num(s.qty, 1, 999, 1)) : null,
+    qty: kind === 'consumabile' || kind === 'erba' || kind === 'gemma' ? Math.round(num(s.qty, 1, 999, 1)) : null,
+    // pietra preziosa: valore di una in rame/argento/oro
+    ...(kind === 'gemma' ? { m: cleanMoney(s.m) } : {}),
     herb: kind === 'erba' ? Math.round(num(s.herb, 0, 300, 0)) : null,
     // protezione: VP, ingombro, % alla testa e zone coperte (nomi come nella scheda); se manca qualcosa è «incompleta»
     p:
@@ -725,7 +727,8 @@ async function main(req, res) {
       if (action === 'chestImport') {
         if (needMaster()) return;
         const src = (Array.isArray(body.items) ? body.items : []).slice(0, 200);
-        if (!src.length) return res.status(400).json({ error: 'bad_request' });
+        const mon = cleanMoney(body.money);
+        if (!src.length && moneyEmpty(mon)) return res.status(400).json({ error: 'bad_request' });
         if (st.items.length + src.length > 300) return res.status(400).json({ error: 'too_many' });
         let imported = 0;
         const bad = [];
@@ -750,8 +753,12 @@ async function main(req, res) {
           logAdd(owner ? { how: 'diretto', item: clean.name, value: clean.value, to: owner.id, toName: owner.name } : { how: 'aggiunto', item: clean.name, value: clean.value });
           imported++;
         }
+        if (!moneyEmpty(mon)) {
+          for (const k of COIN) st.money[k] += mon[k];
+          logAdd({ how: 'soldi', item: '💰 +' + moneyTxt(mon) });
+        }
         await saveChest(st);
-        return reply({ imported, bad });
+        return reply({ imported, bad, money: !moneyEmpty(mon) });
       }
 
       // soldi della cassa: aggiungi/togli (chiunque sia collegato), dai a una persona, dividi tra i partecipanti
@@ -811,7 +818,7 @@ async function main(req, res) {
       // dosi rimaste di un consumabile in mano a chi lo ha (a zero sparisce anche dalla cassa)
       if (action === 'chestQty') {
         const it = findItem();
-        if (!it || it.kind !== 'consumabile' || it.where !== 'owner') return reply();
+        if (!it || (it.kind !== 'consumabile' && it.kind !== 'gemma') || it.where !== 'owner') return reply();
         if (!me.master && !(me.pgId && it.owner && it.owner.id === me.pgId)) return reply();
         if (body.qty === undefined || !Number.isFinite(Number(body.qty))) return reply();
         const q = Math.round(num(body.qty, 0, 999, it.qty));
@@ -862,7 +869,7 @@ async function main(req, res) {
           return reply();
         }
         // un consumabile torna in cassa con le dosi che gli restano (a zero sparisce)
-        if (it.kind === 'consumabile' && body.qty !== undefined && Number.isFinite(Number(body.qty))) {
+        if ((it.kind === 'consumabile' || it.kind === 'gemma') && body.qty !== undefined && Number.isFinite(Number(body.qty))) {
           const q = Math.round(Number(body.qty));
           if (q <= 0) {
             st.items = st.items.filter((x) => x !== it);
