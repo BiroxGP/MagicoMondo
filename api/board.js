@@ -231,7 +231,7 @@ async function saveChest(st) {
 }
 function cleanItem(src) {
   const s = src && typeof src === 'object' ? src : {};
-  const kind = ['arma', 'generico', 'protezione', 'consumabile', 'erba'].includes(s.kind) ? s.kind : 'oggetto';
+  const kind = ['arma', 'generico', 'protezione', 'consumabile', 'erba'].includes(s.kind) ? s.kind : 'generico';
   const grade = Object.prototype.hasOwnProperty.call(GRADES, s.grade) ? s.grade : 'normale';
   const given = s.value === undefined || s.value === null || s.value === '' ? GRADES[grade] : Number(s.value);
   const w = {};
