@@ -3003,7 +3003,7 @@ h("div",{style:{display:"flex",flexWrap:"wrap",gap:"6px"}},fld("VP",h("input",{t
 h("div",{style:lab},"Zone che copre"),
 h("div",{style:{display:"flex",flexWrap:"wrap",gap:"4px"}},h("button",{onClick:()=>setP("locs",(d.p.locs||[]).length===Op.length?[]:Op.map(x=>x.location)),className:sb},"Tutto"),MM_PGROUPS.map(([nm,re])=>{const ls=Op.filter(x=>re.test(x.location)).map(x=>x.location),all=ls.every(l=>(d.p.locs||[]).indexOf(l)>=0);return h("button",{key:nm,onClick:()=>setP("locs",all?(d.p.locs||[]).filter(l=>ls.indexOf(l)<0):[...new Set([...(d.p.locs||[]),...ls])]),className:all?sbOn:sb},nm)})),
 h("div",{style:{display:"flex",flexWrap:"wrap",gap:"4px"}},Op.map(x=>{const on=(d.p.locs||[]).indexOf(x.location)>=0;return h("button",{key:x.location,onClick:()=>setP("locs",on?d.p.locs.filter(l=>l!==x.location):[...(d.p.locs||[]),x.location]),className:on?sbOn:sb,style:{fontSize:"10px"}},x.hitNumber+" "+x.location.slice(x.hitNumber.length+1))})),
-mmLootProtMissing(d.p).length>0&&h("div",{style:{color:"#fca5a5"},className:"text-[11px]"},"⚠ Incompleta: manca "+mmLootProtMissing(d.p).join(" e ")+". Si può salvare lo stesso, ma non entra nella scheda finché non è completa.")),
+mmLootProtMissing(d.p).length>0&&h("div",{style:{color:"#fca5a5"},className:"text-[11px]"},"⚠ Incompleta: manca "+mmLootProtMissing(d.p).join(" e ")+(sheet?". Servono per trasformarla in protezione.":". Si può salvare lo stesso, ma non entra nella scheda finché non è completa."))),
 h("div",{style:{display:"flex",flexWrap:"wrap",gap:"6px"}},fld("Potere (nome)",h("input",{type:"text",value:d.powerName,maxLength:60,onChange:e=>set("powerName",e.target.value),style:mmField})),
 h("div",{style:{flex:"3 1 220px"}},h("div",{style:lab},sheet?"Potere (testo)":"Potere (testo, vale se equipaggiato)"),h("textarea",{value:d.power,rows:2,maxLength:600,onChange:e=>set("power",e.target.value),style:{...mmField,resize:"vertical"}}))),
 h("div",{style:{display:"flex",gap:"6px"}},h("button",{onClick:()=>onSave({...d,value:d.value===""?void 0:Number(d.value),qty:mmQtyKind(d.kind)?Math.max(1,parseInt(d.qty,10)||1):void 0,herb:d.kind==="erba"?Number(d.herb)||0:void 0}),disabled:busy||!d.name.trim()||d.kind==="erba"&&!d.herb,className:sbOn},"Salva"),h("button",{onClick:onCancel,className:sb},"Annulla")))
@@ -3020,7 +3020,13 @@ setM=(id,p)=>d({...o,magicItems:(o.magicItems||[]).map(x=>x.id===id?{...x,...p}:
 drop=r=>d(r.src==="m"?{...o,magicItems:(o.magicItems||[]).filter(x=>x.id!==r.ref.id),updatedAt:Date.now()}:{...o,equipmentItems:(o.equipmentItems||[]).filter((x,ix)=>ix!==r.idx),updatedAt:Date.now()}),
 del=r=>{if(!window.confirm("Togliere «"+(r.ref.name||"questa voce")+"» dalla scheda?"))return;mmLost(r.ref.lootId);drop(r)},
 send=r=>{if(!mmGameCtx)return;if(r.src==="m")mmSendAsk(mmChestFromMagic(r.ref),r.ref.lootId,()=>drop(r));else{if(r.kind==="consumabile"&&!(parseInt(r.ref.qty,10)>0)){alert("Non ne restano dosi: toglila dalla lista.");return}mmSendAsk(mmChestFromEquip(r.ref),r.ref.lootId,left=>left>0?setE(r.idx,{qty:String(left)}):drop(r))}},
-save=f=>{const row=form.row,base=row?row.ref:{id:"eq_"+Date.now()+Math.floor(Math.random()*1000)},item={...base,name:(f.name||"").trim(),desc:f.desc||"",grade:f.grade,value:f.value,powerName:f.powerName||"",power:f.power||""};
+convert=(f,row)=>{const lid=row&&row.ref.lootId,it={...f,id:lid,name:(f.name||"").trim()};let m=(o.magicItems||[]).slice(),e=(o.equipmentItems||[]).slice();if(row){if(row.src==="m")m=m.filter(x=>x.id!==row.ref.id);else e.splice(row.idx,1)}
+const c0={...o,magicItems:m,equipmentItems:e,updatedAt:Date.now()};
+if(f.kind==="arma"){const w=mmWeaponRowFromLoot(it);if(!w.notes&&it.desc)w.notes=it.desc;if(!lid)delete w.lootId;d({...c0,weapons:[...(c0.weapons||[]),w]});setForm(null);return}
+const miss=mmLootProtMissing(it.p);if(miss.length){alert("Per farla diventare una protezione servono "+miss.join(" e ")+".");return}
+const n=mmProtAddToChar(c0,mmProtBase(it));if(!n){alert("Una delle zone ha già 5 oggetti: libera posto nella scheda.");return}
+d(n);setForm(null)},
+save=f=>{const row=form.row;if(f.kind==="arma"||f.kind==="protezione")return convert(f,row);const base=row?row.ref:{id:"eq_"+Date.now()+Math.floor(Math.random()*1000)},item={...base,name:(f.name||"").trim(),desc:f.desc||"",grade:f.grade,value:f.value,powerName:f.powerName||"",power:f.power||""};
 if(f.kind==="consumabile")item.qty=String(Math.max(1,parseInt(f.qty,10)||1));else delete item.qty;
 const dest=f.kind==="oggetto"?"m":"e";let m=(o.magicItems||[]).slice(),e=(o.equipmentItems||[]).slice();
 if(row&&row.src===dest){if(dest==="m")m=m.map(x=>x.id===item.id?item:x);else e[row.idx]=item}
@@ -3044,7 +3050,7 @@ it.desc&&h("div",{className:"text-[11px] text-slate-600",style:{whiteSpace:"pre-
 r.src==="m"&&h("div",{className:"flex items-center gap-1 text-[10px] text-slate-500"},"Cariche / valore",h("input",{type:"text",value:it.charges||"",onChange:e=>setM(it.id,{charges:e.target.value}),className:"w-20 border-b border-slate-300 bg-transparent text-center focus:outline-none"})))};
 return h("div",{className:"space-y-2"},
 h("div",{className:"flex items-center justify-between flex-wrap gap-2"},h("h5",{className:"text-xs font-bold uppercase text-slate-700 border-b border-slate-300 pb-1"},"Oggetti, Pozioni & Equipaggiamento"),h("button",{onClick:()=>setForm({row:null,init:null}),className:"px-2 py-1 rounded-lg text-xs font-bold cursor-pointer border border-slate-400 bg-white"},"+ Aggiungi")),
-h("div",{className:"text-[10px] text-slate-400"},"Le armi stanno in Combattimento, le protezioni in Protezioni, le erbe in Storia & Erbe: quello che ricevi dal bottino ci va da solo."),
+h("div",{className:"text-[10px] text-slate-400"},"Le armi stanno in Combattimento, le protezioni in Protezioni, le erbe in Storia & Erbe: quello che ricevi dal bottino ci va da solo. Per trasformare una voce in arma o protezione usa ✎ e cambia il tipo."),
 h("div",{className:"flex flex-wrap items-center gap-1.5"},h("button",{onClick:()=>setFlt("tutti"),style:chip(flt==="tutti")},"Tutti ("+rows.length+")"),MM_INV_KINDS.map(([k,l])=>h("button",{key:k,onClick:()=>setFlt(flt===k?"tutti":k),style:chip(flt===k)},l+" ("+cnt(k)+")")),
 h("button",{onClick:()=>setSort(x=>x==="grado"?"inseriti":"grado"),style:chip(!1),title:"Cambia l'ordine"},sort==="grado"?"⇅ per grado di magia":"⇅ come inseriti")),
 h("input",{type:"text",value:q,placeholder:"Cerca per nome, descrizione o potere…",onChange:e=>setQ(e.target.value),className:"w-full border border-slate-300 rounded-lg px-2 py-1 text-xs"}),
@@ -3054,7 +3060,7 @@ MM_INV_KINDS.map(([k,l])=>{const list=shown.filter(r=>r.kind===k).sort((a,b)=>so
 return h("div",{key:k,className:"space-y-1"},h("button",{onClick:()=>setShut(x=>({...x,[k]:!x[k]})),className:"cursor-pointer text-[11px] font-bold text-slate-700 w-full text-left border-b border-slate-200"},(closed?"▸ ":"▾ ")+l+" ("+list.length+")"),!closed&&list.map(card))}),
 form&&h("div",{onClick:()=>setForm(null),style:{position:"fixed",top:0,left:0,right:0,bottom:0,background:"rgba(0,0,0,0.6)",zIndex:70,display:"flex",alignItems:"center",justifyContent:"center",padding:"12px"}},
 h("div",{onClick:e=>e.stopPropagation(),style:{width:"100%",maxWidth:"520px",maxHeight:"90vh",overflowY:"auto",background:"#0f172a",borderRadius:"12px",padding:"10px"}},
-h(MmLootForm,{init:form.init,kinds:["oggetto","consumabile","generico"],sheet:!0,busy:!1,onSave:save,onCancel:()=>setForm(null)}))))
+h(MmLootForm,{init:form.init,kinds:form.row?["oggetto","consumabile","generico","protezione","arma"]:["oggetto","consumabile","generico"],sheet:!0,busy:!1,onSave:save,onCancel:()=>setForm(null)}))))
 }
 function MmLootCard({it,children}){
 const h=(t,p,...c)=>c.length?i.jsxs(t,{...p,children:c}):i.jsx(t,p||{}),tone=it.grade==="normale"?"#94a3b8":it.grade==="incantato"?"#38bdf8":it.grade==="magico"?"#c084fc":"#fbbf24",line=it.kind==="denaro"?mmMoneyTxt(it.m):it.kind==="arma"?mmLootWeaponLine(it.w):it.kind==="protezione"?mmLootProtLine(it.p):it.kind==="erba"?mmHerbLine(it.herb):"",miss=it.kind==="protezione"?mmLootProtMissing(it.p):[];
