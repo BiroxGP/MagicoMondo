@@ -25,7 +25,7 @@ const roomKeys = (prefix) => ({
   LIVE: prefix + 'board_live',
   LOCK: prefix + 'board_lock',
   NPC: prefix + 'board_npcs',
-  LOOT: prefix + 'loot',
+  CHEST: prefix + 'chest',
 });
 const ROOMS = { official: roomKeys('mm:'), prova: roomKeys('mm:prova_') };
 const roomCtx = new AsyncLocalStorage();
@@ -159,36 +159,94 @@ async function pgPasswordOk(rec, password) {
 }
 
 // NPC fissi: pedine salvate dal master, richiamabili su ogni lavagna (solo aspetto, classe e movimento).
-// ---- Bottino di gruppo: punteggio di chi ha già preso oggetti, cassa comune e storico ----
-const LOOT_HOW = new Set(['solo', 'punteggio', 'd20', 'cassa', 'nessuno', 'master']);
-function cleanLoot(src) {
-  const st = src && typeof src === 'object' ? src : {};
-  const scores = {};
-  const rawScores = st.scores && typeof st.scores === 'object' ? st.scores : {};
-  for (const [id, v] of Object.entries(rawScores).slice(0, 60)) {
-    if (!ID_RE.test(id) || !v || typeof v !== 'object') continue;
-    scores[id] = { name: text(v.name, 40), score: Math.round(num(v.score, -9999, 99999, 0)) };
+// ---- Cassa comune e spartizione del bottino ----
+// Un solo record per stanza: oggetti (in cassa / in spartizione / di qualcuno), gruppo di persone
+// (PG ufficiali, PNG della lavagna o nomi liberi), utenti abilitati alla spartizione, punteggi e storico.
+const GRADES = { normale: 1, incantato: 2, magico: 3, 'artefatto minore': 5, 'artefatto maggiore': 8 };
+const W_KEYS = ['kind', 'skill', 'mv', 'bil', 'ibv', 'dfb', 'cri', 'damage', 'type', 'ocvBonus', 'dcvBonus', 'notes'];
+const PERSON_TYPES = new Set(['pg', 'npc', 'name']);
+const rid = (p) => p + crypto.randomBytes(5).toString('hex');
+async function loadChest() {
+  let st = null;
+  try {
+    const raw = await kGet(K().CHEST);
+    st = raw ? JSON.parse(raw) : null;
+  } catch {
+    st = null;
   }
-  const cleanPg = (v) => (typeof v === 'string' && ID_RE.test(v) ? v : '');
-  const cassa = (Array.isArray(st.cassa) ? st.cassa : []).slice(0, 80).map((c, i) => ({
-    id: text(c && c.id, 24) || 'c' + i,
-    name: text(c && c.name, 80),
-    value: Math.round(num(c && c.value, 0, 999, 0)),
-  })).filter((c) => c.name);
-  const log = (Array.isArray(st.log) ? st.log : []).slice(0, 120).map((e, i) => ({
-    id: text(e && e.id, 24) || 'l' + i,
-    at: Math.round(num(e && e.at, 0, 9e12, 0)),
-    item: text(e && e.item, 80),
-    value: Math.round(num(e && e.value, 0, 999, 0)),
-    to: cleanPg(e && e.to),
-    toName: text(e && e.toName, 40),
-    how: LOOT_HOW.has(e && e.how) ? e.how : 'master',
-    rolls: (Array.isArray(e && e.rolls) ? e.rolls : []).slice(0, 16).map((r) => ({
-      name: text(r && r.name, 40),
-      r: Math.round(num(r && r.r, 0, 99, 0)),
-    })),
-  })).filter((e) => e.item);
-  return { scores, cassa, log, at: Date.now() };
+  st = st && typeof st === 'object' ? st : {};
+  return {
+    rev: Number(st.rev) || 0,
+    items: Array.isArray(st.items) ? st.items : [],
+    people: Array.isArray(st.people) ? st.people : [],
+    sharers: Array.isArray(st.sharers) ? st.sharers : [],
+    scores: st.scores && typeof st.scores === 'object' ? st.scores : {},
+    log: Array.isArray(st.log) ? st.log : [],
+  };
+}
+async function saveChest(st) {
+  st.rev = (st.rev || 0) + 1;
+  st.log = st.log.slice(0, 200);
+  await kSet(K().CHEST, JSON.stringify(st));
+}
+function cleanItem(src) {
+  const s = src && typeof src === 'object' ? src : {};
+  const kind = s.kind === 'arma' ? 'arma' : 'oggetto';
+  const grade = Object.prototype.hasOwnProperty.call(GRADES, s.grade) ? s.grade : 'normale';
+  const given = s.value === undefined || s.value === null || s.value === '' ? GRADES[grade] : Number(s.value);
+  const w = {};
+  if (kind === 'arma') {
+    const ws = s.w && typeof s.w === 'object' ? s.w : {};
+    for (const k of W_KEYS) w[k] = text(String(ws[k] === undefined || ws[k] === null ? '' : ws[k]), 60);
+  }
+  return {
+    name: text(s.name, 80).trim(),
+    kind,
+    grade,
+    value: Math.round(num(given, 0, 999, GRADES[grade])),
+    desc: text(s.desc, 600),
+    powerName: text(s.powerName, 60),
+    power: text(s.power, 600),
+    w: kind === 'arma' ? w : null,
+  };
+}
+async function chestWho(body, ip) {
+  if (body.token && (await isMaster(body.token))) return { master: true };
+  const pgId = String(body.pgId || '');
+  if (!/^[A-Za-z0-9_-]{6,60}$/.test(pgId)) return null;
+  if ((fails.get(ip) || []).filter((x) => Date.now() - x < 600_000).length >= 10) return { limited: true };
+  const pg = await getPg(pgId);
+  if (!pg || !(await pgPasswordOk(pg, body.password))) {
+    limited(fails, ip, 1000, 600_000);
+    return null;
+  }
+  return { pgId, name: text((pg.character && pg.character.name) || '', 40) };
+}
+async function resolvePerson(st, to) {
+  const t = to && typeof to === 'object' ? to : {};
+  const id = String(t.id || '');
+  const known = st.people.find((p) => p.id === id);
+  if (known) return known;
+  const type = PERSON_TYPES.has(t.type) ? t.type : 'name';
+  let person = null;
+  if (type === 'pg' && /^[A-Za-z0-9_-]{6,60}$/.test(id)) {
+    const pg = await getPg(id);
+    if (pg) person = { id, name: text((pg.character && pg.character.name) || 'PG', 40), type: 'pg', share: true };
+  } else if (type === 'npc' && /^npc_[a-f0-9]{6,20}$/.test(id)) {
+    const raw = await hGet(K().NPC, id);
+    if (raw) {
+      try {
+        person = { id, name: text(JSON.parse(raw).name, 40) || 'PNG', type: 'npc', share: true };
+      } catch {
+        person = null;
+      }
+    }
+  } else if (type === 'name') {
+    const name = text(t.name, 40).trim();
+    if (name) person = { id: rid('n_'), name, type: 'name', share: false };
+  }
+  if (person && st.people.length < 100) st.people.push(person);
+  return person;
 }
 
 function cleanNpc(src, id) {
@@ -445,17 +503,6 @@ async function main(req, res) {
   try {
     // ---- lettura libera ----
     if (method === 'GET') {
-      if (query.loot) {
-        res.setHeader('Cache-Control', 'public, s-maxage=3, stale-while-revalidate=3');
-        const rawLoot = await kGet(K().LOOT);
-        let loot = null;
-        try {
-          loot = rawLoot ? JSON.parse(rawLoot) : null;
-        } catch {
-          loot = null;
-        }
-        return res.status(200).json(loot || { scores: {}, cassa: [], log: [], at: 0 });
-      }
       if (query.img) {
         const id = String(query.img);
         if (!ID_RE.test(id)) return res.status(404).json({ error: 'not_found' });
@@ -541,6 +588,169 @@ async function main(req, res) {
       await kSet(K().LOCK, JSON.stringify({ token, at: Date.now() }));
       await kSet(K().LIVE, String(Date.now()));
       return res.status(200).json({ token });
+    }
+
+    // ---- cassa comune e spartizione: master (token) oppure un giocatore con la password del suo PG ----
+    if (typeof action === 'string' && action.startsWith('chest')) {
+      const me = await chestWho(body, ip);
+      if (me && me.limited) return res.status(429).json({ error: 'rate_limited' });
+      if (!me) return res.status(401).json({ error: 'chest_auth' });
+      const st = await loadChest();
+      const canShare = !!(me.master || (me.pgId && st.sharers.includes(me.pgId)));
+      const by = me.master ? 'Master' : me.name || 'Giocatore';
+      const reply = (extra) =>
+        res.status(200).json({
+          ok: true,
+          state: st,
+          me: { master: !!me.master, pgId: me.pgId || '', name: me.name || '', canShare },
+          ...(extra || {}),
+        });
+      const logAdd = (e) => st.log.unshift({ id: rid('l_'), at: Date.now(), by, rolls: [], value: 0, to: '', toName: '', ...e });
+      const findItem = () => st.items.find((x) => x.id === String(body.id || ''));
+      const needMaster = () => !me.master && res.status(403).json({ error: 'not_master' });
+
+      if (action === 'chestGet') return reply();
+
+      if (action === 'chestItem') {
+        const src = body.item && typeof body.item === 'object' ? body.item : {};
+        const clean = cleanItem(src);
+        if (!clean.name) return res.status(400).json({ error: 'bad_request' });
+        const cur = src.id ? st.items.find((x) => x.id === String(src.id)) : null;
+        if (cur) {
+          if (!me.master && cur.where !== 'cassa') return res.status(403).json({ error: 'forbidden' });
+          Object.assign(cur, clean);
+        } else {
+          if (st.items.length >= 300) return res.status(400).json({ error: 'too_many' });
+          st.items.unshift({ id: rid('it_'), ...clean, where: 'cassa', owner: null, at: Date.now() });
+          logAdd({ how: 'aggiunto', item: clean.name, value: clean.value });
+        }
+        await saveChest(st);
+        return reply();
+      }
+
+      if (action === 'chestDel') {
+        const it = findItem();
+        if (!it) return res.status(404).json({ error: 'not_found' });
+        if (!me.master && it.where !== 'cassa') return res.status(403).json({ error: 'forbidden' });
+        st.items = st.items.filter((x) => x !== it);
+        logAdd({ how: 'eliminato', item: it.name, value: it.value });
+        await saveChest(st);
+        return reply();
+      }
+
+      if (action === 'chestGive') {
+        const it = findItem();
+        if (!it) return res.status(404).json({ error: 'not_found' });
+        if (!me.master && it.where !== 'cassa') return res.status(403).json({ error: 'forbidden' });
+        const person = await resolvePerson(st, body.to);
+        if (!person) return res.status(400).json({ error: 'bad_request' });
+        it.where = 'owner';
+        it.owner = { id: person.id, name: person.name, type: person.type };
+        logAdd({ how: 'diretto', item: it.name, value: it.value, to: person.id, toName: person.name });
+        await saveChest(st);
+        return reply();
+      }
+
+      if (action === 'chestReturn') {
+        const it = findItem();
+        if (!it || it.where !== 'owner') return res.status(404).json({ error: 'not_found' });
+        if (!me.master && !(me.pgId && it.owner && it.owner.id === me.pgId)) return res.status(403).json({ error: 'forbidden' });
+        logAdd({ how: 'cassa', item: it.name, value: it.value, to: it.owner ? it.owner.id : '', toName: it.owner ? it.owner.name : '' });
+        it.where = 'cassa';
+        it.owner = null;
+        await saveChest(st);
+        return reply();
+      }
+
+      if (action === 'chestShareSet') {
+        if (!canShare) return res.status(403).json({ error: 'forbidden' });
+        const it = findItem();
+        if (!it || it.where === 'owner') return res.status(404).json({ error: 'not_found' });
+        it.where = body.on ? 'spartizione' : 'cassa';
+        await saveChest(st);
+        return reply();
+      }
+
+      if (action === 'chestRun') {
+        if (!canShare) return res.status(403).json({ error: 'forbidden' });
+        const interest = body.interest && typeof body.interest === 'object' ? body.interest : {};
+        const members = st.people.filter((p) => p.share !== false);
+        const nameOf = (id) => (members.find((p) => p.id === id) || {}).name || '?';
+        const score = (id) => (st.scores[id] ? Number(st.scores[id].score) || 0 : 0);
+        const results = [];
+        for (const it of st.items.filter((x) => x.where === 'spartizione').reverse()) {
+          const asked = Array.isArray(interest[it.id]) ? interest[it.id].map(String) : [];
+          const who = members.map((p) => p.id).filter((id) => asked.includes(id));
+          if (!who.length) {
+            it.where = 'cassa';
+            const e = { how: 'nessuno', item: it.name, value: it.value };
+            logAdd(e);
+            results.push(st.log[0]);
+            continue;
+          }
+          const min = Math.min(...who.map(score));
+          let pool = who.filter((id) => score(id) === min);
+          const how = who.length === 1 ? 'solo' : pool.length === 1 ? 'punteggio' : 'd20';
+          const rolls = [];
+          while (pool.length > 1) {
+            const round = pool.map((id) => ({ id, name: nameOf(id), r: crypto.randomInt(1, 21) }));
+            const best = Math.max(...round.map((x) => x.r));
+            for (const x of round) rolls.push({ name: x.name, r: x.r });
+            pool = round.filter((x) => x.r === best).map((x) => x.id);
+          }
+          const win = pool[0];
+          st.scores[win] = { name: nameOf(win), score: score(win) + it.value };
+          it.where = 'owner';
+          it.owner = { id: win, name: nameOf(win), type: (members.find((p) => p.id === win) || {}).type || 'name' };
+          logAdd({ how, item: it.name, value: it.value, to: win, toName: nameOf(win), rolls });
+          results.push(st.log[0]);
+        }
+        await saveChest(st);
+        return reply({ results });
+      }
+
+      // da qui solo il master
+      if (action === 'chestPeople') {
+        if (needMaster()) return;
+        const keep = new Map(st.people.map((p) => [p.id, p]));
+        const list = [];
+        for (const src of (Array.isArray(body.people) ? body.people : []).slice(0, 100)) {
+          const id = String((src && src.id) || '');
+          if (!ID_RE.test(id) || list.some((p) => p.id === id)) continue;
+          const type = PERSON_TYPES.has(src.type) ? src.type : 'name';
+          const name = text(src.name, 40).trim() || (keep.get(id) || {}).name;
+          if (!name) continue;
+          list.push({ id, name, type, share: src.share !== false });
+        }
+        st.people = list;
+        st.sharers = st.sharers.filter((id) => list.some((p) => p.id === id && p.type === 'pg'));
+        await saveChest(st);
+        return reply();
+      }
+      if (action === 'chestSharers') {
+        if (needMaster()) return;
+        const ids = (Array.isArray(body.ids) ? body.ids : []).map(String);
+        st.sharers = st.people.filter((p) => p.type === 'pg' && ids.includes(p.id)).map((p) => p.id);
+        await saveChest(st);
+        return reply();
+      }
+      if (action === 'chestScore') {
+        if (needMaster()) return;
+        const p = st.people.find((x) => x.id === String(body.id || ''));
+        if (!p) return res.status(404).json({ error: 'not_found' });
+        const cur = st.scores[p.id] ? Number(st.scores[p.id].score) || 0 : 0;
+        st.scores[p.id] = { name: p.name, score: Math.round(num(cur + Number(body.delta || 0), -9999, 99999, cur)) };
+        await saveChest(st);
+        return reply();
+      }
+      if (action === 'chestReset') {
+        if (needMaster()) return;
+        st.scores = {};
+        st.log = [];
+        await saveChest(st);
+        return reply();
+      }
+      return res.status(400).json({ error: 'bad_request' });
     }
 
     // ---- un giocatore manda iniziativa / ferite / classe / movimento della sua pedina (password del suo PG) ----
@@ -678,12 +888,6 @@ async function main(req, res) {
         .filter(Boolean)
         .sort((x, y) => x.updatedAt - y.updatedAt);
       return res.status(200).json({ boards, activeId, npcs: await listNpcs() });
-    }
-
-    if (action === 'lootSave') {
-      const loot = cleanLoot(body.state);
-      await kSet(K().LOOT, JSON.stringify(loot));
-      return res.status(200).json({ ok: true, loot });
     }
 
     if (action === 'npcSave') {

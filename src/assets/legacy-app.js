@@ -2761,8 +2761,8 @@ msg&&i.jsx("div",{className:"text-xs text-amber-200",children:msg}),
 list&&list.length===0&&i.jsx("div",{className:"text-xs text-slate-400",children:"Non ci sono PG ufficiali."}),
 (list||[]).map(pg=>i.jsxs("div",{className:"flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 bg-slate-800/60 border border-slate-700 rounded-lg",children:[i.jsxs("div",{className:"min-w-0",children:[i.jsx("div",{className:"text-sm font-semibold text-slate-100 truncate",children:pg.name||"Senza nome"}),i.jsx("div",{className:"text-[11px] text-slate-400",children:"Giocatore: "+pg.player+" · Lvl "+mmLvlText(pg)})]}),i.jsx("button",{onClick:()=>copy(pg),className:"px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer border bg-slate-800 hover:bg-slate-700 text-amber-300 border-slate-700",children:existing.some(x=>x.id===pg.id)?"Ricopia":"Copia in prova"})]},pg.id))]})]})
 }
-function MmMenu({onCreate,onPlay,onDice,onBoard,onTest,test}){
-const items=[["⚒","Crea PG","Apri il generatore e crea i tuoi personaggi, con tutta la creazione fino in fondo. I PG che crei restano in una lista locale (solo su questo dispositivo) finché non li rendi ufficiali.",onCreate],["⚔","Gioca",test?"Gioca con i PG di prova: si comportano come quelli ufficiali (salvataggio, livelli, effetti, lavagna) ma stanno in un archivio separato.":"Scegli un PG ufficiale da giocare, vedere o stampare. I PG ufficiali sono quelli da usare in gioco e li puoi caricare da qualsiasi dispositivo. Per giocare serve almeno un PG ufficiale.",onPlay],["🎲","Dadi","Tira d20, d6, d10, d100, d4, d3 e d2 senza usare un PG ufficiale.",onDice],["🗺","Lavagna",test?"Lavagna di prova, separata da quelle ufficiali: stessi strumenti, niente arriva ai giocatori.":"Mappa condivisa con griglia e pedine per i combattimenti: la vedono tutti i collegati, la muove solo il master.",onBoard]];
+function MmMenu({onCreate,onPlay,onDice,onBoard,onLoot,onTest,test}){
+const items=[["⚒","Crea PG","Apri il generatore e crea i tuoi personaggi, con tutta la creazione fino in fondo. I PG che crei restano in una lista locale (solo su questo dispositivo) finché non li rendi ufficiali.",onCreate],["⚔","Gioca",test?"Gioca con i PG di prova: si comportano come quelli ufficiali (salvataggio, livelli, effetti, lavagna) ma stanno in un archivio separato.":"Scegli un PG ufficiale da giocare, vedere o stampare. I PG ufficiali sono quelli da usare in gioco e li puoi caricare da qualsiasi dispositivo. Per giocare serve almeno un PG ufficiale.",onPlay],["🎲","Dadi","Tira d20, d6, d10, d100, d4, d3 e d2 senza usare un PG ufficiale.",onDice],["🗺","Lavagna",test?"Lavagna di prova, separata da quelle ufficiali: stessi strumenti, niente arriva ai giocatori.":"Mappa condivisa con griglia e pedine per i combattimenti: la vedono tutti i collegati, la muove solo il master.",onBoard],["🎁","Bottino","Cassa comune degli oggetti (armi e oggetti con qualità e poteri) e spartizione equa del bottino: chi ha preso meno vince, d20 a pari punteggio. Si entra come master o con la password del proprio PG.",onLoot]];
 return i.jsxs("div",{style:{maxWidth:"920px",margin:"0 auto"},className:"space-y-6 py-6",children:[i.jsxs("div",{className:"text-center space-y-1",children:[i.jsx("h2",{className:"text-xl font-bold text-amber-200",children:"Cosa vuoi fare?"}),i.jsx("p",{className:"text-xs text-slate-400",children:"Generatore di personaggi, gioco e dadi per il GdR Magico Mondo."})]}),i.jsx("div",{style:{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(240px,1fr))",gap:"16px"},children:items.map(([ic,t,desc,fn])=>i.jsxs("button",{onClick:fn,className:"bg-slate-900/60 hover:bg-slate-800 border border-slate-800 rounded-2xl p-6 text-left cursor-pointer",style:{color:"#e2e8f0"},children:[i.jsx("div",{style:{fontSize:"34px",lineHeight:1},children:ic}),i.jsx("div",{className:"text-base font-bold text-amber-300 mt-2",children:t}),i.jsx("div",{className:"text-xs text-slate-400 mt-2 leading-relaxed",children:desc})]},t))}),!test&&i.jsx("div",{className:"text-center",children:i.jsx("button",{onClick:onTest,className:"px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer border bg-slate-900/60 hover:bg-slate-800 text-slate-400 border-slate-800",children:"🧪 Area di prova (sviluppo)"})})]})
 }
 function MmLocal({character,onChange,onBack}){return i.jsxs("div",{className:"space-y-4 max-w-5xl mx-auto",children:[i.jsx("div",{style:{borderRadius:"12px",padding:"10px 14px",fontSize:"12px",background:"rgba(120,53,15,0.35)",border:"1px solid rgba(245,158,11,0.5)",color:"#fde68a"},children:"Modalità offline: stai giocando una copia salvata solo su questo dispositivo. Appena il server è raggiungibile rendi ufficiale il PG per ritrovarlo ovunque."}),i.jsx(wx,{character,onChange,onBackToPicker:onBack})]})}
@@ -2884,77 +2884,147 @@ return i.jsxs("div",{style:{display:"flex",flexDirection:"column",gap:"4px"},chi
 i.jsxs("select",{value:typing?"__altra":v,onChange:e=>{const x=e.target.value;if(x==="__altra"){setOther(!0);onChange(custom?v:void 0)}else{setOther(!1);onChange(x||void 0)}},style:st,children:[i.jsx("option",{value:"",children:"— classe: nessuna —"}),i.jsx("option",{value:"__altra",children:"✎ Altra (scrivi)…"}),...names.map(n=>i.jsx("option",{value:n,children:n},n))]}),
 typing&&i.jsx("input",{type:"text",maxLength:40,autoFocus:!custom,value:v,placeholder:"Scrivi la classe (es. Mercante)",onChange:e=>onChange(e.target.value||void 0),style:st})]})
 }
-// ---- Bottino di gruppo: punteggio di chi ha già preso oggetti; chi è più indietro vince, a pari punteggio decide il d20 ----
-const MM_LOOT_PRESETS=[[1,"buono"],[2,"incantato"],[3,"magico"],[5,"art. minore"],[8,"art. maggiore"]];
-const MM_LOOT_HOW={solo:"unico interessato",punteggio:"punteggio più basso",d20:"d20 a pari punteggio",cassa:"dalla cassa",nessuno:"nessuno lo vuole",master:"scelto dal master"};
-function mmLootRun(st,queue,pgs){
-const scores={...st.scores},cassa=[...st.cassa],log=[...st.log],nm=id=>(pgs.find(p=>p.id===id)||{}).name||(scores[id]&&scores[id].name)||"?",sc=id=>scores[id]?scores[id].score:0,res=[];
-queue.forEach(it=>{
-const who=it.who.filter(id=>pgs.some(p=>p.id===id)),base={id:"l"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),at:Date.now(),item:it.name,value:it.value};
-if(!who.length){cassa.unshift({id:"c"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),name:it.name,value:it.value});const e={...base,to:"",toName:"",how:"nessuno",rolls:[]};log.unshift(e);res.push(e);return}
-const min=Math.min(...who.map(sc)),cands=who.filter(id=>sc(id)===min);
-let how=who.length===1?"solo":cands.length===1?"punteggio":"d20",rolls=[],pool=cands,win=cands[0];
-if(cands.length>1){do{const round=pool.map(id=>({id,name:nm(id),r:1+Math.floor(Math.random()*20)})),best=Math.max(...round.map(x=>x.r));rolls=rolls.concat(round.map(x=>({name:x.name,r:x.r})));pool=round.filter(x=>x.r===best).map(x=>x.id)}while(pool.length>1);win=pool[0]}
-scores[win]={name:nm(win),score:sc(win)+it.value};
-const e={...base,to:win,toName:nm(win),how,rolls};log.unshift(e);res.push(e)
-});
-return{state:{scores,cassa,log:log.slice(0,120)},res}
+// ---- Bottino: cassa comune e spartizione (pagina a parte) ----
+const MM_GRADES=[["normale",1],["incantato",2],["magico",3],["artefatto minore",5],["artefatto maggiore",8]];
+const MM_LOOT_HOW={solo:"unico interessato",punteggio:"punteggio più basso",d20:"d20 a pari punteggio",diretto:"dato direttamente",nessuno:"nessuno lo voleva: torna in cassa",cassa:"rimesso in cassa",aggiunto:"aggiunto alla cassa",eliminato:"eliminato"};
+const MM_W_FIELDS=[["mv","MV"],["bil","BIL"],["ibv","IBV"],["dfb","DFB"],["cri","CRI"],["damage","Danni base"],["type","Range / StM"],["ocvBonus","Mod. OCV"],["dcvBonus","Mod. DCV"],["notes","Altro / Bonus"]];
+const MM_LOOT_E={chest_auth:"Accesso non riuscito: controlla la password.",rate_limited:"Troppi tentativi: riprova tra qualche minuto.",forbidden:"Non puoi farlo con questo accesso.",not_master:"Serve l'accesso master.",not_found:"Oggetto non trovato (forse l'ha già preso qualcuno).",bad_request:"Dati non validi.",too_many:"Troppi oggetti: eliminane qualcuno."};
+function mmLootWeaponLine(w){return w?[w.kind?(MM_KINDS.find(k=>k[0]===w.kind)||[0,""])[1]:"",w.skill?"skill "+w.skill:"",...MM_W_FIELDS.map(([k,l])=>w[k]?l+" "+w[k]:"")].filter(Boolean).join(" · "):""}
+function MmLootForm({init,onSave,onCancel,busy}){
+const h=(t,p,...c)=>c.length?i.jsxs(t,{...p,children:c}):i.jsx(t,p||{}),[d,setD]=Se.useState(()=>({kind:"oggetto",grade:"normale",value:"1",name:"",desc:"",powerName:"",power:"",...(init||{}),w:{kind:"1m",...((init&&init.w)||{})}})),
+set=(k,v)=>setD(x=>({...x,[k]:v})),setW=(k,v)=>setD(x=>({...x,w:{...x.w,[k]:v}})),
+lab={fontSize:"10px",color:"#94a3b8",textTransform:"uppercase",letterSpacing:"0.05em",marginBottom:"2px"},
+sb="px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer border bg-slate-800 hover:bg-slate-700 text-amber-300 border-slate-700",sbOn="px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer border bg-amber-500 text-slate-950 border-amber-300/40",
+fld=(l,node)=>h("div",{style:{flex:"1 1 110px",minWidth:"90px"}},h("div",{style:lab},l),node),
+wf=([k,l])=>fld(l,h("input",{type:"text",value:d.w[k]||"",maxLength:60,onChange:e=>setW(k,e.target.value),style:mmField}));
+return h("div",{style:{border:"1px solid #475569",borderRadius:"10px",padding:"8px",display:"flex",flexDirection:"column",gap:"8px",background:"rgba(15,23,42,0.6)"}},
+h("div",{style:{display:"flex",flexWrap:"wrap",gap:"6px"}},
+fld("Nome",h("input",{type:"text",value:d.name,maxLength:80,placeholder:"Es. Spada lunga +1",onChange:e=>set("name",e.target.value),style:mmField})),
+fld("Tipo",h("select",{value:d.kind,onChange:e=>set("kind",e.target.value),style:mmField},h("option",{value:"oggetto"},"Oggetto"),h("option",{value:"arma"},"Arma"))),
+fld("Qualità",h("select",{value:d.grade,onChange:e=>{const g=MM_GRADES.find(x=>x[0]===e.target.value);setD(x=>({...x,grade:e.target.value,value:String(g?g[1]:1)}))},style:mmField},MM_GRADES.map(([g])=>h("option",{key:g,value:g},g)))),
+fld("Valore per la spartizione",h(MmNumIn,{value:d.value,min:0,max:999,stepper:!0,onChange:e=>set("value",e.target.value),style:mmField}))),
+h("div",null,h("div",{style:lab},"Descrizione"),h("textarea",{value:d.desc,rows:2,maxLength:600,onChange:e=>set("desc",e.target.value),style:{...mmField,resize:"vertical"}})),
+d.kind==="arma"&&h("div",{style:{display:"flex",flexDirection:"column",gap:"6px"}},h("div",{style:lab},"Caratteristiche dell'arma (come nella sezione combattimento)"),
+h("div",{style:{display:"flex",flexWrap:"wrap",gap:"6px"}},fld("Genere",h("select",{value:d.w.kind||"1m",onChange:e=>setW("kind",e.target.value),style:mmField},MM_KINDS.map(([v,n])=>h("option",{key:v,value:v},n)))),fld("Skill",h("input",{type:"text",value:d.w.skill||"",maxLength:60,placeholder:"Es. Armi bianche",onChange:e=>setW("skill",e.target.value),style:mmField})),MM_W_FIELDS.map(f=>h("span",{key:f[0],style:{display:"contents"}},wf(f))))),
+h("div",{style:{display:"flex",flexWrap:"wrap",gap:"6px"}},fld("Potere (nome)",h("input",{type:"text",value:d.powerName,maxLength:60,onChange:e=>set("powerName",e.target.value),style:mmField})),
+h("div",{style:{flex:"3 1 220px"}},h("div",{style:lab},"Potere (testo, vale se equipaggiato)"),h("textarea",{value:d.power,rows:2,maxLength:600,onChange:e=>set("power",e.target.value),style:{...mmField,resize:"vertical"}}))),
+h("div",{style:{display:"flex",gap:"6px"}},h("button",{onClick:()=>onSave({...d,value:d.value===""?void 0:Number(d.value)}),disabled:busy||!d.name.trim(),className:sbOn},"Salva"),h("button",{onClick:onCancel,className:sb},"Annulla")))
 }
-function MmLootBox({api,post,master,offList}){
-const h=(t,p,...c)=>c.length?i.jsxs(t,{...p,children:c}):i.jsx(t,p||{}),[open,setOpen]=Se.useState(!1),[loot,setLoot]=Se.useState(null),[err,setErr]=Se.useState(""),[busy,setBusy]=Se.useState(!1),[queue,setQueue]=Se.useState([]),[nn,setNn]=Se.useState(""),[nv,setNv]=Se.useState("2"),[last,setLast]=Se.useState([]),[giveTo,setGiveTo]=Se.useState({}),
-pgs=master?offList:Object.entries(loot&&loot.scores||{}).map(([id,v])=>({id,name:v.name})),
-load=()=>api("GET","?loot=1").then(r=>{if(r.ok&&r.data&&r.data.scores)setLoot(r.data);else if(!loot)setErr("Non riesco a leggere il bottino.")}),
-seed=(st)=>{const scores={...st.scores};offList.forEach(p=>{scores[p.id]={name:p.name,score:scores[p.id]?scores[p.id].score:0}});return{...st,scores}},
-save=(st)=>{setBusy(!0);setErr("");return post({action:"lootSave",state:seed(st)}).then(r=>{setBusy(!1);if(r.ok&&r.data.loot){setLoot(r.data.loot);return!0}setErr(mmBoardErr(r));return!1})};
-Se.useEffect(()=>{if(!open)return;load();const t=setInterval(load,master?60000:20000);return()=>clearInterval(t)},[open,master]);
-Se.useEffect(()=>{if(open&&master&&loot&&offList.some(p=>!loot.scores[p.id]||loot.scores[p.id].name!==p.name))save(loot)},[open,master,loot&&loot.at,offList.length]);
-const st=loot||{scores:{},cassa:[],log:[]},rows=pgs.map(p=>({id:p.id,name:p.name,score:st.scores[p.id]?st.scores[p.id].score:0})).sort((a,b)=>a.score-b.score||a.name.localeCompare(b.name)),
-fmt=t=>t?new Date(t).toLocaleString("it-IT",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"",
-addItem=()=>{const name=nn.trim(),value=Math.max(0,Math.round(Number(nv)||0));if(!name)return;setQueue(q=>[...q,{id:"q"+Date.now().toString(36)+Math.random().toString(36).slice(2,5),name,value,who:pgs.map(p=>p.id)}]);setNn("")},
-toggle=(qid,pid)=>setQueue(q=>q.map(it=>it.id===qid?{...it,who:it.who.indexOf(pid)>=0?it.who.filter(x=>x!==pid):[...it.who,pid]}:it)),
-run=()=>{if(!queue.length)return;const o=mmLootRun(st,queue,pgs);save(o.state).then(ok=>{if(ok){setLast(o.res);setQueue([])}})},
-adjust=(id,name,d)=>save({...st,scores:{...st.scores,[id]:{name,score:(st.scores[id]?st.scores[id].score:0)+d}}}),
-give=c=>{const to=giveTo[c.id];if(!to)return;const nmv=(pgs.find(p=>p.id===to)||{}).name||"",e={id:"l"+Date.now().toString(36),at:Date.now(),item:c.name,value:c.value,to,toName:nmv,how:"cassa",rolls:[]};save({...st,cassa:st.cassa.filter(x=>x.id!==c.id),log:[e,...st.log].slice(0,120)})},
-dropCassa=c=>save({...st,cassa:st.cassa.filter(x=>x.id!==c.id)}),
-reset=()=>{if(window.confirm("Azzerare tutti i punteggi, la cassa e lo storico del bottino?"))save({scores:{},cassa:[],log:[]})},
-box="bg-slate-900/60 border border-slate-800 rounded-xl p-2",lab={fontSize:"10px",color:"#94a3b8",textTransform:"uppercase",letterSpacing:"0.05em"},sb="px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer border bg-slate-800 hover:bg-slate-700 text-amber-300 border-slate-700",sbOn="px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer border bg-amber-500 text-slate-950 border-amber-300/40",
-howTxt=e=>MM_LOOT_HOW[e.how]+(e.rolls&&e.rolls.length?": "+e.rolls.map(r=>r.name+" "+r.r).join(", "):"");
-return h("div",{className:box,style:{display:"flex",flexDirection:"column",gap:"6px"}},
-h("div",{style:{display:"flex",alignItems:"center",gap:"8px"}},h("button",{onClick:()=>setOpen(o=>!o),className:sb},(open?"▾ ":"▸ ")+"🎁 Bottino"),!open&&rows.length>0&&loot&&h("span",{className:"text-[11px] text-slate-400"},"In coda: "+rows.filter(r=>r.score===rows[0].score).map(r=>r.name).join(", ")),busy&&h("span",{className:"text-[11px] text-amber-300"},"Salvo…")),
-open&&h("div",{style:{display:"flex",flexDirection:"column",gap:"8px"}},
+function MmLootCard({it,children}){
+const h=(t,p,...c)=>c.length?i.jsxs(t,{...p,children:c}):i.jsx(t,p||{}),tone=it.grade==="normale"?"#94a3b8":it.grade==="incantato"?"#38bdf8":it.grade==="magico"?"#c084fc":"#fbbf24",line=it.kind==="arma"?mmLootWeaponLine(it.w):"";
+return h("div",{style:{border:"1px solid #334155",borderLeft:"4px solid "+tone,borderRadius:"8px",padding:"6px 8px",display:"flex",flexDirection:"column",gap:"3px",background:"rgba(2,6,23,0.35)"}},
+h("div",{style:{display:"flex",flexWrap:"wrap",alignItems:"baseline",gap:"6px"}},h("strong",{className:"text-sm text-slate-100"},(it.kind==="arma"?"⚔ ":"🎒 ")+it.name),h("span",{style:{color:tone},className:"text-[11px] font-bold"},it.grade),h("span",{className:"text-[11px] text-slate-400"},"valore "+it.value)),
+it.desc&&h("div",{className:"text-xs text-slate-300",style:{whiteSpace:"pre-wrap"}},it.desc),
+line&&h("div",{className:"text-[11px] text-amber-200"},line),
+(it.power||it.powerName)&&h("div",{className:"text-[11px] text-emerald-200",style:{whiteSpace:"pre-wrap"}},"⚡ "+(it.powerName?it.powerName+": ":"")+it.power),
+children&&h("div",{style:{display:"flex",flexWrap:"wrap",alignItems:"center",gap:"6px",marginTop:"2px"}},children))
+}
+function MmLootPage({room}){
+const h=(t,p,...c)=>c.length?i.jsxs(t,{...p,children:c}):i.jsx(t,p||{}),tkKey="mm_board_token"+(room?"_"+room:""),
+[auth,setAuth]=Se.useState(null),[data,setData]=Se.useState(null),[err,setErr]=Se.useState(""),[busy,setBusy]=Se.useState(!1),[pgList,setPgList]=Se.useState([]),[npcList,setNpcList]=Se.useState([]),[mode,setMode]=Se.useState("pg"),[lp,setLp]=Se.useState({id:"",pw:""}),[mpw,setMpw]=Se.useState(""),[form,setForm]=Se.useState(null),[giveTo,setGiveTo]=Se.useState({}),[interest,setInterest]=Se.useState({}),[last,setLast]=Se.useState([]),[grp,setGrp]=Se.useState(!1),[freeName,setFreeName]=Se.useState(""),[boot,setBoot]=Se.useState(!0),authRef=Se.useRef(null);
+authRef.current=auth;
+const err2=r=>MM_LOOT_E[r.data&&r.data.error]||mmBoardErr(r),
+call=(action,extra,a)=>{const ac=a||authRef.current;if(!ac)return Promise.resolve(null);setBusy(!0);setErr("");
+return mmBoardApi("POST","",{action,...(ac.token?{token:ac.token}:{pgId:ac.pgId,password:ac.password}),...(extra||{})},room).then(r=>{setBusy(!1);if(r.ok&&r.data&&r.data.state){setData({state:r.data.state,me:r.data.me});return r.data}
+if(r.status===401){setAuth(null);setData(null);try{sessionStorage.removeItem(tkKey)}catch(e){}}setErr(err2(r));return null})},
+enter=a=>call("chestGet",{},a).then(d=>{if(d){setAuth(a);authRef.current=a;if(a.pgId)mmPwSet(a.pgId,a.password)}return d}),
+masterLogin=()=>{if(!mpw)return;setBusy(!0);setErr("");mmBoardApi("POST","",{action:"login",password:mpw},room).then(r=>{setBusy(!1);if(r.ok&&r.data.token){try{sessionStorage.setItem(tkKey,r.data.token)}catch(e){}setMpw("");enter({token:r.data.token})}else setErr(mmBoardErr(r))})},
+pgLogin=()=>{if(lp.id&&lp.pw)enter({pgId:lp.id,password:lp.pw})},
+logout=()=>{try{sessionStorage.removeItem(tkKey)}catch(e){}setAuth(null);setData(null);authRef.current=null};
+Se.useEffect(()=>{let dead=!1;mmApi("GET").then(r=>{if(dead)return;const l=r.ok&&Array.isArray(r.data.list)?r.data.list:[];setPgList(l);if(l[0])setLp(x=>({...x,id:l[0].id}));
+let tk="";try{tk=sessionStorage.getItem(tkKey)||""}catch(e){}
+const tryPg=()=>{const p=l.find(x=>mmPwGet(x.id));if(p)return enter({pgId:p.id,password:mmPwGet(p.id)});return Promise.resolve(null)};
+(tk?enter({token:tk}).then(d=>d||tryPg()):tryPg()).then(()=>!dead&&setBoot(!1))});
+return()=>{dead=!0}},[]);
+Se.useEffect(()=>{if(!auth)return;const t=setInterval(()=>{if(!document.hidden&&!busy)call("chestGet",{})},25000);return()=>clearInterval(t)},[auth,busy]);
+Se.useEffect(()=>{if(auth&&auth.token)mmBoardApi("POST","",{action:"list",token:auth.token},room).then(r=>r.ok&&setNpcList(r.data.npcs||[]))},[auth&&auth.token]);
+const box="bg-slate-900/60 border border-slate-800 rounded-xl p-2",lab={fontSize:"10px",color:"#94a3b8",textTransform:"uppercase",letterSpacing:"0.05em"},
+sb="px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer border bg-slate-800 hover:bg-slate-700 text-amber-300 border-slate-700",sbOn="px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer border bg-amber-500 text-slate-950 border-amber-300/40",
+head=(txt,col)=>h("div",{style:{background:col,color:"#0f172a",borderRadius:"10px",padding:"8px 12px",fontWeight:900,fontSize:"15px",letterSpacing:"0.04em"}},txt);
+if(boot)return h("div",{className:"text-sm text-slate-400",style:{padding:"20px"}},"Controllo l'accesso…");
+if(!auth||!data)return h("div",{className:box+" max-w-md mx-auto",style:{display:"flex",flexDirection:"column",gap:"8px",padding:"12px"}},
+h("div",{className:"text-sm font-bold text-amber-200"},"🎁 Bottino: cassa comune e spartizione"),
+h("div",{className:"text-xs text-slate-400"},"Entra come giocatore (con la password del tuo PG, la stessa di «Gioca») o come master."),
+h("div",{style:{display:"flex",gap:"6px"}},h("button",{onClick:()=>setMode("pg"),className:mode==="pg"?sbOn:sb},"Giocatore"),h("button",{onClick:()=>setMode("master"),className:mode==="master"?sbOn:sb},"Master")),
 err&&h("div",{className:"text-xs text-red-300"},err),
-h("div",{className:"text-[11px] text-slate-400"},"Chi ha preso meno vince l'oggetto; a pari punteggio decide il d20. Gli oggetti che nessuno vuole vanno nella cassa e non contano per nessuno."),
-h("div",null,h("div",{style:lab},"Classifica (punteggio = valore degli oggetti già presi)"),
-h("div",{style:{display:"flex",flexDirection:"column",gap:"3px",marginTop:"4px"}},
-rows.length===0&&h("span",{className:"text-[11px] text-slate-500"},master?"Nessun PG ufficiale.":"Il master non ha ancora aperto il bottino."),
-rows.map((r,ix)=>h("div",{key:r.id,style:{display:"flex",alignItems:"center",gap:"8px"},className:"text-xs text-slate-200"},
-h("span",{style:{flex:"1 1 auto"}},(rows.length>1&&r.score===rows[0].score&&r.score<rows[rows.length-1].score?"⬇ ":"")+r.name),
-master&&h("button",{onClick:()=>adjust(r.id,r.name,-1),className:sb,disabled:busy},"−"),
-h("strong",{style:{minWidth:"26px",textAlign:"center"},className:"text-amber-300"},String(r.score)),
-master&&h("button",{onClick:()=>adjust(r.id,r.name,1),className:sb,disabled:busy},"+"))))),
-master&&h("div",{style:{display:"flex",flexDirection:"column",gap:"6px"}},
-h("div",{style:lab},"Nuovo bottino: aggiungi gli oggetti, spunta chi li vuole, poi assegna tutto insieme"),
-h("div",{style:{display:"flex",flexWrap:"wrap",gap:"6px",alignItems:"center"}},
-h("input",{type:"text",maxLength:80,value:nn,placeholder:"Oggetto (es. Spada +1)",onChange:e=>setNn(e.target.value),onKeyDown:e=>{if(e.key==="Enter")addItem()},style:{...mmField,width:"auto",flex:"1 1 160px",minWidth:"140px"}}),
-h(MmNumIn,{value:nv,min:0,max:999,stepper:!0,onChange:e=>setNv(e.target.value),style:{...mmField,width:"56px"}}),
-h("button",{onClick:addItem,className:sbOn,disabled:!nn.trim()},"+ Aggiungi")),
-h("div",{style:{display:"flex",flexWrap:"wrap",gap:"4px"}},MM_LOOT_PRESETS.map(([v,l])=>h("button",{key:v,onClick:()=>setNv(String(v)),className:String(v)===String(nv)?sbOn:sb,title:"Valore rapido: lo puoi cambiare a mano"},l+" "+v))),
-queue.map(it=>h("div",{key:it.id,style:{border:"1px solid #334155",borderRadius:"8px",padding:"6px",display:"flex",flexDirection:"column",gap:"4px"}},
-h("div",{style:{display:"flex",alignItems:"center",gap:"6px"},className:"text-xs text-slate-100"},h("strong",{style:{flex:"1 1 auto"}},it.name+" · valore "+it.value),h("button",{onClick:()=>setQueue(q=>q.filter(x=>x.id!==it.id)),className:sb},"✕")),
-h("div",{style:{display:"flex",flexWrap:"wrap",gap:"4px"}},pgs.map(p=>h("button",{key:p.id,onClick:()=>toggle(it.id,p.id),className:it.who.indexOf(p.id)>=0?sbOn:sb},(it.who.indexOf(p.id)>=0?"✓ ":"")+p.name)),pgs.length===0&&h("span",{className:"text-[11px] text-slate-500"},"Nessun PG ufficiale.")),
-it.who.length===0&&h("span",{className:"text-[11px] text-slate-400"},"Nessuno interessato: va nella cassa."))),
-queue.length>0&&h("button",{onClick:run,disabled:busy,className:sbOn,style:{alignSelf:"flex-start",padding:"6px 12px",fontSize:"12px"}},"🎲 Assegna tutto ("+queue.length+")")),
-last.length>0&&h("div",{style:{border:"1px solid #16a34a",borderRadius:"8px",padding:"6px",background:"rgba(22,101,52,0.25)"},className:"text-xs text-emerald-200"},h("div",{style:lab},"Ultima assegnazione"),last.map(e=>h("div",{key:e.id},"• "+e.item+" → "+(e.to?e.toName:"cassa")+" ("+MM_LOOT_HOW[e.how]+(e.rolls.length?": "+e.rolls.map(r=>r.name+" "+r.r).join(", "):"")+")"))),
-st.cassa.length>0&&h("div",null,h("div",{style:lab},"Cassa comune"),
-st.cassa.map(c=>h("div",{key:c.id,style:{display:"flex",flexWrap:"wrap",alignItems:"center",gap:"6px",marginTop:"3px"},className:"text-xs text-slate-200"},
-h("span",{style:{flex:"1 1 auto"}},c.name+(c.value?" ("+c.value+")":"")),
-master&&h("select",{value:giveTo[c.id]||"",onChange:e=>setGiveTo(g=>({...g,[c.id]:e.target.value})),style:{...mmField,width:"auto",padding:"3px 6px",fontSize:"11px"}},h("option",{value:""},"Dai a…"),pgs.map(p=>h("option",{key:p.id,value:p.id},p.name))),
-master&&h("button",{onClick:()=>give(c),disabled:busy||!giveTo[c.id],className:sb},"Dai"),
-master&&h("button",{onClick:()=>dropCassa(c),disabled:busy,className:sb,title:"Toglie l'oggetto dalla cassa"},"✕")))),
-st.log.length>0&&h("div",null,h("div",{style:lab},"Storico"),
-st.log.slice(0,15).map(e=>h("div",{key:e.id,className:"text-[11px] text-slate-300",style:{marginTop:"2px"}},fmt(e.at)+" · "+e.item+(e.value?" ("+e.value+")":"")+" → "+(e.to?e.toName:"cassa")+" · "+howTxt(e)))),
-master&&(st.log.length>0||rows.some(r=>r.score!==0)||st.cassa.length>0)&&h("button",{onClick:reset,disabled:busy,className:sb,style:{alignSelf:"flex-start",color:"#fca5a5"}},"Azzera tutto")))
+mode==="pg"?h("div",{style:{display:"flex",flexDirection:"column",gap:"6px"}},
+h("select",{value:lp.id,onChange:e=>setLp({...lp,id:e.target.value}),style:mmField},pgList.length===0&&h("option",{value:""},"Nessun PG ufficiale"),pgList.map(p=>h("option",{key:p.id,value:p.id},p.name+(p.player?" ("+p.player+")":"")))),
+h("input",{type:"password",value:lp.pw,placeholder:"Password del PG",onChange:e=>setLp({...lp,pw:e.target.value}),onKeyDown:e=>{if(e.key==="Enter")pgLogin()},style:mmField}),
+h("button",{onClick:pgLogin,disabled:busy||!lp.id||!lp.pw,className:sbOn,style:{alignSelf:"flex-start"}},busy?"Accesso…":"Entra")):
+h("div",{style:{display:"flex",flexDirection:"column",gap:"6px"}},h("input",{type:"password",value:mpw,placeholder:"Password master",onChange:e=>setMpw(e.target.value),onKeyDown:e=>{if(e.key==="Enter")masterLogin()},style:mmField}),
+h("button",{onClick:masterLogin,disabled:busy||!mpw,className:sbOn,style:{alignSelf:"flex-start"}},busy?"Accesso…":"Entra come master")));
+const st=data.state,me=data.me,master=me.master,canShare=me.canShare,people=st.people,members=people.filter(p=>p.share!==false),
+cassa=st.items.filter(x=>x.where==="cassa"),inShare=st.items.filter(x=>x.where==="spartizione"),owned=st.items.filter(x=>x.where==="owner"),
+byOwner=[...people.map(p=>({id:p.id,name:p.name,type:p.type})),...owned.filter(x=>x.owner&&!people.some(p=>p.id===x.owner.id)).map(x=>x.owner).filter((o,ix,a)=>a.findIndex(y=>y.id===o.id)===ix)].map(p=>({...p,items:owned.filter(x=>x.owner&&x.owner.id===p.id)})).filter(p=>p.items.length>0),
+scoreOf=id=>st.scores[id]?st.scores[id].score:0,
+wantOf=(it)=>interest[it.id]||members.map(p=>p.id),
+toggleWant=(it,pid)=>{const cur=wantOf(it);setInterest({...interest,[it.id]:cur.indexOf(pid)>=0?cur.filter(x=>x!==pid):[...cur,pid]})},
+saveItem=d=>call("chestItem",{item:d}).then(r=>{if(r)setForm(null)}),
+give=it=>{const v=giveTo[it.id]||"";if(!v)return;const p=people.find(x=>x.id===v);call("chestGive",{id:it.id,to:p?{id:p.id,name:p.name,type:p.type}:{id:v,type:v.indexOf("npc_")===0?"npc":"pg"}})},
+giveName=it=>{const n=window.prompt("Nome di chi riceve l'oggetto (anche un PNG senza scheda):");if(n&&n.trim())call("chestGive",{id:it.id,to:{type:"name",name:n.trim()}})},
+savePeople=list=>call("chestPeople",{people:list}),
+addPerson=p=>savePeople([...people,{...p,share:!0}]),
+run=()=>call("chestRun",{interest:Object.fromEntries(inShare.map(it=>[it.id,wantOf(it)]))}).then(d=>{if(d){setLast(d.results||[]);setInterest({})}}),
+nm=e=>e.to?e.toName:"cassa",fmt=t=>t?new Date(t).toLocaleString("it-IT",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"",
+howTxt=e=>(MM_LOOT_HOW[e.how]||e.how)+(e.rolls&&e.rolls.length?": "+e.rolls.map(r=>r.name+" "+r.r).join(", "):""),
+available=[...pgList.filter(p=>!people.some(x=>x.id===p.id)).map(p=>({id:p.id,name:p.name,type:"pg"})),...npcList.filter(p=>!people.some(x=>x.id===p.id)).map(p=>({id:p.id,name:p.name,type:"npc"}))];
+return h("div",{style:{display:"flex",flexDirection:"column",gap:"14px",maxWidth:"900px",margin:"0 auto"}},
+h("div",{className:box,style:{display:"flex",flexWrap:"wrap",alignItems:"center",gap:"8px"}},h("span",{className:"text-xs text-slate-200"},"Collegato come "),h("strong",{className:"text-xs text-amber-300"},master?"🔓 Master":me.name),!master&&canShare&&h("span",{className:"text-[11px] text-emerald-300"},"· utente spartizione"),h("button",{onClick:()=>call("chestGet",{}),className:sb,style:{marginLeft:"auto"}},busy?"…":"↻ Aggiorna"),h("button",{onClick:logout,className:sb},"Esci")),
+err&&h("div",{className:"text-xs text-red-300"},err),
+// ============ CASSA COMUNE ============
+h("div",{style:{border:"2px solid #f59e0b",borderRadius:"14px",padding:"10px",display:"flex",flexDirection:"column",gap:"10px"}},
+head("📦 CASSA COMUNE","#fbbf24"),
+h("div",{className:"text-[11px] text-slate-400"},"Tutti i collegati possono aggiungere, modificare e dare gli oggetti della cassa. Se un oggetto diventa di qualcuno sparisce dalla cassa."),
+form&&form.cassa?h(MmLootForm,{init:form.item,busy,onSave:saveItem,onCancel:()=>setForm(null)}):h("button",{onClick:()=>setForm({cassa:!0,item:null}),className:sbOn,style:{alignSelf:"flex-start"}},"＋ Nuovo oggetto"),
+h("div",{style:lab},"Nella cassa ("+cassa.length+")"),
+cassa.length===0&&h("div",{className:"text-xs text-slate-500"},"La cassa è vuota."),
+cassa.map(it=>form&&form.cassa&&form.item&&form.item.id===it.id?h(MmLootForm,{key:it.id,init:it,busy,onSave:saveItem,onCancel:()=>setForm(null)}):h(MmLootCard,{key:it.id,it},
+h("select",{value:giveTo[it.id]||"",onChange:e=>setGiveTo(g=>({...g,[it.id]:e.target.value})),style:{...mmField,width:"auto",padding:"3px 6px",fontSize:"11px"}},h("option",{value:""},"Dai a…"),people.map(p=>h("option",{key:p.id,value:p.id},p.name+(p.type==="npc"?" (PNG)":p.type==="name"?" (nome)":""))),master&&available.length>0&&h("optgroup",{label:"Altri"},available.map(p=>h("option",{key:p.id,value:p.id},p.name+(p.type==="npc"?" (PNG)":""))))),
+h("button",{onClick:()=>give(it),disabled:busy||!giveTo[it.id],className:sbOn},"Dai"),
+h("button",{onClick:()=>giveName(it),disabled:busy,className:sb,title:"Per chi non ha scheda: scrivi un nome"},"A un nome…"),
+canShare&&h("button",{onClick:()=>call("chestShareSet",{id:it.id,on:!0}),disabled:busy,className:sb,title:"Mette l'oggetto tra quelli da spartire"},"→ Spartizione"),
+h("button",{onClick:()=>setForm({cassa:!0,item:it}),className:sb},"✎"),
+h("button",{onClick:()=>{if(window.confirm("Eliminare «"+it.name+"»?"))call("chestDel",{id:it.id})},disabled:busy,className:sb},"✕"))),
+h("div",{style:lab},"Chi ha cosa"),
+byOwner.length===0&&h("div",{className:"text-xs text-slate-500"},"Nessun oggetto è ancora stato assegnato."),
+byOwner.map(p=>h("div",{key:p.id,style:{display:"flex",flexDirection:"column",gap:"4px"}},h("div",{className:"text-xs font-bold text-amber-200"},p.name+(p.type==="npc"?" (PNG)":p.type==="name"?" (nome)":"")+" · "+p.items.length),
+p.items.map(it=>h(MmLootCard,{key:it.id,it},(master||(me.pgId&&me.pgId===p.id))&&h("button",{onClick:()=>call("chestReturn",{id:it.id}),disabled:busy,className:sb},"Rimetti in cassa")))))),
+// ============ SPARTIZIONE ============
+h("div",{style:{border:"2px solid #38bdf8",borderRadius:"14px",padding:"10px",display:"flex",flexDirection:"column",gap:"10px"}},
+head("⚖ SPARTIZIONE","#38bdf8"),
+h("div",{className:"text-[11px] text-slate-400"},"Chi ha preso meno vince l'oggetto; a pari punteggio decide il d20. Gli oggetti che nessuno vuole tornano in cassa. Solo il master e gli utenti spartizione designati possono assegnare."),
+h("div",{style:lab},"Chi partecipa (punteggio = valore degli oggetti già presi)"),
+members.length===0&&h("div",{className:"text-xs text-slate-500"},master?"Nessuno: aggiungi le persone dal gruppo qui sotto.":"Il master non ha ancora scelto chi partecipa."),
+members.slice().sort((a,b)=>scoreOf(a.id)-scoreOf(b.id)||a.name.localeCompare(b.name)).map(p=>h("div",{key:p.id,style:{display:"flex",alignItems:"center",gap:"8px"},className:"text-xs text-slate-200"},
+h("span",{style:{flex:"1 1 auto"}},p.name+(p.type==="npc"?" (PNG)":p.type==="name"?" (nome)":"")+(st.sharers.indexOf(p.id)>=0?" ★":"")),
+master&&h("button",{onClick:()=>call("chestScore",{id:p.id,delta:-1}),className:sb,disabled:busy},"−"),
+h("strong",{style:{minWidth:"26px",textAlign:"center"},className:"text-amber-300"},String(scoreOf(p.id))),
+master&&h("button",{onClick:()=>call("chestScore",{id:p.id,delta:1}),className:sb,disabled:busy},"+"))),
+master&&h("div",{style:{borderTop:"1px dashed #334155",paddingTop:"6px",display:"flex",flexDirection:"column",gap:"6px"}},
+h("button",{onClick:()=>setGrp(g=>!g),className:sb,style:{alignSelf:"flex-start"}},(grp?"▾ ":"▸ ")+"Gruppo e utenti spartizione (master)"),
+grp&&h("div",{style:{display:"flex",flexDirection:"column",gap:"6px"}},
+h("div",{className:"text-[11px] text-slate-400"},"Spunta chi partecipa alla spartizione. ★ = utente spartizione: un giocatore che può gestirla insieme a te."),
+people.map(p=>h("div",{key:p.id,style:{display:"flex",flexWrap:"wrap",alignItems:"center",gap:"6px"},className:"text-xs text-slate-200"},
+h("button",{onClick:()=>savePeople(people.map(x=>x.id===p.id?{...x,share:x.share===!1}:x)),className:p.share!==!1?sbOn:sb},p.share!==!1?"✓ partecipa":"non partecipa"),
+h("span",{style:{flex:"1 1 auto"}},p.name+(p.type==="npc"?" (PNG)":p.type==="name"?" (nome)":"")),
+p.type==="pg"&&h("button",{onClick:()=>call("chestSharers",{ids:st.sharers.indexOf(p.id)>=0?st.sharers.filter(x=>x!==p.id):[...st.sharers,p.id]}),className:st.sharers.indexOf(p.id)>=0?sbOn:sb,title:"Utente spartizione"},st.sharers.indexOf(p.id)>=0?"★ utente":"☆ utente"),
+h("button",{onClick:()=>{if(window.confirm("Togliere «"+p.name+"» dal gruppo?"))savePeople(people.filter(x=>x.id!==p.id))},className:sb},"✕"))),
+available.length>0&&h("div",{style:{display:"flex",flexWrap:"wrap",gap:"4px",alignItems:"center"}},h("span",{style:lab},"Aggiungi:"),available.map(p=>h("button",{key:p.id,onClick:()=>addPerson(p),className:sb},"+ "+p.name+(p.type==="npc"?" (PNG)":"")))),
+h("div",{style:{display:"flex",gap:"6px"}},h("input",{type:"text",maxLength:40,value:freeName,placeholder:"Nome libero (PNG senza scheda)",onChange:e=>setFreeName(e.target.value),style:{...mmField,flex:"1 1 auto"}}),
+h("button",{onClick:()=>{const n=freeName.trim();if(n){addPerson({id:"n_"+Math.random().toString(16).slice(2,12),name:n,type:"name"});setFreeName("")}},disabled:!freeName.trim()||busy,className:sbOn},"+ Aggiungi")),
+h("button",{onClick:()=>{if(window.confirm("Azzerare tutti i punteggi e lo storico?"))call("chestReset",{})},className:sb,style:{alignSelf:"flex-start",color:"#fca5a5"}},"Azzera punteggi e storico"))),
+h("div",{style:lab},"Da spartire ("+inShare.length+")"),
+inShare.length===0&&h("div",{className:"text-xs text-slate-500"},canShare?"Niente da spartire: dalla cassa usa «→ Spartizione» sugli oggetti.":"Niente da spartire al momento."),
+inShare.map(it=>h(MmLootCard,{key:it.id,it},
+canShare?h("div",{style:{display:"flex",flexWrap:"wrap",gap:"4px",width:"100%"}},h("span",{style:lab},"Chi lo vuole:"),members.map(p=>h("button",{key:p.id,onClick:()=>toggleWant(it,p.id),className:wantOf(it).indexOf(p.id)>=0?sbOn:sb},(wantOf(it).indexOf(p.id)>=0?"✓ ":"")+p.name))):null,
+canShare&&h("button",{onClick:()=>call("chestShareSet",{id:it.id,on:!1}),disabled:busy,className:sb},"← Rimetti in cassa"))),
+canShare&&inShare.length>0&&h("button",{onClick:run,disabled:busy||members.length===0,className:sbOn,style:{alignSelf:"flex-start",padding:"6px 12px",fontSize:"12px"}},"🎲 Assegna tutto ("+inShare.length+")"),
+last.length>0&&h("div",{style:{border:"1px solid #16a34a",borderRadius:"8px",padding:"6px",background:"rgba(22,101,52,0.25)"},className:"text-xs text-emerald-200"},h("div",{style:lab},"Ultima assegnazione"),last.map(e=>h("div",{key:e.id},"• "+e.item+" → "+nm(e)+" ("+howTxt(e)+")"))),
+h("div",{style:lab},"Storico"),
+st.log.length===0&&h("div",{className:"text-xs text-slate-500"},"Ancora niente."),
+st.log.slice(0,25).map(e=>h("div",{key:e.id,className:"text-[11px] text-slate-300"},fmt(e.at)+" · "+e.item+(e.how==="aggiunto"||e.how==="eliminato"?"":" → "+nm(e))+" · "+howTxt(e)+" · "+e.by))))
 }
+function MmLootRoot(){const room=mmRoom();return i.jsx(MmLootPage,{room},room||"uff")}
 
 function MmBoardRoot(){const room=mmRoom();return i.jsx(MmBoardPage,{room},room||"uff")}
 function mmBoardApi(method,query,body,room){const rm=room===void 0?mmRoom():room;query=(query||"")+(rm?((query||"").indexOf("?")>=0?"&":"?")+"room="+rm:"");
@@ -3443,7 +3513,6 @@ const toolsSection=master&&draft&&tools&&!focus&&i.jsxs("div",{ref:toolsRef,styl
 return i.jsxs("div",{style:focus?{position:"fixed",left:0,top:0,right:0,bottom:0,zIndex:55,background:"#020617",padding:"8px",boxSizing:"border-box",display:"flex",flexDirection:"column",gap:"8px"}:{display:"flex",flexDirection:"column",gap:"8px"},children:[
 room&&i.jsxs("div",{style:{display:"flex",flexWrap:"wrap",alignItems:"center",gap:"8px",background:"rgba(91,33,182,0.35)",border:"2px dashed #a78bfa",color:"#ede9fe",borderRadius:"10px",padding:"6px 10px",fontSize:"12px"},children:[i.jsx("strong",{children:"🧪 LAVAGNA DI PROVA"}),i.jsx("span",{children:master?"separata da quelle ufficiali: puoi toccare tutto senza cambiare niente per i giocatori.":"vista di prova: non è la lavagna ufficiale."}),master&&i.jsx("button",{onClick:()=>{mmTestHandoff();window.open(location.pathname+"?prova=1","_blank","noopener")},className:sb,style:{marginLeft:"auto"},title:"Apre in un'altra scheda la lavagna di prova come la vede un giocatore",children:"👁 Vista giocatore"})]}),msg&&i.jsxs("div",{style:{background:"rgba(120,53,15,0.35)",border:"1px solid rgba(245,158,11,0.5)",color:"#fde68a",borderRadius:"12px",padding:"8px 12px",fontSize:"12px",display:"flex",justifyContent:"space-between",gap:"8px"},children:[i.jsx("span",{children:msg}),i.jsx("button",{onClick:()=>setMsg(""),className:"text-amber-200 cursor-pointer",children:"✕"})]}),
 busy&&i.jsx("div",{className:"text-xs text-amber-300",children:busy}),
-!focus&&i.jsx(MmLootBox,{api,post,master,offList}),
 master&&!draft&&!focus&&masterBar,loginBox,toolbar,mePanel,fogPanel,symPanel,txtPanel,view&&i.jsx(MmTurnStrip,{view,master,selId,onSelect:setSelId,onNext:nextTurn,onReset:resetTurn,onOrder:setOrder}),
 i.jsxs("div",{style:{display:"flex",flexDirection:"column",gap:"8px",flex:focus?"1 1 0":"0 0 auto",minHeight:0},children:[
 i.jsxs("div",{style:{position:"relative",flex:focus?"1 1 0":"0 0 auto",height:focus?void 0:(narrow?Math.min(Math.round(window.innerHeight*0.75),Math.max(260,Math.round(vh*zoom)+6)):"calc(100vh - 150px)"),minWidth:0,minHeight:focus?0:(narrow?void 0:"380px")},children:[i.jsx("div",{ref:wrapRef,onPointerDownCapture:gDown,onPointerMoveCapture:gMove,onPointerUpCapture:gUp,onPointerCancelCapture:gUp,onMouseDownCapture:e=>{e.button===1&&e.preventDefault()},style:{position:"absolute",left:0,top:0,right:0,bottom:0,overflow:"auto",border:"1px solid #1e293b",borderRadius:"12px",background:"#0f172a",touchAction:"none"},children:view?i.jsx(MmBoardCanvas,{imgUrl,w:vw,h:vh,grid:view.grid,tokens:view.tokens,effects:view.effects||[],onMoveEffect:(id,x,y)=>patchEffect(id,{x,y}),onSizeEffect:(id,r)=>patchEffect(id,{radius:r}),zoom,editable:master&&tool==="move",selId,onSelect:setSelId,onMove:master?moveToken:playerMove,ownIds,tool,drawings:view.drawings||[],pen,onStroke:master&&tool==="draw"?addStroke:null,onErase:master&&tool==="erase"?eraseStroke:null,turnActive:view.turn&&view.turn.active,abortKey,fog:view.fog,master,fogCfg:{m:fogCfg.m,shape:fogCfg.shape,w:Math.round(fogCfg.sq*view.grid.size)},onFogStroke:master&&tool==="fog"&&fgr.on?addFogStroke:null,marks:view.marks||[],symLabels:view.symLabels!==!1,onPlace:master&&(tool==="sym"||tool==="txt")?placeMark:null,onMoveMark:(id,x,y)=>patchMark(id,{x,y})}):i.jsx("div",{className:"text-center text-slate-400 text-sm",style:{padding:"60px 16px"},children:master?"Crea la tua prima lavagna con «＋ Nuova».":(pub&&pub.empty?"Il master non ha ancora attivato nessuna lavagna.":"Carico la lavagna…")})}),
@@ -3473,8 +3542,9 @@ onPromoted=res=>{d(l=>l.map(ch=>ch.id===res.localId?{...ch,player:res.player,off
 pullOfficial=pg=>{mmApi("GET","?id="+encodeURIComponent(pg.id)).then(r=>{if(!r.ok||!r.data.character){alert(mmErr(r));return}const nc={...mmFull(r.data.character),id:`char_${Date.now()}_${Math.random().toString(36).substring(2,6)}`,updatedAt:Date.now()};delete nc.official;delete nc.officialId;delete nc.testId;nc[mmTest()?"testId":"officialId"]=pg.id;d(l=>[...l,nc]),c(nc.id),setPullOpen(!1),b("wizard"),alert(mmTest()?`Copia locale di "${nc.name}" creata: modificala qui e poi usa "Crea di prova" per aggiornare il PG di prova.`:`Copia locale di "${nc.name}" creata: modificala qui e poi usa "Rendi ufficiale" per aggiornare il PG ufficiale.`)})},
 dialogs=[promote&&i.jsx(MmPromoteDialog,{character:promote,officials:off.list||[],onClose:()=>setPromote(null),onDone:onPromoted},"pd"),pullOpen&&i.jsx(MmPullDialog,{off,onPick:pullOfficial,onClose:()=>setPullOpen(!1)},"pl"),i.jsx(_x,{isOpen:q,onClose:()=>R(!1),onCharacterGenerated:X,activeCharacterName:A==null?void 0:A.name},"rz"),i.jsx(hx,{isOpen:S,onClose:()=>w(!1)},"hx"),testDlg&&i.jsx(MmTestDialog,{onEnter:enterTest,onClose:()=>{setTestDlg(null);dropProva()}},"td")],
 shell=(top,content,wide)=>i.jsxs("div",{className:"min-h-screen bg-slate-950 text-slate-100 font-sans selection:bg-amber-500 selection:text-slate-950 flex flex-col print:bg-white print:text-black print:min-h-0 print:p-0 print:m-0",children:[top,testOn&&i.jsx(MmTestBar,{onExit:leaveTest}),i.jsx("main",{className:wide?"flex-1 w-full":"flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 print:p-0 print:m-0 print:max-w-none print:w-full",style:wide?{padding:"8px"}:void 0,children:content}),!wide&&i.jsx("footer",{className:"bg-slate-900 border-t border-slate-800 text-center py-4 text-xs text-slate-500 print:hidden",children:"Magico Mondo GDR — Generatore Personaggi, Schede A4 e Modello Vuoto per la Stampa"}),dialogs]});
-if(appMode==="menu")return shell(i.jsx(MmTopBar,{}),i.jsx(MmMenu,{onCreate:()=>{b("wizard"),setAppMode("create")},onPlay:()=>{setPv({view:"list",id:""}),setAppMode("play")},onDice:()=>setAppMode("dice"),onBoard:()=>setAppMode("board"),test:testOn,onTest:()=>setTestDlg({})}));
+if(appMode==="menu")return shell(i.jsx(MmTopBar,{}),i.jsx(MmMenu,{onCreate:()=>{b("wizard"),setAppMode("create")},onPlay:()=>{setPv({view:"list",id:""}),setAppMode("play")},onDice:()=>setAppMode("dice"),onBoard:()=>setAppMode("board"),onLoot:()=>setAppMode("loot"),test:testOn,onTest:()=>setTestDlg({})}));
 if(appMode==="dice")return shell(i.jsx(MmTopBar,{onMenu:goMenu,title:"Dadi"}),i.jsx(DiceTab,{playChar:null}));
+if(appMode==="loot")return shell(i.jsx(MmTopBar,{onMenu:goMenu,title:"Bottino"}),i.jsx(MmLootRoot,{}),!0);
 if(appMode==="board")return shell(i.jsx(MmTopBar,{onMenu:goMenu,title:"Lavagna"}),i.jsx(MmBoardRoot,{}),!0);
 if(appMode==="play")return shell(i.jsx(MmTopBar,{onMenu:goMenu,title:"Gioca"}),pv.view==="game"?i.jsx(MmGame,{id:pv.id,onBack:()=>setPv({view:"list",id:""})},pv.id):pv.view==="local"&&o.find(l=>l.id===pv.id)?i.jsx(MmLocal,{character:o.find(l=>l.id===pv.id),onChange:Z,onBack:()=>setPv({view:"list",id:""})},pv.id):pv.view==="sheet"?i.jsx(MmSheet,{id:pv.id,onBack:()=>setPv({view:"list",id:""})},pv.id):i.jsx(MmPlayHome,{locals:o,off,onReload:loadOff,onOpen:id=>setPv({view:"game",id}),onSheet:id=>setPv({view:"sheet",id}),onPromote:promoteAny,onLocal:id=>setPv({view:"local",id})}));
 return shell(i.jsxs(i.Fragment,{children:[i.jsx(rx,{characters:o,activeCharacterId:p,onSelectCharacter:c,onCreateNewCharacter:P,onDeleteCharacter:J,onOpenRandomizer:()=>R(!0),onExportJson:ie,onImportJson:pe,onPrint:ne,onPrintBlank:he,onOpenGithubGuide:()=>w(!0),activeTab:f,setActiveTab:b,onClonePlay:()=>A&&promoteAny(A),onMenu:goMenu,onPullOfficial:()=>{loadOff(),setPullOpen(!0)}}),A&&i.jsx(cx,{character:A,activeTab:f,currentStep:x,onNavigateStep:O=>y(O),onFinishToSheet:()=>{m(!1),b("sheet")}})]}),A?i.jsxs(i.Fragment,{children:[f==="wizard"&&i.jsx(xx,{character:A,onChange:Z,currentStep:x,onStepChange:y,onFinishToSheet:()=>{m(!1),b("sheet")}}),f==="sheet"&&i.jsx(vx,{character:A,isBlankSheet:h,onToggleBlank:m,onBack:()=>b("wizard"),printGrimoireOnly:gm,onSetGrimoireOnly:setGm}),f==="spells"&&i.jsx(sf,{character:A,onChange:Z})]}):i.jsx("div",{className:"text-center py-20 text-slate-400",children:'Nessun personaggio trovato. Clicca su "Nuovo PG" per iniziare.'}))}
