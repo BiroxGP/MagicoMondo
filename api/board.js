@@ -785,6 +785,34 @@ async function main(req, res) {
         return reply();
       }
 
+      // chi ha l'oggetto in prestito lo perde / lo usa / lo cancella dalla scheda: sparisce anche dalla cassa (mai duplicato). Silenzioso se non è più suo.
+      if (action === 'chestLost') {
+        const it = findItem();
+        if (!it || it.where !== 'owner') return reply();
+        if (!me.master && !(me.pgId && it.owner && it.owner.id === me.pgId)) return reply();
+        st.items = st.items.filter((x) => x !== it);
+        logAdd({ how: 'perso', item: it.name, value: it.value, to: it.owner ? it.owner.id : '', toName: it.owner ? it.owner.name : '' });
+        await saveChest(st);
+        return reply();
+      }
+
+      // dosi rimaste di un consumabile in mano a chi lo ha (a zero sparisce anche dalla cassa)
+      if (action === 'chestQty') {
+        const it = findItem();
+        if (!it || it.kind !== 'consumabile' || it.where !== 'owner') return reply();
+        if (!me.master && !(me.pgId && it.owner && it.owner.id === me.pgId)) return reply();
+        if (body.qty === undefined || !Number.isFinite(Number(body.qty))) return reply();
+        const q = Math.round(num(body.qty, 0, 999, it.qty));
+        if (q <= 0) {
+          st.items = st.items.filter((x) => x !== it);
+          logAdd({ how: 'perso', item: it.name, value: it.value, to: it.owner ? it.owner.id : '', toName: it.owner ? it.owner.name : '' });
+        } else {
+          it.qty = q;
+        }
+        await saveChest(st);
+        return reply();
+      }
+
       if (action === 'chestDel') {
         const it = findItem();
         if (!it) return res.status(404).json({ error: 'not_found' });
