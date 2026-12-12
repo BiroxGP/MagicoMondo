@@ -213,7 +213,7 @@ async function saveChest(st) {
 }
 function cleanItem(src) {
   const s = src && typeof src === 'object' ? src : {};
-  const kind = s.kind === 'arma' ? 'arma' : s.kind === 'generico' ? 'generico' : 'oggetto';
+  const kind = s.kind === 'arma' ? 'arma' : s.kind === 'generico' ? 'generico' : s.kind === 'protezione' ? 'protezione' : 'oggetto';
   const grade = Object.prototype.hasOwnProperty.call(GRADES, s.grade) ? s.grade : 'normale';
   const given = s.value === undefined || s.value === null || s.value === '' ? GRADES[grade] : Number(s.value);
   const w = {};
@@ -230,6 +230,19 @@ function cleanItem(src) {
     powerName: text(s.powerName, 60),
     power: text(s.power, 600),
     w: kind === 'arma' ? w : null,
+    // protezione: VP, ingombro, % alla testa e zone coperte (nomi come nella scheda); se manca qualcosa è «incompleta»
+    p:
+      kind === 'protezione'
+        ? (() => {
+            const ps = s.p && typeof s.p === 'object' ? s.p : {};
+            return {
+              vp: text(String(ps.vp === undefined || ps.vp === null ? '' : ps.vp), 6).replace(/\D/g, ''),
+              enc: text(String(ps.enc === undefined || ps.enc === null ? '' : ps.enc), 8).replace(/[^0-9.,]/g, ''),
+              pct: text(String(ps.pct === undefined || ps.pct === null ? '' : ps.pct), 8).replace(/[^0-9.,]/g, ''),
+              locs: (Array.isArray(ps.locs) ? ps.locs : []).slice(0, 20).map((l) => text(String(l), 40)).filter(Boolean),
+            };
+          })()
+        : null,
   };
 }
 async function chestWho(body, ip) {
@@ -653,7 +666,9 @@ async function main(req, res) {
         if (!clean.name) return res.status(400).json({ error: 'bad_request' });
         const cur = src.id ? st.items.find((x) => x.id === String(src.id)) : null;
         if (cur) {
-          if (!me.master && cur.where !== 'cassa') return res.status(403).json({ error: 'forbidden' });
+          // in cassa lo cambia chiunque; un oggetto già assegnato lo cambia solo chi lo possiede (o il master)
+          const ownerEdit = cur.where === 'owner' && me.pgId && cur.owner && cur.owner.id === me.pgId;
+          if (!me.master && cur.where !== 'cassa' && !ownerEdit) return res.status(403).json({ error: 'forbidden' });
           Object.assign(cur, clean);
         } else {
           if (st.items.length >= 300) return res.status(400).json({ error: 'too_many' });
