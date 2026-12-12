@@ -645,6 +645,7 @@ async function main(req, res) {
         const person = await resolvePerson(st, body.to);
         if (!person) return res.status(400).json({ error: 'bad_request' });
         it.where = 'owner';
+        it.onSheet = false;
         it.owner = { id: person.id, name: person.name, type: person.type };
         logAdd({ how: 'diretto', item: it.name, value: it.value, to: person.id, toName: person.name });
         await saveChest(st);
@@ -657,7 +658,19 @@ async function main(req, res) {
         if (!me.master && !(me.pgId && it.owner && it.owner.id === me.pgId)) return res.status(403).json({ error: 'forbidden' });
         logAdd({ how: 'cassa', item: it.name, value: it.value, to: it.owner ? it.owner.id : '', toName: it.owner ? it.owner.name : '' });
         it.where = 'cassa';
+        it.onSheet = false;
         it.owner = null;
+        await saveChest(st);
+        return reply();
+      }
+
+      // il proprietario ha copiato l'oggetto nella propria scheda (Gioca): resta in elenco come «in scheda»
+      if (action === 'chestSheet') {
+        const it = findItem();
+        if (!it || it.where !== 'owner') return res.status(404).json({ error: 'not_found' });
+        if (!me.master && !(me.pgId && it.owner && it.owner.id === me.pgId)) return res.status(403).json({ error: 'forbidden' });
+        it.onSheet = !!body.on;
+        if (it.onSheet) logAdd({ how: 'scheda', item: it.name, value: it.value, to: it.owner.id, toName: it.owner.name });
         await saveChest(st);
         return reply();
       }
@@ -701,6 +714,7 @@ async function main(req, res) {
           const win = pool[0];
           st.scores[win] = { name: nameOf(win), score: score(win) + it.value };
           it.where = 'owner';
+          it.onSheet = false;
           it.owner = { id: win, name: nameOf(win), type: (members.find((p) => p.id === win) || {}).type || 'name' };
           logAdd({ how, item: it.name, value: it.value, to: win, toName: nameOf(win), rolls });
           results.push(st.log[0]);
