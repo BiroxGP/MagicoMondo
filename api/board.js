@@ -679,6 +679,39 @@ async function main(req, res) {
         return reply();
       }
 
+      // importazione di molti oggetti in un colpo (solo master): ognuno può avere un proprietario (nome, PG, PNG)
+      if (action === 'chestImport') {
+        if (needMaster()) return;
+        const src = (Array.isArray(body.items) ? body.items : []).slice(0, 200);
+        if (!src.length) return res.status(400).json({ error: 'bad_request' });
+        if (st.items.length + src.length > 300) return res.status(400).json({ error: 'too_many' });
+        let imported = 0;
+        const bad = [];
+        for (let ix = src.length - 1; ix >= 0; ix--) {
+          const raw = src[ix] && typeof src[ix] === 'object' ? src[ix] : {};
+          const clean = cleanItem(raw);
+          if (!clean.name) {
+            bad.push(ix + 1);
+            continue;
+          }
+          let owner = null;
+          const o = raw.owner;
+          if (typeof o === 'string' && o.trim()) {
+            const nm = o.trim().toLowerCase();
+            owner = st.people.find((p) => p.name.toLowerCase() === nm) || (await resolvePerson(st, { type: 'name', name: o }));
+          } else if (o && typeof o === 'object') {
+            const nm = String(o.name || '').trim().toLowerCase();
+            owner = st.people.find((p) => p.id === String(o.id || '')) || (o.type === 'name' && nm && st.people.find((p) => p.type === 'name' && p.name.toLowerCase() === nm)) || (await resolvePerson(st, o));
+          }
+          const item = { id: rid('it_'), ...clean, where: owner ? 'owner' : 'cassa', owner: owner ? { id: owner.id, name: owner.name, type: owner.type } : null, onSheet: false, at: Date.now() };
+          st.items.unshift(item);
+          logAdd(owner ? { how: 'diretto', item: clean.name, value: clean.value, to: owner.id, toName: owner.name } : { how: 'aggiunto', item: clean.name, value: clean.value });
+          imported++;
+        }
+        await saveChest(st);
+        return reply({ imported, bad });
+      }
+
       if (action === 'chestDel') {
         const it = findItem();
         if (!it) return res.status(404).json({ error: 'not_found' });

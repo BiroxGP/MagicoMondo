@@ -2964,6 +2964,32 @@ miss.length>0&&h("div",{className:"text-[11px] font-bold",style:{color:"#fca5a5"
 (it.power||it.powerName)&&h("div",{className:"text-[11px] text-emerald-200",style:{whiteSpace:"pre-wrap"}},"⚡ "+(it.powerName?it.powerName+": ":"")+it.power),
 children&&h("div",{style:{display:"flex",flexWrap:"wrap",alignItems:"center",gap:"6px",marginTop:"2px"}},children))
 }
+const MM_IMPORT_EX='[\n  {"name":"Spada lunga +1","kind":"arma","grade":"magico","owner":"Aldo","powerName":"Lama infuocata","power":"+1d6 fuoco per 3 round","w":{"kind":"1m","skill":"Armi bianche","mv":"+1","damage":"2d6"}},\n  {"name":"Elmo di ferro","kind":"protezione","grade":"incantato","p":{"vp":"3","enc":"2","pct":"10","locs":["3-4-5 Testa"]}},\n  {"name":"Pozione di cura","kind":"oggetto","grade":"normale","desc":"Cura 1d6 vite"},\n  {"name":"Corda di seta","kind":"generico","desc":"20 metri"}\n]';
+function MmLootImport({pgList,npcList,people,busy,onImport}){
+const h=(t,p,...c)=>c.length?i.jsxs(t,{...p,children:c}):i.jsx(t,p||{}),[open,setOpen]=Se.useState(!1),[txt,setTxt]=Se.useState(""),[prev,setPrev]=Se.useState(null),[err,setErr]=Se.useState(""),[done,setDone]=Se.useState(""),
+sb="px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer border bg-slate-800 hover:bg-slate-700 text-amber-300 border-slate-700",sbOn="px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer border bg-amber-500 text-slate-950 border-amber-300/40",
+lab={fontSize:"10px",color:"#94a3b8",textTransform:"uppercase",letterSpacing:"0.05em"},
+kinds=["arma","oggetto","generico","protezione"],ico={arma:"⚔",oggetto:"🔮",generico:"🎒",protezione:"🛡"},
+toPerson=n=>{const l=n.toLowerCase(),a=people.find(p=>p.name.toLowerCase()===l)||pgList.find(p=>p.name.toLowerCase()===l)&&{...pgList.find(p=>p.name.toLowerCase()===l),type:"pg"}||npcList.find(p=>p.name.toLowerCase()===l)&&{...npcList.find(p=>p.name.toLowerCase()===l),type:"npc"};return a?{id:a.id,name:a.name,type:a.type}:{type:"name",name:n}},
+norm=(r,ix)=>{if(!r||typeof r!=="object"||Array.isArray(r))return{ix,bad:"non è un oggetto {…}"};const name=String(r.name||"").trim();if(!name)return{ix,bad:"manca il nome"};const w=[];let kind=r.kind;if(kinds.indexOf(kind)<0){if(kind!=null&&kind!=="")w.push("tipo «"+kind+"» sconosciuto: messo come oggetto");kind="oggetto"}let grade=r.grade;if(!MM_GRADES.some(g=>g[0]===grade)){if(grade!=null&&grade!=="")w.push("qualità «"+grade+"» sconosciuta: messa normale");grade="normale"}
+const it={name,kind,grade,value:r.value,desc:r.desc||"",powerName:r.powerName||"",power:r.power||"",...(kind==="arma"?{w:r.w&&typeof r.w==="object"?r.w:{}}:{}),...(kind==="protezione"?{p:r.p&&typeof r.p==="object"?r.p:{}}:{})};
+if(kind==="protezione"){const m=mmLootProtMissing(it.p);if(m.length)w.push("incompleta: manca "+m.join(" e ")+" (entra lo stesso, da completare)")}
+const ow=typeof r.owner==="string"?r.owner.trim():"";if(ow)it.owner=toPerson(ow);
+const g=MM_GRADES.find(x=>x[0]===grade);return{ix,it,w,val:r.value===void 0||r.value===""||r.value===null?(g?g[1]:1):Number(r.value),owner:ow}},
+parse=()=>{setDone("");try{const t=txt.trim().replace(/^[\x60]{3}[a-z]*\s*/i,"").replace(/[\x60]{3}\s*$/,""),j=JSON.parse(t),arr=Array.isArray(j)?j:j&&Array.isArray(j.items)?j.items:null;if(!arr||!arr.length)throw 0;setErr("");setPrev(arr.map(norm))}catch(e){setPrev(null);setErr("Non riesco a leggere il testo: serve un elenco JSON tra parentesi quadre, [ {…}, {…} ].")}},
+good=prev?prev.filter(x=>x.it):[],bad=prev?prev.filter(x=>x.bad):[];
+return h("div",{style:{display:"flex",flexDirection:"column",gap:"6px"}},
+h("button",{onClick:()=>setOpen(o=>!o),className:sb,style:{alignSelf:"flex-start"}},(open?"▾ ":"▸ ")+"Importa oggetti (master)"),
+open&&h("div",{style:{border:"1px dashed #475569",borderRadius:"10px",padding:"8px",display:"flex",flexDirection:"column",gap:"6px"}},
+h("div",{className:"text-[11px] text-slate-400"},"Incolla un elenco in formato JSON (me lo fai preparare dai tuoi testi). Ogni oggetto: name, kind (arma / oggetto / generico / protezione), grade (normale, incantato, magico, artefatto minore, artefatto maggiore), value, desc, powerName, power; per le armi w {kind, skill, mv, bil, ibv, dfb, cri, damage, type, ocvBonus, dcvBonus, notes}; per le protezioni p {vp, enc, pct, locs}; owner (nome di chi lo ha già: PG, PNG o nome libero; senza owner va in cassa)."),
+h("textarea",{value:txt,rows:6,onChange:e=>{setTxt(e.target.value);setPrev(null);setDone("")},placeholder:"[ {\"name\":\"…\"}, … ]",style:{...mmField,fontFamily:"monospace",fontSize:"11px",resize:"vertical"}}),
+h("div",{style:{display:"flex",flexWrap:"wrap",gap:"6px"}},h("button",{onClick:parse,disabled:!txt.trim()||busy,className:sbOn},"Anteprima"),h("button",{onClick:()=>{setTxt(MM_IMPORT_EX);setPrev(null);setDone("")},className:sb},"Metti un esempio"),txt&&h("button",{onClick:()=>{setTxt("");setPrev(null);setErr("");setDone("")},className:sb},"Svuota")),
+err&&h("div",{className:"text-xs",style:{color:"#fca5a5"}},err),
+done&&h("div",{className:"text-xs text-emerald-300"},done),
+prev&&h("div",{style:{display:"flex",flexDirection:"column",gap:"4px"}},h("div",{style:lab},good.length+" da importare"+(bad.length?", "+bad.length+" saltati":"")),
+prev.map(x=>x.bad?h("div",{key:x.ix,className:"text-[11px]",style:{color:"#fca5a5"}},"Riga "+(x.ix+1)+": "+x.bad+" — saltata"):h("div",{key:x.ix,className:"text-[11px] text-slate-200",style:{borderLeft:"3px solid #334155",paddingLeft:"6px"}},ico[x.it.kind]+" "+x.it.name+" · "+x.it.grade+" · valore "+x.val+" · "+(x.owner?"→ "+x.it.owner.name+(x.it.owner.type==="name"?" (nome libero)":x.it.owner.type==="npc"?" (PNG)":""):"→ cassa"),x.w.map((m,k)=>h("div",{key:k,style:{color:"#fcd34d"}},"⚠ "+m)))),
+good.length>0&&h("button",{onClick:()=>onImport(good.map(x=>x.it)).then(d=>{if(d){setDone("Importati "+d.imported+" oggetti"+(d.bad&&d.bad.length?" (saltati: "+d.bad.join(", ")+")":"")+".");setPrev(null);setTxt("")}}),disabled:busy,className:sbOn,style:{alignSelf:"flex-start"}},"Importa "+good.length+(good.length===1?" oggetto":" oggetti")))))
+}
 function MmLootPage({room}){
 const h=(t,p,...c)=>c.length?i.jsxs(t,{...p,children:c}):i.jsx(t,p||{}),tkKey="mm_board_token"+(room?"_"+room:""),
 [auth,setAuth]=Se.useState(null),[data,setData]=Se.useState(null),[err,setErr]=Se.useState(""),[busy,setBusy]=Se.useState(!1),[pgList,setPgList]=Se.useState([]),[npcList,setNpcList]=Se.useState([]),[mode,setMode]=Se.useState("pg"),[lp,setLp]=Se.useState({id:"",pw:""}),[mpw,setMpw]=Se.useState(""),[form,setForm]=Se.useState(null),[giveTo,setGiveTo]=Se.useState({}),[interest,setInterest]=Se.useState({}),[last,setLast]=Se.useState([]),[grp,setGrp]=Se.useState(!1),[freeName,setFreeName]=Se.useState(""),[boot,setBoot]=Se.useState(!0),authRef=Se.useRef(null);
@@ -3033,6 +3059,7 @@ h("div",{style:{border:"2px solid #f59e0b",borderRadius:"14px",padding:"10px",di
 head("📦 CASSA COMUNE","#fbbf24"),
 h("div",{className:"text-[11px] text-slate-400"},"Tutti i collegati possono aggiungere, modificare e dare gli oggetti della cassa. Se un oggetto diventa di qualcuno sparisce dalla cassa."),
 form&&form.cassa?h(MmLootForm,{init:form.item,busy,onSave:saveItem,onCancel:()=>setForm(null)}):h("button",{onClick:()=>setForm({cassa:!0,item:null}),className:sbOn,style:{alignSelf:"flex-start"}},"＋ Nuovo oggetto"),
+master&&h(MmLootImport,{pgList,npcList,people,busy,onImport:items=>call("chestImport",{items})}),
 h("div",{style:lab},"Nella cassa ("+cassa.length+")"),
 cassa.length===0&&h("div",{className:"text-xs text-slate-500"},"La cassa è vuota."),
 cassa.map(it=>form&&form.cassa&&form.item&&form.item.id===it.id?h(MmLootForm,{key:it.id,init:it,busy,onSave:saveItem,onCancel:()=>setForm(null)}):h(MmLootCard,{key:it.id,it},
