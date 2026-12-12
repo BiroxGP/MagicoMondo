@@ -166,6 +166,16 @@ const GRADES = { normale: 1, incantato: 2, magico: 3, 'artefatto minore': 5, 'ar
 const W_KEYS = ['kind', 'skill', 'mv', 'bil', 'ibv', 'dfb', 'cri', 'damage', 'type', 'ocvBonus', 'dcvBonus', 'notes'];
 const PERSON_TYPES = new Set(['pg', 'npc', 'name']);
 const rid = (p) => p + crypto.randomBytes(5).toString('hex');
+// priorità di ognuno, decise una volta sola su tutto il bottino: order = voluti (1 = il più voluto), no = rifiutati
+function normPrefs(p) {
+  const out = {};
+  if (!p || typeof p !== 'object') return out;
+  for (const [k, v] of Object.entries(p)) {
+    if (Array.isArray(v)) out[k] = { order: v.map(String), no: [] };
+    else if (v && typeof v === 'object') out[k] = { order: (Array.isArray(v.order) ? v.order : []).map(String), no: (Array.isArray(v.no) ? v.no : []).map(String) };
+  }
+  return out;
+}
 async function loadChest() {
   let st = null;
   try {
@@ -181,17 +191,21 @@ async function loadChest() {
     people: Array.isArray(st.people) ? st.people : [],
     sharers: Array.isArray(st.sharers) ? st.sharers : [],
     scores: st.scores && typeof st.scores === 'object' ? st.scores : {},
-    prefs: st.prefs && typeof st.prefs === 'object' ? st.prefs : {},
+    prefs: normPrefs(st.prefs),
     log: Array.isArray(st.log) ? st.log : [],
   };
 }
 async function saveChest(st) {
   // le priorità valgono solo per gli oggetti ancora in spartizione e per chi partecipa
-  const live = new Set(st.items.filter((x) => x.where === 'spartizione').map((x) => x.id));
+  const live = new Set(st.items.filter((x) => x.where === 'spartizione' || x.where === 'cassa').map((x) => x.id));
   const who = new Set(st.people.filter((p) => p.share !== false).map((p) => p.id));
   for (const pid of Object.keys(st.prefs || {})) {
-    if (!who.has(pid) || !Array.isArray(st.prefs[pid])) delete st.prefs[pid];
-    else st.prefs[pid] = st.prefs[pid].filter((id) => live.has(id));
+    const e = st.prefs[pid];
+    if (!who.has(pid) || !e || !Array.isArray(e.order)) delete st.prefs[pid];
+    else {
+      e.order = e.order.filter((id) => live.has(id));
+      e.no = (e.no || []).filter((id) => live.has(id) && !e.order.includes(id));
+    }
   }
   st.rev = (st.rev || 0) + 1;
   st.log = st.log.slice(0, 200);
@@ -610,11 +624,15 @@ async function main(req, res) {
       const view = () => {
         const prefs = {};
         const prefSet = {};
-        for (const [k, v] of Object.entries(st.prefs || {})) {
-          prefSet[k] = true;
-          if (canShare || (me.pgId && me.pgId === k)) prefs[k] = v;
+        const prefOpen = {};
+        const live = st.items.filter((x) => x.where === 'spartizione' || x.where === 'cassa').map((x) => x.id);
+        for (const p of st.people) {
+          const e = (st.prefs || {})[p.id];
+          prefSet[p.id] = !!e;
+          prefOpen[p.id] = live.filter((id) => !e || (!e.order.includes(id) && !e.no.includes(id))).length;
+          if (e && (canShare || (me.pgId && me.pgId === p.id))) prefs[p.id] = e;
         }
-        return { ...st, prefs, prefSet };
+        return { ...st, prefs, prefSet, prefOpen };
       };
       const reply = (extra) =>
         res.status(200).json({
@@ -707,12 +725,16 @@ async function main(req, res) {
         const pid = String(body.person || '');
         if (!st.people.some((x) => x.id === pid && x.share !== false)) return res.status(404).json({ error: 'not_found' });
         if (!canShare && !(me.pgId && me.pgId === pid)) return res.status(403).json({ error: 'forbidden' });
-        const live = new Set(st.items.filter((x) => x.where === 'spartizione').map((x) => x.id));
+        const live = new Set(st.items.filter((x) => x.where === 'spartizione' || x.where === 'cassa').map((x) => x.id));
         const order = [];
         for (const id of (Array.isArray(body.order) ? body.order : []).slice(0, 300).map(String)) {
           if (live.has(id) && !order.includes(id)) order.push(id);
         }
-        st.prefs[pid] = order;
+        const no = [];
+        for (const id of (Array.isArray(body.no) ? body.no : []).slice(0, 300).map(String)) {
+          if (live.has(id) && !order.includes(id) && !no.includes(id)) no.push(id);
+        }
+        st.prefs[pid] = { order, no };
         await saveChest(st);
         return reply();
       }
@@ -725,7 +747,7 @@ async function main(req, res) {
         const score = (id) => (st.scores[id] ? Number(st.scores[id].score) || 0 : 0);
         const left = st.items.filter((x) => x.where === 'spartizione').reverse();
         const wants = {};
-        for (const p of members) wants[p.id] = Array.isArray(st.prefs[p.id]) ? st.prefs[p.id] : [];
+        for (const p of members) wants[p.id] = st.prefs[p.id] ? st.prefs[p.id].order : [];
         const results = [];
         for (;;) {
           const free = (id) => wants[id].find((iid) => left.some((x) => x.id === iid));
@@ -757,7 +779,6 @@ async function main(req, res) {
           logAdd({ how: 'nessuno', item: it.name, value: it.value });
           results.push(st.log[0]);
         }
-        st.prefs = {};
         await saveChest(st);
         return reply({ results });
       }
