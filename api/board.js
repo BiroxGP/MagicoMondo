@@ -181,17 +181,25 @@ async function loadChest() {
     people: Array.isArray(st.people) ? st.people : [],
     sharers: Array.isArray(st.sharers) ? st.sharers : [],
     scores: st.scores && typeof st.scores === 'object' ? st.scores : {},
+    prefs: st.prefs && typeof st.prefs === 'object' ? st.prefs : {},
     log: Array.isArray(st.log) ? st.log : [],
   };
 }
 async function saveChest(st) {
+  // le priorità valgono solo per gli oggetti ancora in spartizione e per chi partecipa
+  const live = new Set(st.items.filter((x) => x.where === 'spartizione').map((x) => x.id));
+  const who = new Set(st.people.filter((p) => p.share !== false).map((p) => p.id));
+  for (const pid of Object.keys(st.prefs || {})) {
+    if (!who.has(pid) || !Array.isArray(st.prefs[pid])) delete st.prefs[pid];
+    else st.prefs[pid] = st.prefs[pid].filter((id) => live.has(id));
+  }
   st.rev = (st.rev || 0) + 1;
   st.log = st.log.slice(0, 200);
   await kSet(K().CHEST, JSON.stringify(st));
 }
 function cleanItem(src) {
   const s = src && typeof src === 'object' ? src : {};
-  const kind = s.kind === 'arma' ? 'arma' : 'oggetto';
+  const kind = s.kind === 'arma' ? 'arma' : s.kind === 'generico' ? 'generico' : 'oggetto';
   const grade = Object.prototype.hasOwnProperty.call(GRADES, s.grade) ? s.grade : 'normale';
   const given = s.value === undefined || s.value === null || s.value === '' ? GRADES[grade] : Number(s.value);
   const w = {};
@@ -598,10 +606,20 @@ async function main(req, res) {
       const st = await loadChest();
       const canShare = !!(me.master || (me.pgId && st.sharers.includes(me.pgId)));
       const by = me.master ? 'Master' : me.name || 'Giocatore';
+      // le priorità le vede solo chi gestisce la spartizione o il diretto interessato
+      const view = () => {
+        const prefs = {};
+        const prefSet = {};
+        for (const [k, v] of Object.entries(st.prefs || {})) {
+          prefSet[k] = true;
+          if (canShare || (me.pgId && me.pgId === k)) prefs[k] = v;
+        }
+        return { ...st, prefs, prefSet };
+      };
       const reply = (extra) =>
         res.status(200).json({
           ok: true,
-          state: st,
+          state: view(),
           me: { master: !!me.master, pgId: me.pgId || '', name: me.name || '', canShare },
           ...(extra || {}),
         });
@@ -684,26 +702,38 @@ async function main(req, res) {
         return reply();
       }
 
+      // ognuno mette in fila gli oggetti che vuole (1 = il più voluto)
+      if (action === 'chestPrefs') {
+        const pid = String(body.person || '');
+        if (!st.people.some((x) => x.id === pid && x.share !== false)) return res.status(404).json({ error: 'not_found' });
+        if (!canShare && !(me.pgId && me.pgId === pid)) return res.status(403).json({ error: 'forbidden' });
+        const live = new Set(st.items.filter((x) => x.where === 'spartizione').map((x) => x.id));
+        const order = [];
+        for (const id of (Array.isArray(body.order) ? body.order : []).slice(0, 300).map(String)) {
+          if (live.has(id) && !order.includes(id)) order.push(id);
+        }
+        st.prefs[pid] = order;
+        await saveChest(st);
+        return reply();
+      }
+
+      // turni di scelta: tocca a chi ha il punteggio più basso (a pari punteggio d20) e prende il suo oggetto più in alto ancora libero
       if (action === 'chestRun') {
         if (!canShare) return res.status(403).json({ error: 'forbidden' });
-        const interest = body.interest && typeof body.interest === 'object' ? body.interest : {};
         const members = st.people.filter((p) => p.share !== false);
         const nameOf = (id) => (members.find((p) => p.id === id) || {}).name || '?';
         const score = (id) => (st.scores[id] ? Number(st.scores[id].score) || 0 : 0);
+        const left = st.items.filter((x) => x.where === 'spartizione').reverse();
+        const wants = {};
+        for (const p of members) wants[p.id] = Array.isArray(st.prefs[p.id]) ? st.prefs[p.id] : [];
         const results = [];
-        for (const it of st.items.filter((x) => x.where === 'spartizione').reverse()) {
-          const asked = Array.isArray(interest[it.id]) ? interest[it.id].map(String) : [];
-          const who = members.map((p) => p.id).filter((id) => asked.includes(id));
-          if (!who.length) {
-            it.where = 'cassa';
-            const e = { how: 'nessuno', item: it.name, value: it.value };
-            logAdd(e);
-            results.push(st.log[0]);
-            continue;
-          }
-          const min = Math.min(...who.map(score));
-          let pool = who.filter((id) => score(id) === min);
-          const how = who.length === 1 ? 'solo' : pool.length === 1 ? 'punteggio' : 'd20';
+        for (;;) {
+          const free = (id) => wants[id].find((iid) => left.some((x) => x.id === iid));
+          const cands = members.map((p) => p.id).filter((id) => free(id));
+          if (!cands.length) break;
+          const min = Math.min(...cands.map(score));
+          let pool = cands.filter((id) => score(id) === min);
+          const how = cands.length === 1 ? 'solo' : pool.length === 1 ? 'punteggio' : 'd20';
           const rolls = [];
           while (pool.length > 1) {
             const round = pool.map((id) => ({ id, name: nameOf(id), r: crypto.randomInt(1, 21) }));
@@ -712,13 +742,22 @@ async function main(req, res) {
             pool = round.filter((x) => x.r === best).map((x) => x.id);
           }
           const win = pool[0];
+          const iid = free(win);
+          const rank = wants[win].indexOf(iid) + 1;
+          const it = left.splice(left.findIndex((x) => x.id === iid), 1)[0];
           st.scores[win] = { name: nameOf(win), score: score(win) + it.value };
           it.where = 'owner';
           it.onSheet = false;
           it.owner = { id: win, name: nameOf(win), type: (members.find((p) => p.id === win) || {}).type || 'name' };
-          logAdd({ how, item: it.name, value: it.value, to: win, toName: nameOf(win), rolls });
+          logAdd({ how, item: it.name, value: it.value, to: win, toName: nameOf(win), rolls, rank });
           results.push(st.log[0]);
         }
+        for (const it of left) {
+          it.where = 'cassa';
+          logAdd({ how: 'nessuno', item: it.name, value: it.value });
+          results.push(st.log[0]);
+        }
+        st.prefs = {};
         await saveChest(st);
         return reply({ results });
       }
@@ -760,6 +799,7 @@ async function main(req, res) {
       if (action === 'chestReset') {
         if (needMaster()) return;
         st.scores = {};
+        st.prefs = {};
         st.log = [];
         await saveChest(st);
         return reply();
