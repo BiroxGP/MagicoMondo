@@ -2990,6 +2990,7 @@ function mmChestFromMagic(m){return{kind:"generico",name:m.name||"Oggetto",grade
 function mmSheetToChest(item,lootId,done){const cx=mmGameCtx;if(!cx)return;const base={pgId:cx.id,password:cx.getPw()},room=mmRoom(),mk=()=>mmBoardApi("POST","",{action:"chestItem",...base,item},room),go=lootId?mmBoardApi("POST","",{action:"chestReturn",...base,id:lootId,...(item.qty!=null?{qty:item.qty}:{})},room).then(r=>r.ok?r:mk()):mk();go.then(r=>{if(r.ok)done();else alert(mmBoardErr(r))})}
 function mmSheetEdit(pgId,pw,fn){return mmApi("GET","?id="+encodeURIComponent(pgId)).then(r=>{if(!r.ok||!r.data.character)return{ok:!1,error:mmErr(r)};const c=mmFull(r.data.character),n={...fn(c),updatedAt:Date.now()};return mmApi("PUT","?id="+encodeURIComponent(pgId),{character:n,password:pw,rev:r.data.rev}).then(r2=>r2.ok?{ok:!0}:{ok:!1,error:r2.status===409?"La scheda è stata modificata da un altro dispositivo: riprova.":mmErr(r2)})})}
 function mmLootWeaponLine(w){return w?[w.kind?(MM_KINDS.find(k=>k[0]===w.kind)||[0,""])[1]:"",w.skill?"skill "+w.skill:"",...MM_W_FIELDS.map(([k,l])=>w[k]?l+" "+w[k]:"")].filter(Boolean).join(" · "):""}
+function mmWeaponShort(w){if(!w)return"";const z=v=>v==null||String(v).trim()===""||/^[+-]?0+(\.0+)?$/.test(String(v).trim());return[({"1m":"1 mano","2m":"2 mani",scudo:"scudo",speciale:"mossa"})[w.kind]||"",w.skill,w.damage,w.type,...[["mv","MV"],["bil","BIL"],["ibv","IBV"],["dfb","DFB"],["cri","CRI"],["ocvBonus","OCV"],["dcvBonus","DCV"]].map(([k,l])=>z(w[k])?"":l+" "+w[k]),w.notes].filter(x=>x&&String(x).trim()).join(" · ")}
 function MmLootForm({init,onSave,onCancel,busy,kinds,sheet}){
 const h=(t,p,...c)=>c.length?i.jsxs(t,{...p,children:c}):i.jsx(t,p||{}),[d,setD]=Se.useState(()=>({kind:"generico",grade:"normale",value:"1",name:"",desc:"",powerName:"",power:"",qty:"1",herb:"",cursed:!1,fx:null,...(init||{}),...(init&&init.kind==="oggetto"?{kind:"generico"}:{}),w:{kind:"1m",...((init&&init.w)||{})},m:{r:"",a:"",o:"",...((init&&init.m)||{})},p:{vp:"",enc:"",pct:"",locs:[],...((init&&init.p)||{})}})),
 [pwOpen,setPwOpen]=Se.useState(!1),set=(k,v)=>setD(x=>({...x,[k]:v})),setW=(k,v)=>setD(x=>({...x,w:{...x.w,[k]:v}})),setP=(k,v)=>setD(x=>({...x,p:{...x.p,[k]:v}})),
@@ -3095,6 +3096,7 @@ function MmLootList({items,actions,formFor,bare}){
 const h=(t,p,...c)=>c.length?i.jsxs(t,{...p,children:c}):i.jsx(t,p||{}),[flt,setFlt]=Se.useState("tutti"),[q,setQ]=Se.useState(""),[sort,setSort]=Se.useState("grado"),[shut,setShut]=Se.useState({}),[open,setOpen]=Se.useState({}),
 KS=[["arma","⚔ Armi"],["protezione","🛡 Protezioni"],["consumabile","🧪 Consumabili"],["gemma","💎 Pietre preziose"],["erba","🌿 Erbe"],["generico","🎒 Oggetti"],["denaro","💰 Monete"]],
 kd=it=>it.kind==="oggetto"?"generico":it.kind,
+sm=it=>{const p=[];if(it.kind==="arma")p.push(mmWeaponShort(it.w));else if(it.kind==="protezione")p.push(mmLootProtLine(it.p));else if(it.kind==="gemma")p.push(mmGemLine(it.m,it.qty));else if(it.kind==="erba")p.push(mmHerbLine(it.herb));if(it.kind==="protezione"&&mmLootProtMissing(it.p).length)p.push("⚠ incompleta");if(!mmFxEmpty(it.fx))p.push("⚙ "+mmPowerLine(it.fx));if(it.powerName)p.push("⚡ "+it.powerName);else if(it.power&&it.power.length<=60)p.push("⚡ "+it.power);const d=(it.desc||"").trim();if(d&&d.length<=90&&d.indexOf("\n")<0)p.push(d);return p.filter(Boolean).join(" · ")},
 rank=g=>MM_GRADES.findIndex(x=>x[0]===g),
 tone=g=>g==="normale"?"#94a3b8":g==="incantato"?"#38bdf8":g==="magico"?"#c084fc":"#fbbf24",
 ico={arma:"⚔",protezione:"🛡",consumabile:"🧪",gemma:"💎",erba:"🌿",generico:"🎒",denaro:"💰"},
@@ -3106,14 +3108,15 @@ shown=all.filter(match),
 chip=on=>({padding:"2px 8px",borderRadius:"999px",fontSize:"11px",fontWeight:700,cursor:"pointer",border:"1px solid "+(on?"#fbbf24":"#475569"),background:on?"#f59e0b":"#1e293b",color:on?"#0f172a":"#e2e8f0"}),
 row=x=>{const it=x.it,ed=formFor&&formFor(it);if(ed)return ed;const op=!!open[it.id],g=it.kind==="denaro"?"":it.grade;
 return h("div",{key:it.id,style:{borderLeft:"3px solid "+tone(g||"normale"),background:"rgba(2,6,23,0.35)",borderRadius:"6px"}},
-h("button",{onClick:()=>setOpen(o=>({...o,[it.id]:!o[it.id]})),style:{display:"flex",alignItems:"center",gap:"6px",width:"100%",textAlign:"left",padding:"4px 8px",cursor:"pointer",background:"transparent",border:"none",color:"#f1f5f9"}},
+h("button",{onClick:()=>setOpen(o=>({...o,[it.id]:!o[it.id]})),style:{display:"flex",flexWrap:"wrap",alignItems:"center",gap:"2px 6px",width:"100%",textAlign:"left",padding:"4px 8px",cursor:"pointer",background:"transparent",border:"none",color:"#f1f5f9"}},
 h("span",{className:"text-xs font-bold",style:{flex:"1 1 auto",minWidth:0,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:op?"normal":"nowrap"}},it.name+(mmQtyKind(it.kind)&&it.qty?" × "+it.qty:"")),
 it.kind==="denaro"&&h("span",{className:"text-[10px] text-amber-300"},mmMoneyTxt(it.m)),
 g&&g!=="normale"&&h("span",{style:{color:tone(g)},className:"text-[10px] font-bold"},g),
 it.cursed&&h("span",{title:"Maledetto",style:{color:"#fca5a5"},className:"text-[11px]"},"☠"),
 (it.power||it.powerName)&&h("span",{title:"Ha un potere",className:"text-[11px]",style:{color:"#6ee7b7"}},"⚡"),
 !mmFxEmpty(it.fx)&&h("span",{title:"Con effetti veri",className:"text-[11px]",style:{color:"#6ee7b7"}},"⚙"),
-h("span",{className:"text-[10px] text-slate-500"},op?"▾":"▸")),
+h("span",{className:"text-[10px] text-slate-500"},op?"▾":"▸"),
+!op&&sm(it)&&h("span",{className:"text-[11px] text-amber-200",style:{flexBasis:"100%",display:"-webkit-box",WebkitLineClamp:2,WebkitBoxOrient:"vertical",overflow:"hidden",lineHeight:"1.3"}},sm(it))),
 op&&h(MmLootCard,{it,bare:!0},actions(it)))},
 groups=KS.map(([k,l])=>({k,l,list:shown.filter(x=>x.k===k).sort((a,b)=>sort==="grado"?rank(b.it.grade)-rank(a.it.grade)||String(a.it.name).localeCompare(String(b.it.name)):a.n-b.n)})).filter(g=>g.list.length),
 other=shown.filter(x=>!KS.some(k=>k[0]===x.k));
