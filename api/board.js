@@ -214,8 +214,8 @@ async function loadChest() {
   };
 }
 async function saveChest(st) {
-  // le priorità valgono solo per gli oggetti ancora in spartizione e per chi partecipa
-  const live = new Set(st.items.filter((x) => x.where === 'spartizione' || x.where === 'cassa').map((x) => x.id));
+  // le priorità valgono solo per gli oggetti che il master ha messo in spartizione e per chi partecipa
+  const live = new Set(st.items.filter((x) => x.where === 'spartizione').map((x) => x.id));
   const who = new Set(st.people.filter((p) => p.share !== false).map((p) => p.id));
   for (const pid of Object.keys(st.prefs || {})) {
     const e = st.prefs[pid];
@@ -673,7 +673,7 @@ async function main(req, res) {
         const prefs = {};
         const prefSet = {};
         const prefOpen = {};
-        const live = st.items.filter((x) => x.where === 'spartizione' || x.where === 'cassa').map((x) => x.id);
+        const live = st.items.filter((x) => x.where === 'spartizione').map((x) => x.id);
         for (const p of st.people) {
           const e = (st.prefs || {})[p.id];
           prefSet[p.id] = !!e;
@@ -927,7 +927,7 @@ async function main(req, res) {
         const pid = String(body.person || '');
         if (!st.people.some((x) => x.id === pid && x.share !== false)) return res.status(404).json({ error: 'not_found' });
         if (!canShare && !(me.pgId && me.pgId === pid)) return res.status(403).json({ error: 'forbidden' });
-        const live = new Set(st.items.filter((x) => x.where === 'spartizione' || x.where === 'cassa').map((x) => x.id));
+        const live = new Set(st.items.filter((x) => x.where === 'spartizione').map((x) => x.id));
         const order = [];
         for (const id of (Array.isArray(body.order) ? body.order : []).slice(0, 300).map(String)) {
           if (live.has(id) && !order.includes(id)) order.push(id);
