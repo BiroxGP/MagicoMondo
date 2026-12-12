@@ -213,7 +213,7 @@ async function saveChest(st) {
 }
 function cleanItem(src) {
   const s = src && typeof src === 'object' ? src : {};
-  const kind = s.kind === 'arma' ? 'arma' : s.kind === 'generico' ? 'generico' : s.kind === 'protezione' ? 'protezione' : 'oggetto';
+  const kind = ['arma', 'generico', 'protezione', 'consumabile', 'erba'].includes(s.kind) ? s.kind : 'oggetto';
   const grade = Object.prototype.hasOwnProperty.call(GRADES, s.grade) ? s.grade : 'normale';
   const given = s.value === undefined || s.value === null || s.value === '' ? GRADES[grade] : Number(s.value);
   const w = {};
@@ -230,6 +230,9 @@ function cleanItem(src) {
     powerName: text(s.powerName, 60),
     power: text(s.power, 600),
     w: kind === 'arma' ? w : null,
+    // consumabile / erba: dosi o cariche; erba: numero nell'elenco delle erbe del manuale (le caratteristiche le prende l'app da lì)
+    qty: kind === 'consumabile' || kind === 'erba' ? Math.round(num(s.qty, 1, 999, 1)) : null,
+    herb: kind === 'erba' ? Math.round(num(s.herb, 0, 300, 0)) : null,
     // protezione: VP, ingombro, % alla testa e zone coperte (nomi come nella scheda); se manca qualcosa è «incompleta»
     p:
       kind === 'protezione'
@@ -740,6 +743,17 @@ async function main(req, res) {
         const it = findItem();
         if (!it || it.where !== 'owner') return res.status(404).json({ error: 'not_found' });
         if (!me.master && !(me.pgId && it.owner && it.owner.id === me.pgId)) return res.status(403).json({ error: 'forbidden' });
+        // un consumabile torna in cassa con le dosi che gli restano (a zero sparisce)
+        if (it.kind === 'consumabile' && body.qty !== undefined && Number.isFinite(Number(body.qty))) {
+          const q = Math.round(Number(body.qty));
+          if (q <= 0) {
+            st.items = st.items.filter((x) => x !== it);
+            logAdd({ how: 'eliminato', item: it.name, value: it.value });
+            await saveChest(st);
+            return reply();
+          }
+          it.qty = Math.min(999, q);
+        }
         logAdd({ how: 'cassa', item: it.name, value: it.value, to: it.owner ? it.owner.id : '', toName: it.owner ? it.owner.name : '' });
         it.where = 'cassa';
         it.onSheet = false;
