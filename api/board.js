@@ -1032,12 +1032,14 @@ async function main(req, res) {
           const iid = free(win);
           const rank = wants[win].indexOf(iid) + 1;
           const it = left.splice(left.findIndex((x) => x.id === iid), 1)[0];
-          st.scores[win] = { name: nameOf(win), score: score(win) + it.value };
+          // i PNG (e i nomi liberi) contano il valore doppio: il loro punteggio sale del doppio
+          const mult = ((members.find((p) => p.id === win) || {}).type || 'name') === 'pg' ? 1 : 2;
+          st.scores[win] = { name: nameOf(win), score: score(win) + it.value * mult };
           it.where = 'owner';
           it.holder = null;
           it.onSheet = false;
           it.owner = { id: win, name: nameOf(win), type: (members.find((p) => p.id === win) || {}).type || 'name' };
-          logAdd({ how, item: it.name, value: it.value, to: win, toName: nameOf(win), rolls, rank });
+          logAdd({ how, item: it.name, value: it.value, ...(mult > 1 ? { mult } : {}), to: win, toName: nameOf(win), rolls, rank });
           results.push(st.log[0]);
         }
         for (const it of left) {
