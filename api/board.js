@@ -210,6 +210,7 @@ async function loadChest() {
     sharers: Array.isArray(st.sharers) ? st.sharers : [],
     scores: st.scores && typeof st.scores === 'object' ? st.scores : {},
     prefs: normPrefs(st.prefs),
+    keeper: st.keeper && typeof st.keeper === 'object' && st.keeper.id ? { id: String(st.keeper.id), name: String(st.keeper.name || '').slice(0, 40), type: PERSON_TYPES.has(st.keeper.type) ? st.keeper.type : 'name' } : null,
     log: Array.isArray(st.log) ? st.log : [],
   };
 }
@@ -692,6 +693,9 @@ async function main(req, res) {
       const logAdd = (e) => st.log.unshift({ id: rid('l_'), at: Date.now(), by, rolls: [], value: 0, to: '', toName: '', ...e });
       const findItem = () => st.items.find((x) => x.id === String(body.id || ''));
       const needMaster = () => !me.master && res.status(403).json({ error: 'not_master' });
+      // chi ha davvero l'oggetto in mano: il prestatario se è in prestito, altrimenti il proprietario
+      const poss = (it) => it.holder || (it.where === 'owner' ? it.owner : null);
+      const heldByMe = (it) => !!(me.pgId && poss(it) && poss(it).id === me.pgId);
 
       if (action === 'chestGet') return reply();
 
@@ -777,6 +781,7 @@ async function main(req, res) {
       }
 
       if (action === 'chestMoneyGive') {
+        if (!canShare) return res.status(403).json({ error: 'forbidden' });
         const amt = cleanMoney(body.amt);
         if (moneyEmpty(amt)) return res.status(400).json({ error: 'bad_request' });
         if (COIN.some((k) => st.money[k] < amt[k])) return res.status(400).json({ error: 'not_enough' });
@@ -807,10 +812,10 @@ async function main(req, res) {
       // chi ha l'oggetto in prestito lo perde / lo usa / lo cancella dalla scheda: sparisce anche dalla cassa (mai duplicato). Silenzioso se non è più suo.
       if (action === 'chestLost') {
         const it = findItem();
-        if (!it || it.where !== 'owner') return reply();
-        if (!me.master && !(me.pgId && it.owner && it.owner.id === me.pgId)) return reply();
+        if (!it || !poss(it)) return reply();
+        if (!me.master && !heldByMe(it)) return reply();
         st.items = st.items.filter((x) => x !== it);
-        logAdd({ how: 'perso', item: it.name, value: it.value, to: it.owner ? it.owner.id : '', toName: it.owner ? it.owner.name : '' });
+        logAdd({ how: 'perso', item: it.name, value: it.value, to: poss(it).id, toName: poss(it).name });
         await saveChest(st);
         return reply();
       }
@@ -842,13 +847,60 @@ async function main(req, res) {
         return reply();
       }
 
+      // chi detiene fisicamente la cassa (scelto tra tutti): lo cambia il master o chi ha la stella
+      if (action === 'chestKeeper') {
+        if (!canShare) return res.status(403).json({ error: 'forbidden' });
+        if (!body.to) st.keeper = null;
+        else {
+          const person = await resolvePerson(st, body.to);
+          if (!person) return res.status(400).json({ error: 'bad_request' });
+          st.keeper = { id: person.id, name: person.name, type: person.type };
+        }
+        logAdd({ how: 'custode', item: st.keeper ? 'la cassa è in mano a ' + st.keeper.name : 'nessun custode della cassa' });
+        await saveChest(st);
+        return reply();
+      }
+
+      // prestito: l'oggetto resta di chi lo possiede (o della cassa) ma lo ha in mano un altro. Per tutti.
+      if (action === 'chestLend') {
+        const it = findItem();
+        if (!it || (it.where !== 'cassa' && it.where !== 'owner')) return res.status(404).json({ error: 'not_found' });
+        if (!['arma', 'protezione', 'generico'].includes(it.kind)) return res.status(400).json({ error: 'bad_request' });
+        if (it.where === 'owner' && !me.master && !canShare && !heldByMe(it) && !(me.pgId && it.owner && it.owner.id === me.pgId)) return res.status(403).json({ error: 'forbidden' });
+        const person = await resolvePerson(st, body.to);
+        if (!person) return res.status(400).json({ error: 'bad_request' });
+        const cur = poss(it);
+        if (cur && cur.id === person.id) return reply();
+        if (it.where === 'owner' && it.owner && it.owner.id === person.id) it.holder = null;
+        else it.holder = { id: person.id, name: person.name, type: person.type };
+        it.onSheet = false;
+        logAdd({ how: it.holder ? 'prestito' : 'restituito', item: it.name, value: it.value, to: person.id, toName: person.name });
+        await saveChest(st);
+        return reply();
+      }
+
+      if (action === 'chestLoanReturn') {
+        const it = findItem();
+        if (!it || !it.holder) return reply();
+        const ownerMe = !!(me.pgId && it.owner && it.owner.id === me.pgId);
+        if (!me.master && !canShare && !heldByMe(it) && !ownerMe) return res.status(403).json({ error: 'forbidden' });
+        logAdd({ how: 'restituito', item: it.name, value: it.value, to: it.holder.id, toName: it.holder.name });
+        it.holder = null;
+        it.onSheet = false;
+        await saveChest(st);
+        return reply();
+      }
+
       if (action === 'chestGive') {
         const it = findItem();
         if (!it) return res.status(404).json({ error: 'not_found' });
         const mine = it.where === 'owner' && me.pgId && it.owner && it.owner.id === me.pgId && !it.onSheet;
         if (!me.master && it.where !== 'cassa' && !mine) return res.status(403).json({ error: 'forbidden' });
+        // dalla cassa «Dai» (passaggio fisico e definitivo) solo il master e chi ha la stella; il prestito è per tutti
+        if (it.where === 'cassa' && !canShare) return res.status(403).json({ error: 'forbidden' });
         const person = await resolvePerson(st, body.to);
         if (!person) return res.status(400).json({ error: 'bad_request' });
+        it.holder = null;
         it.where = 'owner';
         it.onSheet = false;
         it.owner = { id: person.id, name: person.name, type: person.type };
@@ -859,6 +911,14 @@ async function main(req, res) {
 
       if (action === 'chestReturn') {
         const it = findItem();
+        // chi ha l'oggetto in prestito non lo può «mandare» altrove: lo restituisce a chi glielo ha prestato
+        if (it && it.holder && me.pgId && it.holder.id === me.pgId) {
+          logAdd({ how: 'restituito', item: it.name, value: it.value, to: it.holder.id, toName: it.holder.name });
+          it.holder = null;
+          it.onSheet = false;
+          await saveChest(st);
+          return reply();
+        }
         if (!it || it.where !== 'owner') return res.status(404).json({ error: 'not_found' });
         if (!me.master && !(me.pgId && it.owner && it.owner.id === me.pgId)) return res.status(403).json({ error: 'forbidden' });
         if (it.kind === 'denaro') {
@@ -884,6 +944,7 @@ async function main(req, res) {
           // dalla scheda direttamente a un altro
           logAdd({ how: 'diretto', item: it.name, value: it.value, to: dest.id, toName: dest.name });
           it.owner = { id: dest.id, name: dest.name, type: dest.type };
+          it.holder = null;
           it.onSheet = false;
           await saveChest(st);
           return reply();
@@ -891,6 +952,7 @@ async function main(req, res) {
         logAdd({ how: 'cassa', item: it.name, value: it.value, to: it.owner ? it.owner.id : '', toName: it.owner ? it.owner.name : '' });
         it.where = 'cassa';
         it.onSheet = false;
+        it.holder = null;
         it.owner = null;
         await saveChest(st);
         return reply();
@@ -899,8 +961,8 @@ async function main(req, res) {
       // il proprietario ha copiato l'oggetto nella propria scheda (Gioca): resta in elenco come «in scheda»
       if (action === 'chestSheet') {
         const it = findItem();
-        if (!it || it.where !== 'owner') return res.status(404).json({ error: 'not_found' });
-        if (!me.master && !(me.pgId && it.owner && it.owner.id === me.pgId)) return res.status(403).json({ error: 'forbidden' });
+        if (!it || !poss(it)) return res.status(404).json({ error: 'not_found' });
+        if (!me.master && !heldByMe(it)) return res.status(403).json({ error: 'forbidden' });
         if (it.kind === 'denaro' && body.on) {
           st.items = st.items.filter((x) => x !== it);
           logAdd({ how: 'scheda', item: '💰 ' + moneyTxt(it.m || {}), value: 0, to: it.owner.id, toName: it.owner.name });
@@ -908,7 +970,7 @@ async function main(req, res) {
           return reply();
         }
         it.onSheet = !!body.on;
-        if (it.onSheet) logAdd({ how: 'scheda', item: it.name, value: it.value, to: it.owner.id, toName: it.owner.name });
+        if (it.onSheet) logAdd({ how: 'scheda', item: it.name, value: it.value, to: poss(it).id, toName: poss(it).name });
         await saveChest(st);
         return reply();
       }
@@ -918,6 +980,7 @@ async function main(req, res) {
         const it = findItem();
         if (!it || it.where === 'owner') return res.status(404).json({ error: 'not_found' });
         it.where = body.on ? 'spartizione' : 'cassa';
+        it.holder = null;
         await saveChest(st);
         return reply();
       }
@@ -971,6 +1034,7 @@ async function main(req, res) {
           const it = left.splice(left.findIndex((x) => x.id === iid), 1)[0];
           st.scores[win] = { name: nameOf(win), score: score(win) + it.value };
           it.where = 'owner';
+          it.holder = null;
           it.onSheet = false;
           it.owner = { id: win, name: nameOf(win), type: (members.find((p) => p.id === win) || {}).type || 'name' };
           logAdd({ how, item: it.name, value: it.value, to: win, toName: nameOf(win), rolls, rank });
