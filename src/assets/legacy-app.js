@@ -3348,7 +3348,11 @@ h("div",{style:lab},"Storico"),
 st.log.length===0&&h("div",{className:"text-xs text-slate-500"},"Ancora niente."),
 st.log.slice(0,25).map(e=>h("div",{key:e.id,className:"text-[11px] text-slate-300"},fmt(e.at)+" · "+e.item+(e.how==="aggiunto"||e.how==="eliminato"?"":" → "+nm(e))+" · "+howTxt(e)+" · "+e.by))))
 }
-function MmLootRoot({view,onGo}){const room=mmRoom();return i.jsx(MmLootPage,{room,view,onGo},(room||"uff")+(view||""))}
+// Se la pagina va in errore non resta tutto bianco: si vede cosa e' successo (e si puo' mandare a chi gestisce il sito).
+class MmErrBox extends Se.Component{constructor(p){super(p);this.state={err:null}}static getDerivedStateFromError(e){return{err:e}}componentDidCatch(e){try{console.error("Errore pagina",e)}catch(_){}}
+render(){const e=this.state.err;if(!e)return this.props.children;const msg=String((e&&e.message)||e),st=String((e&&e.stack)||"").split("\n").slice(0,4).join(" | ").slice(0,400);
+return i.jsxs("div",{style:{border:"2px solid #ef4444",borderRadius:"14px",padding:"12px",background:"rgba(127,29,29,0.25)",display:"flex",flexDirection:"column",gap:"8px"},children:[i.jsx("div",{className:"text-sm font-bold text-red-200",children:"⚠ Qualcosa è andato storto in questa pagina"}),i.jsx("div",{className:"text-[11px] text-slate-300",children:"Prova a ricaricare. Se succede ancora, manda al master questo testo (e dimmi che dispositivo e browser usi):"}),i.jsx("div",{className:"text-[10px] text-slate-200",style:{wordBreak:"break-word",fontFamily:"monospace",background:"rgba(0,0,0,0.35)",padding:"6px",borderRadius:"8px"},children:msg+" — "+st+" — "+(typeof navigator!=="undefined"?navigator.userAgent:"")}),i.jsx("button",{onClick:()=>{try{location.reload()}catch(_){}},className:"px-3 py-2 rounded-lg text-xs font-bold cursor-pointer border bg-amber-500 text-slate-950 border-amber-300/40",style:{alignSelf:"flex-start"},children:"↻ Ricarica la pagina"})]})}}
+function MmLootRoot({view,onGo}){const room=mmRoom();return i.jsx(MmErrBox,{children:i.jsx(MmLootPage,{room,view,onGo},(room||"uff")+(view||""))},(room||"uff")+(view||""))}
 
 function MmBoardRoot(){const room=mmRoom();return i.jsx(MmBoardPage,{room},room||"uff")}
 function mmBoardApi(method,query,body,room){const rm=room===void 0?mmRoom():room;query=(query||"")+(rm?((query||"").indexOf("?")>=0?"&":"?")+"room="+rm:"");
