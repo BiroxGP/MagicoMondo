@@ -669,7 +669,7 @@ async function main(req, res) {
       const st = await loadChest();
       const canShare = !!(me.master || (me.pgId && st.sharers.includes(me.pgId)));
       const by = me.master ? 'Master' : me.name || 'Giocatore';
-      // le priorità le vede solo chi gestisce la spartizione o il diretto interessato
+      // le priorità le vede solo il master o il diretto interessato (gli utenti ★ no)
       const view = () => {
         const prefs = {};
         const prefSet = {};
@@ -679,7 +679,7 @@ async function main(req, res) {
           const e = (st.prefs || {})[p.id];
           prefSet[p.id] = !!e;
           prefOpen[p.id] = live.filter((id) => !e || (!e.order.includes(id) && !e.no.includes(id))).length;
-          if (e && (canShare || (me.pgId && me.pgId === p.id))) prefs[p.id] = e;
+          if (e && (me.master || (me.pgId && me.pgId === p.id))) prefs[p.id] = e;
         }
         return { ...st, prefs, prefSet, prefOpen };
       };
@@ -989,7 +989,7 @@ async function main(req, res) {
       if (action === 'chestPrefs') {
         const pid = String(body.person || '');
         if (!st.people.some((x) => x.id === pid && x.share !== false)) return res.status(404).json({ error: 'not_found' });
-        if (!canShare && !(me.pgId && me.pgId === pid)) return res.status(403).json({ error: 'forbidden' });
+        if (!me.master && !(me.pgId && me.pgId === pid)) return res.status(403).json({ error: 'forbidden' });
         const live = new Set(st.items.filter((x) => x.where === 'spartizione').map((x) => x.id));
         const order = [];
         for (const id of (Array.isArray(body.order) ? body.order : []).slice(0, 300).map(String)) {
