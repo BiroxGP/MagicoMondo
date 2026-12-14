@@ -162,7 +162,7 @@ async function pgPasswordOk(rec, password) {
 // ---- Cassa comune e spartizione del bottino ----
 // Un solo record per stanza: oggetti (in cassa / in spartizione / di qualcuno), gruppo di persone
 // (PG ufficiali, PNG della lavagna o nomi liberi), utenti abilitati alla spartizione, punteggi e storico.
-const GRADES = { normale: 1, incantato: 2, magico: 3, 'artefatto minore': 5, 'artefatto maggiore': 8 };
+const GRADES = { normale: 1, incantato: 1, magico: 3, 'artefatto minore': 5, 'artefatto maggiore': 8 };
 const W_KEYS = ['kind', 'skill', 'mv', 'bil', 'ibv', 'dfb', 'cri', 'damage', 'type', 'ocvBonus', 'dcvBonus', 'notes'];
 const PERSON_TYPES = new Set(['pg', 'npc', 'name']);
 const rid = (p) => p + crypto.randomBytes(5).toString('hex');
