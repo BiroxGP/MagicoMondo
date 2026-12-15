@@ -22,11 +22,25 @@ const loadNotes = (key) => {
     return [];
   }
 };
-const saveNotes = (key, list) => {
+const BY_KEY = "mm_map_by";
+// identificativo casuale di questo dispositivo: serve solo a riconoscere le note che hai scritto tu
+const getDev = () => {
   try {
-    localStorage.setItem(key, JSON.stringify(list));
+    let d = localStorage.getItem("mm_map_dev");
+    if (!d) {
+      d = "d" + Math.random().toString(36).slice(2, 12) + Date.now().toString(36);
+      localStorage.setItem("mm_map_dev", d);
+    }
+    return d;
   } catch {
-    /* spazio finito o archivio bloccato: le note restano solo finché la pagina è aperta */
+    return "d" + Math.random().toString(36).slice(2, 14);
+  }
+};
+const getBy = () => {
+  try {
+    return localStorage.getItem(BY_KEY) || "";
+  } catch {
+    return "";
   }
 };
 
@@ -62,10 +76,10 @@ export default function MmMapPage({ api, room, React }) {
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [nat, setNat] = useState(null);
   const [view, setView] = useState({ x: 0, y: 0, k: 1 });
-  const [map, setMap] = useState({ here: null, points: [], rev: -1 });
+  const [map, setMap] = useState({ here: null, points: [], notes: [], rev: -1 });
   const [token, setToken] = useState("");
   const [master, setMaster] = useState(false);
-  const [notes, setNotes] = useState(() => loadNotes(noteKey));
+  const [dev] = useState(getDev);
   const [sel, setSel] = useState(null); // { kind: 'here' | 'pt' | 'note', id }
   const [edit, setEdit] = useState(null); // modulo aperto
   const [mode, setMode] = useState(null); // { t: 'here' | 'pt' | 'note' | 'move', kind?, id? }
@@ -80,6 +94,7 @@ export default function MmMapPage({ api, room, React }) {
   // su telefono (o riquadro stretto) la barra degli strumenti usa solo le icone
   const narrow = size.w > 0 && size.w < 560;
   const L = (icon, text) => (narrow ? icon : icon + " " + text);
+  const notes = map.notes || [];
   const fitK = nat && size.w ? Math.min(size.w / nat.w, size.h / nat.h) : 1;
   const clampView = (v) => {
     const k = Math.min(fitK * 12, Math.max(fitK * 0.8, v.k));
@@ -150,11 +165,13 @@ export default function MmMapPage({ api, room, React }) {
     if (e === "bad_password") return "Password master non corretta.";
     if (e === "no_master") return "La password master non è impostata sul server.";
     if (e === "rate_limited") return "Troppe richieste, aspetta un attimo.";
+    if (e === "too_many_notes") return "Ci sono troppe note: elimina le tue vecchie prima di aggiungerne.";
+    if (e === "not_yours") return "Questa nota l'ha scritta un altro: la può cambiare solo chi l'ha messa o il master.";
     if (e === "network") return "Server non raggiungibile. Riprova.";
     return "Errore del server" + (r && r.status ? " (" + r.status + ")" : "") + ".";
   };
   const fetchMap = (tk) =>
-    api("POST", "", { action: "mapGet", ...(tk ? { token: tk } : {}) }, room).then((r) => {
+    api("POST", "", { action: "mapGet", dev, ...(tk ? { token: tk } : {}) }, room).then((r) => {
       if (r.ok && r.data && r.data.map) {
         setMap((m) => (m.rev === r.data.map.rev ? m : r.data.map));
         setMaster(!!r.data.master);
@@ -169,7 +186,16 @@ export default function MmMapPage({ api, room, React }) {
       tk = "";
     }
     setToken(tk);
-    fetchMap(tk);
+    fetchMap(tk).then(async () => {
+      const old = loadNotes(noteKey);
+      if (!old.length) return;
+      for (const n of old) await noteCall("add", { ...n, id: "", by: getBy() }, "");
+      try {
+        localStorage.removeItem(noteKey);
+      } catch {
+        /* resta dov'è */
+      }
+    });
     const t = setInterval(() => {
       if (!document.hidden) fetchMap(tk);
     }, 20000);
@@ -178,7 +204,7 @@ export default function MmMapPage({ api, room, React }) {
   const saveMap = (next) => {
     setBusy(true);
     setMsg("");
-    return api("POST", "", { action: "mapSet", token, here: next.here, points: next.points }, room).then((r) => {
+    return api("POST", "", { action: "mapSet", dev, token, here: next.here, points: next.points }, room).then((r) => {
       setBusy(false);
       if (r.ok && r.data && r.data.map) {
         setMap(r.data.map);
@@ -187,6 +213,21 @@ export default function MmMapPage({ api, room, React }) {
       if (r.status === 403) setMaster(false);
       setMsg(errText(r));
       return false;
+    });
+  };
+  // le note sono per tutti: aggiungi, cambia, togli (le tue, o tutte se sei il master)
+  const noteCall = (op, note, tk) => {
+    const t = tk === undefined ? token : tk;
+    setBusy(true);
+    setMsg("");
+    return api("POST", "", { action: "mapNote", op, dev, ...(t ? { token: t } : {}), note }, room).then((r) => {
+      setBusy(false);
+      if (r.ok && r.data && r.data.map) {
+        setMap(r.data.map);
+        return r;
+      }
+      setMsg(errText(r));
+      return null;
     });
   };
   const doLogin = () => {
@@ -220,11 +261,7 @@ export default function MmMapPage({ api, room, React }) {
     const n = notes.find((x) => x.id === s.id);
     return n ? { ...n, kind: "note" } : null;
   };
-  const canEdit = (kind) => kind === "note" || master;
-  const setNotesSave = (l) => {
-    setNotes(l);
-    saveNotes(noteKey, l);
-  };
+  const canEdit = (kind, p) => (kind === "note" ? !!(p && p.mine) : master);
 
   const onTap = (px, py) => {
     const { nat: n, view: v, mode: m } = R.current;
@@ -244,7 +281,7 @@ export default function MmMapPage({ api, room, React }) {
       saveMap({ here, points: map.points }).then((ok) => ok && setSel({ kind: "here", id: here.id }));
     } else if (m.t === "pt" || m.t === "note") {
       setSel(null);
-      setEdit({ kind: m.t, isNew: true, id: "", label: "", note: "", color: m.t === "note" ? NOTE_COLOR : "#f59e0b", ...pos });
+      setEdit({ kind: m.t, isNew: true, id: "", label: "", note: "", by: getBy(), color: m.t === "note" ? NOTE_COLOR : "#f59e0b", ...pos });
     } else if (m.t === "move") {
       moveTo(m.kind, m.id, pos);
     }
@@ -254,7 +291,10 @@ export default function MmMapPage({ api, room, React }) {
       if (map.here) saveMap({ here: { ...map.here, ...pos }, points: map.points });
     } else if (kind === "pt") {
       saveMap({ here: map.here, points: map.points.map((p) => (p.id === id ? { ...p, ...pos } : p)) });
-    } else setNotesSave(notes.map((p) => (p.id === id ? { ...p, ...pos } : p)));
+    } else {
+      const n = notes.find((p) => p.id === id);
+      if (n) noteCall("update", { id, ...pos });
+    }
     setSel({ kind, id });
   };
   const saveEdit = () => {
@@ -283,9 +323,21 @@ export default function MmMapPage({ api, room, React }) {
         }
       });
     } else {
-      setNotesSave(e.isNew ? [...notes, pin] : notes.map((p) => (p.id === pin.id ? pin : p)));
-      setEdit(null);
-      setSel({ kind: "note", id: pin.id });
+      const by = (e.by || "").trim().slice(0, 24);
+      try {
+        localStorage.setItem(BY_KEY, by);
+      } catch {
+        /* la firma non verrà ricordata */
+      }
+      noteCall(e.isNew ? "add" : "update", { ...pin, id: e.isNew ? "" : pin.id, by }).then((r) => {
+        if (!r) return;
+        setEdit(null);
+        if (e.isNew) {
+          const mine = r.data.map.notes.filter((n) => n.mine && n.x === pin.x && n.y === pin.y && n.label === label && n.note === note);
+          setSel(mine.length ? { kind: "note", id: mine[mine.length - 1].id } : null);
+        } else setSel({ kind: "note", id: pin.id });
+      });
+      return;
     }
     setMsg("");
   };
@@ -294,7 +346,7 @@ export default function MmMapPage({ api, room, React }) {
     setSel(null);
     if (p.kind === "here") saveMap({ here: null, points: map.points });
     else if (p.kind === "pt") saveMap({ here: map.here, points: map.points.filter((x) => x.id !== p.id) });
-    else setNotesSave(notes.filter((x) => x.id !== p.id));
+    else noteCall("del", { id: p.id });
   };
 
   // ---- gesti: un dito trascina, due dita zoomano ----
@@ -375,9 +427,9 @@ export default function MmMapPage({ api, room, React }) {
       : mode.t === "pt"
         ? "Tocca la mappa dove mettere il punto"
         : mode.t === "note"
-          ? "Tocca la mappa dove mettere la tua nota"
+          ? "Tocca la mappa dove mettere la nota"
           : "Tocca la mappa dove spostarlo");
-  const kindName = (k) => (k === "here" ? "Siamo qui" : k === "pt" ? "Punto della mappa" : "Nota personale (solo tua)");
+  const kindName = (k) => (k === "here" ? "Siamo qui" : k === "pt" ? "Punto della mappa" : "Nota");
 
   const pinEl = (p) => {
     const sx = view.x + p.x * (nat ? nat.w : 0) * view.k;
@@ -457,16 +509,16 @@ export default function MmMapPage({ api, room, React }) {
         <button type="button" style={btn} disabled={!map.here} onClick={() => map.here && (flyTo(map.here, 2.5), setSel({ kind: "here", id: map.here.id }))} title="Vai a dove siete">{L("🚩", "Dove siamo")}</button>
         <button type="button" style={list ? btnOn : btn} onClick={() => setList(!list)} title="Elenco dei punti">{L("📋", "Elenco")}</button>
         <button type="button" style={showPts ? btnOn : btn} onClick={() => setShowPts(!showPts)} title="Mostra o nascondi i punti del master">{L("📍", "Punti")}</button>
-        <button type="button" style={showNotes ? btnOn : btn} onClick={() => setShowNotes(!showNotes)} title="Mostra o nascondi le tue note">{L("✎", "Mie note")}</button>
+        <button type="button" style={showNotes ? btnOn : btn} onClick={() => setShowNotes(!showNotes)} title="Mostra o nascondi le note">{L("✎", "Note")}</button>
         <span style={{ flex: 1 }} />
-        <button type="button" style={mode && mode.t === "note" ? btnOn : btn} onClick={() => { setEdit(null); setMode(mode && mode.t === "note" ? null : { t: "note" }); }} title="Una nota solo tua, resta su questo dispositivo">{narrow ? "＋ Nota" : "＋ Nota mia"}</button>
+        <button type="button" style={mode && mode.t === "note" ? btnOn : btn} onClick={() => { setEdit(null); setMode(mode && mode.t === "note" ? null : { t: "note" }); }} title="Una nota sulla mappa: la vedono tutti">＋ Nota</button>
         {master ? (
           <>
             <button type="button" style={mode && mode.t === "here" ? btnOn : btn} onClick={() => { setEdit(null); setMode(mode && mode.t === "here" ? null : { t: "here" }); }}>{narrow ? "🚩 Siamo qui" : "🚩 Metti «Siamo qui»"}</button>
             <button type="button" style={mode && mode.t === "pt" ? btnOn : btn} onClick={() => { setEdit(null); setMode(mode && mode.t === "pt" ? null : { t: "pt" }); }} title="Un punto che vedono tutti">{narrow ? "＋ Punto" : "＋ Punto per tutti"}</button>
           </>
         ) : (
-          <button type="button" style={login ? btnOn : btn} onClick={() => setLogin(!login)} title="Il master può segnare dove siete e mettere punti per tutti">{narrow ? "🔑 Master" : "🔑 Sono il master"}</button>
+          <button type="button" style={login ? btnOn : btn} onClick={() => setLogin(!login)} title="Il master può segnare dove siete e mettere i punti">{narrow ? "🔑 Master" : "🔑 Sono il master"}</button>
         )}
       </div>
       {login && !master && (
@@ -508,7 +560,7 @@ export default function MmMapPage({ api, room, React }) {
         {list && (
           <div data-ui="1" style={{ position: "absolute", top: 8, left: 8, bottom: 8, width: 230, maxWidth: "70%", zIndex: 25, background: "rgba(15,23,42,.96)", border: "1px solid #475569", borderRadius: 10, padding: 8, overflowY: "auto", color: "#e2e8f0", fontSize: 12 }}>
             <div style={{ fontWeight: 800, color: "#fcd34d", marginBottom: 4 }}>Punti sulla mappa</div>
-            {!map.here && map.points.length === 0 && notes.length === 0 && <div style={{ color: "#94a3b8" }}>Ancora niente: il master segna dove siete, e tu puoi aggiungere note.</div>}
+            {!map.here && map.points.length === 0 && notes.length === 0 && <div style={{ color: "#94a3b8" }}>Ancora niente: il master segna dove siete, e chiunque può aggiungere note.</div>}
             {pins.length > 0 &&
               [...(map.here ? [{ ...map.here, kind: "here" }] : []), ...map.points.map((p) => ({ ...p, kind: "pt" })), ...notes.map((p) => ({ ...p, kind: "note" }))].map((p) => (
                 <button
@@ -519,7 +571,7 @@ export default function MmMapPage({ api, room, React }) {
                 >
                   <span style={{ width: 12, height: 12, borderRadius: p.kind === "note" ? 3 : "50%", background: p.kind === "here" ? "#ef4444" : p.color, flexShrink: 0 }} />
                   <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.label || (p.kind === "here" ? "Siamo qui" : p.note || "Senza titolo")}</span>
-                  {p.kind === "note" && <span style={{ marginLeft: "auto", color: "#7dd3fc", fontSize: 10 }}>mia</span>}
+                  {p.kind === "note" && p.mine && <span style={{ marginLeft: "auto", color: "#7dd3fc", fontSize: 10 }}>mia</span>}
                 </button>
               ))}
           </div>
@@ -535,6 +587,12 @@ export default function MmMapPage({ api, room, React }) {
               Nota
               <textarea value={edit.note} maxLength={400} rows={3} placeholder="Appunti, cosa è successo qui, chi c'è…" onChange={(e) => setEdit({ ...edit, note: e.target.value })} style={{ ...field, resize: "vertical" }} />
             </label>
+            {edit.kind === "note" && (
+              <label style={{ display: "block", fontSize: 11, fontWeight: 700, marginBottom: 6 }}>
+                Firma (facoltativa)
+                <input type="text" value={edit.by || ""} maxLength={24} placeholder="Il tuo nome o quello del PG" onChange={(e) => setEdit({ ...edit, by: e.target.value })} style={field} />
+              </label>
+            )}
             {edit.kind !== "here" && (
               <div style={{ display: "flex", gap: 6, marginBottom: 8, flexWrap: "wrap" }}>
                 {COLORS.map((c) => (
@@ -557,10 +615,11 @@ export default function MmMapPage({ api, room, React }) {
             </div>
             {selPin.note && <div style={{ fontSize: 13, marginTop: 6, whiteSpace: "pre-wrap" }}>{selPin.note}</div>}
             {!selPin.note && <div style={{ fontSize: 12, marginTop: 6, color: "#64748b" }}>Nessuna nota.</div>}
+            {selPin.kind === "note" && selPin.by && <div style={{ fontSize: 11, marginTop: 4, color: "#64748b" }}>— {selPin.by}</div>}
             <div style={{ display: "flex", gap: 6, marginTop: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
-              {canEdit(selPin.kind) && (
+              {canEdit(selPin.kind, selPin) && (
                 <>
-                  <button type="button" style={{ ...btn, background: "#e2e8f0", color: "#0f172a", borderColor: "#94a3b8" }} onClick={() => setEdit({ kind: selPin.kind, isNew: false, id: selPin.id, x: selPin.x, y: selPin.y, label: selPin.label || "", note: selPin.note || "", color: selPin.color || "#f59e0b" })}>✎ Modifica</button>
+                  <button type="button" style={{ ...btn, background: "#e2e8f0", color: "#0f172a", borderColor: "#94a3b8" }} onClick={() => setEdit({ kind: selPin.kind, isNew: false, id: selPin.id, x: selPin.x, y: selPin.y, label: selPin.label || "", note: selPin.note || "", by: selPin.by || "", color: selPin.color || "#f59e0b" })}>✎ Modifica</button>
                   <button type="button" style={{ ...btn, background: "#e2e8f0", color: "#0f172a", borderColor: "#94a3b8" }} onClick={() => setMode({ t: "move", kind: selPin.kind, id: selPin.id })}>↔ Sposta</button>
                   <button type="button" style={{ ...btn, background: "#fee2e2", color: "#b91c1c", borderColor: "#fca5a5" }} onClick={() => remove(selPin)}>✕ Elimina</button>
                 </>
@@ -571,7 +630,7 @@ export default function MmMapPage({ api, room, React }) {
         )}
       </div>
       {!narrow && <div style={{ fontSize: 11, color: "#64748b", marginTop: 6 }}>
-        Trascina per spostarti, rotella o due dita per ingrandire. «Siamo qui» e i punti li mette il master e li vedono tutti; le note personali restano solo su questo dispositivo.
+        Trascina per spostarti, rotella o due dita per ingrandire. «Siamo qui» e i punti li mette il master; le note le può aggiungere chiunque. Tutti vedono tutto; ognuno cambia solo le sue note, il master tutte.
       </div>}
     </div>
   );

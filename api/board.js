@@ -196,6 +196,8 @@ function creditOwner(st, person, m) {
 }
 // Mappa del mondo: dove siamo e i punti segnati dal master (coordinate da 0 a 1 sull'immagine)
 const MAX_MAP_POINTS = 80;
+const MAX_MAP_NOTES = 150;
+const MAX_NOTES_PER_DEVICE = 40;
 function cleanMap(src) {
   const s = src && typeof src === 'object' ? src : {};
   const c01 = (v) => Math.round(Math.min(1, Math.max(0, Number(v) || 0)) * 10000) / 10000;
@@ -210,11 +212,18 @@ function cleanMap(src) {
       color: COLOR_RE.test(String(o.color || '')) ? String(o.color) : '#f59e0b',
     };
   };
+  // le note le scrive chiunque: ognuna ricorda il dispositivo che l'ha messa (dev) e la firma (by)
+  const note = (p) => ({ ...pin(p), by: text(p && p.by, 24).trim(), dev: ID_RE.test(String((p && p.dev) || '')) ? String(p.dev) : '', at: Number(p && p.at) || 0 });
   return {
     rev: Number(s.rev) || 0,
     here: s.here && typeof s.here === 'object' ? pin(s.here) : null,
     points: (Array.isArray(s.points) ? s.points : []).slice(0, MAX_MAP_POINTS).map(pin),
+    notes: (Array.isArray(s.notes) ? s.notes : []).slice(0, MAX_MAP_NOTES).map(note),
   };
+}
+// a chi guarda non si mandano gli identificativi dei dispositivi: solo se la nota è sua (o se è il master)
+function viewMap(map, dev, master) {
+  return { ...map, notes: map.notes.map(({ dev: d, ...n }) => ({ ...n, mine: !!master || (!!dev && d === dev) })) };
 }
 async function loadMap() {
   try {
@@ -693,17 +702,43 @@ async function main(req, res) {
     }
 
     // ---- mappa del mondo: la vedono tutti, la modifica solo il master ----
-    if (action === 'mapGet' || action === 'mapSet') {
+    if (action === 'mapGet' || action === 'mapSet' || action === 'mapNote') {
       const master = await isMaster(body.token);
+      const dev = ID_RE.test(String(body.dev || '')) ? String(body.dev) : '';
       let map = await loadMap();
       if (action === 'mapSet') {
         if (!master) return res.status(403).json({ error: 'not_master' });
-        const next = cleanMap({ here: body.here, points: body.points });
+        const next = cleanMap({ here: body.here, points: body.points, notes: map.notes });
         next.rev = map.rev + 1;
         await kSet(K().MAP, JSON.stringify(next));
         map = next;
       }
-      return res.status(200).json({ ok: true, map, master });
+      if (action === 'mapNote') {
+        // note per tutti: le aggiunge chiunque, le cambia o toglie chi le ha scritte (o il master)
+        const op = String(body.op || '');
+        const src = body.note && typeof body.note === 'object' ? body.note : {};
+        const id = String(src.id || '');
+        const at = map.notes.findIndex((n) => n.id === id);
+        if (op === 'add') {
+          if (!dev) return res.status(400).json({ error: 'bad_request' });
+          if (map.notes.length >= MAX_MAP_NOTES || map.notes.filter((n) => n.dev === dev).length >= MAX_NOTES_PER_DEVICE) return res.status(400).json({ error: 'too_many_notes' });
+          const n = cleanMap({ notes: [{ ...src, id: '', dev, at: Date.now() }] }).notes[0];
+          if (!n.label && !n.note) return res.status(400).json({ error: 'bad_request' });
+          map.notes.push(n);
+        } else if (op === 'update' || op === 'del') {
+          if (at < 0) return res.status(404).json({ error: 'not_found' });
+          if (!master && !(dev && map.notes[at].dev === dev)) return res.status(403).json({ error: 'not_yours' });
+          if (op === 'del') map.notes.splice(at, 1);
+          else {
+            const n = cleanMap({ notes: [{ ...map.notes[at], ...src, id, dev: map.notes[at].dev, at: map.notes[at].at }] }).notes[0];
+            if (!n.label && !n.note) return res.status(400).json({ error: 'bad_request' });
+            map.notes[at] = n;
+          }
+        } else return res.status(400).json({ error: 'bad_request' });
+        map.rev += 1;
+        await kSet(K().MAP, JSON.stringify(map));
+      }
+      return res.status(200).json({ ok: true, map: viewMap(map, dev, master), master });
     }
 
     // ---- cassa comune e spartizione: master (token) oppure un giocatore con la password del suo PG ----
