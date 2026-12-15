@@ -1020,6 +1020,11 @@ async function main(req, res) {
           if (!cands.length) break;
           const min = Math.min(...cands.map(score));
           let pool = cands.filter((id) => score(id) === min);
+          // il d20 serve solo tra chi vuole lo stesso oggetto: chi a pari punteggio punta a un altro oggetto non tira
+          if (pool.length > 1) {
+            const target = free(pool[0]);
+            pool = pool.filter((id) => free(id) === target);
+          }
           const how = cands.length === 1 ? 'solo' : pool.length === 1 ? 'punteggio' : 'd20';
           const rolls = [];
           while (pool.length > 1) {
