@@ -533,7 +533,10 @@ i.jsx("h2",{className:"text-xs font-bold uppercase tracking-wider text-slate-950
 function mmSaveHooks(h){try{localStorage.setItem("mm_discord_hooks",JSON.stringify(h))}catch(e){}}
 function mmHookFor(id){const h=mmHooks();return(id&&h[id])||h.default||""}
 function mmRoll(n){const a=new Uint32Array(1);crypto.getRandomValues(a);return a[0]%n+1}
-function mmSendDiscord(url,payload){
+// anti doppio tiro: dopo un invio, i click sui tasti nei 700 ms successivi (doppio tocco, Invio tenuto premuto, click fantasma) vengono ignorati
+let mmLastSend=0;
+if(typeof document!=="undefined"&&!window.__mmNoDup){window.__mmNoDup=1;document.addEventListener("click",e=>{if(Date.now()-mmLastSend<700&&e.target&&e.target.closest&&e.target.closest("button")){mmLastSend=Date.now();e.stopPropagation();e.preventDefault()}},!0)}
+function mmSendDiscord(url,payload){mmLastSend=Date.now();
 if(String(payload.content||"").indexOf("🎲")<0)payload={...payload,content:"🎲 "+(payload.content||"")};
 if(mmTest()){if(!mmTestDiscord())return Promise.resolve({ok:false,reason:"Area di prova: tiro non inviato a Discord."});payload={...payload,content:"🧪 PROVA · "+payload.content}}
 if(!url)return fetch("/api/roll",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)}).then(r=>r.ok?{ok:true}:{ok:false,reason:r.status===503||r.status===404?"Canale del gruppo non ancora configurato: risultato solo a schermo.":r.status===429?"Troppi tiri in poco tempo, aspetta un attimo.":"Invio al canale non riuscito ("+r.status+")."}).catch(()=>({ok:false,reason:"Invio al canale non riuscito (rete)."}));
