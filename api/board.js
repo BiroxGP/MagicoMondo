@@ -26,6 +26,7 @@ const roomKeys = (prefix) => ({
   LOCK: prefix + 'board_lock',
   NPC: prefix + 'board_npcs',
   CHEST: prefix + 'chest',
+  MAP: prefix + 'map',
 });
 const ROOMS = { official: roomKeys('mm:'), prova: roomKeys('mm:prova_') };
 const roomCtx = new AsyncLocalStorage();
@@ -192,6 +193,36 @@ function creditOwner(st, person, m) {
     id: rid('it_'), name: 'Monete', kind: 'denaro', grade: 'normale', value: 0, desc: '', powerName: '', power: '', w: null, p: null, qty: null, herb: null,
     m: { ...m }, where: 'owner', owner: { id: person.id, name: person.name, type: person.type }, onSheet: false, at: Date.now(),
   });
+}
+// Mappa del mondo: dove siamo e i punti segnati dal master (coordinate da 0 a 1 sull'immagine)
+const MAX_MAP_POINTS = 80;
+function cleanMap(src) {
+  const s = src && typeof src === 'object' ? src : {};
+  const c01 = (v) => Math.round(Math.min(1, Math.max(0, Number(v) || 0)) * 10000) / 10000;
+  const pin = (p) => {
+    const o = p && typeof p === 'object' ? p : {};
+    return {
+      id: ID_RE.test(String(o.id || '')) ? String(o.id) : rid('m_'),
+      x: c01(o.x),
+      y: c01(o.y),
+      label: text(o.label, 40).trim(),
+      note: text(o.note, 400).trim(),
+      color: COLOR_RE.test(String(o.color || '')) ? String(o.color) : '#f59e0b',
+    };
+  };
+  return {
+    rev: Number(s.rev) || 0,
+    here: s.here && typeof s.here === 'object' ? pin(s.here) : null,
+    points: (Array.isArray(s.points) ? s.points : []).slice(0, MAX_MAP_POINTS).map(pin),
+  };
+}
+async function loadMap() {
+  try {
+    const raw = await kGet(K().MAP);
+    return cleanMap(raw ? JSON.parse(raw) : null);
+  } catch {
+    return cleanMap(null);
+  }
 }
 async function loadChest() {
   let st = null;
@@ -659,6 +690,20 @@ async function main(req, res) {
       await kSet(K().LOCK, JSON.stringify({ token, at: Date.now() }));
       await kSet(K().LIVE, String(Date.now()));
       return res.status(200).json({ token });
+    }
+
+    // ---- mappa del mondo: la vedono tutti, la modifica solo il master ----
+    if (action === 'mapGet' || action === 'mapSet') {
+      const master = await isMaster(body.token);
+      let map = await loadMap();
+      if (action === 'mapSet') {
+        if (!master) return res.status(403).json({ error: 'not_master' });
+        const next = cleanMap({ here: body.here, points: body.points });
+        next.rev = map.rev + 1;
+        await kSet(K().MAP, JSON.stringify(next));
+        map = next;
+      }
+      return res.status(200).json({ ok: true, map, master });
     }
 
     // ---- cassa comune e spartizione: master (token) oppure un giocatore con la password del suo PG ----

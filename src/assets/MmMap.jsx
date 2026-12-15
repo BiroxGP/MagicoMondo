@@ -1,0 +1,578 @@
+/** @jsxRuntime classic */
+/** @jsx h */
+/** @jsxFrag Fragment */
+// Mappa del Magico Mondo: zoom e trascinamento, «Siamo qui», punti condivisi (li mette il master)
+// e note personali (restano su questo dispositivo). Le coordinate sono da 0 a 1 sull'immagine.
+
+// React e i suoi elementi arrivano dal programma principale (una seconda copia di React non funzionerebbe).
+let ReactRef = null;
+const h = (...a) => ReactRef.createElement(...a);
+const Fragment = Symbol.for("react.fragment");
+
+const SRC = "/images/mappa_magico_mondo.jpg";
+const COLORS = ["#ef4444", "#f59e0b", "#22c55e", "#3b82f6", "#a855f7", "#ec4899", "#0f172a"];
+const NOTE_COLOR = "#0ea5e9";
+
+const rnd = () => Math.random().toString(36).slice(2, 8);
+const loadNotes = (key) => {
+  try {
+    const a = JSON.parse(localStorage.getItem(key) || "[]");
+    return Array.isArray(a) ? a : [];
+  } catch {
+    return [];
+  }
+};
+const saveNotes = (key, list) => {
+  try {
+    localStorage.setItem(key, JSON.stringify(list));
+  } catch {
+    /* spazio finito o archivio bloccato: le note restano solo finché la pagina è aperta */
+  }
+};
+
+const btn = {
+  padding: "6px 10px",
+  borderRadius: "8px",
+  border: "1px solid #475569",
+  background: "#1e293b",
+  color: "#fcd34d",
+  fontSize: "12px",
+  fontWeight: 700,
+  cursor: "pointer",
+  whiteSpace: "nowrap",
+};
+const btnOn = { ...btn, background: "#f59e0b", color: "#0f172a", borderColor: "#f59e0b" };
+const field = {
+  width: "100%",
+  padding: "6px 8px",
+  borderRadius: "6px",
+  border: "1px solid #94a3b8",
+  background: "#fff",
+  color: "#0f172a",
+  fontSize: "13px",
+};
+
+// I hook arrivano dal React del programma principale (`React`): una seconda copia di React qui dentro non funzionerebbe.
+export default function MmMapPage({ api, room, React }) {
+  ReactRef = React;
+  const { useEffect, useRef, useState } = React;
+  const tkKey = "mm_board_token" + (room ? "_" + room : "");
+  const noteKey = "mm_map_notes" + (room ? "_" + room : "");
+  const box = useRef(null);
+  const [size, setSize] = useState({ w: 0, h: 0 });
+  const [nat, setNat] = useState(null);
+  const [view, setView] = useState({ x: 0, y: 0, k: 1 });
+  const [map, setMap] = useState({ here: null, points: [], rev: -1 });
+  const [token, setToken] = useState("");
+  const [master, setMaster] = useState(false);
+  const [notes, setNotes] = useState(() => loadNotes(noteKey));
+  const [sel, setSel] = useState(null); // { kind: 'here' | 'pt' | 'note', id }
+  const [edit, setEdit] = useState(null); // modulo aperto
+  const [mode, setMode] = useState(null); // { t: 'here' | 'pt' | 'note' | 'move', kind?, id? }
+  const [showPts, setShowPts] = useState(true);
+  const [showNotes, setShowNotes] = useState(true);
+  const [list, setList] = useState(false);
+  const [login, setLogin] = useState(false);
+  const [pw, setPw] = useState("");
+  const [msg, setMsg] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  // su telefono (o riquadro stretto) la barra degli strumenti usa solo le icone
+  const narrow = size.w > 0 && size.w < 560;
+  const L = (icon, text) => (narrow ? icon : icon + " " + text);
+  const fitK = nat && size.w ? Math.min(size.w / nat.w, size.h / nat.h) : 1;
+  const clampView = (v) => {
+    const k = Math.min(fitK * 12, Math.max(fitK * 0.8, v.k));
+    const iw = (nat ? nat.w : 1) * k;
+    const ih = (nat ? nat.h : 1) * k;
+    const mx = size.w * 0.25;
+    const my = size.h * 0.25;
+    return { k, x: Math.min(size.w - mx, Math.max(mx - iw, v.x)), y: Math.min(size.h - my, Math.max(my - ih, v.y)) };
+  };
+  const R = useRef({});
+  R.current = { size, nat, fitK, clampView, view, mode, master };
+  const touched = useRef(false);
+  const ptrs = useRef(new Map());
+  const drag = useRef(null);
+  const pinch = useRef(null);
+
+  const fit = () => {
+    if (!nat || !size.w) return;
+    const k = fitK;
+    setView({ k, x: (size.w - nat.w * k) / 2, y: (size.h - nat.h * k) / 2 });
+  };
+  // misura il riquadro (cambia anche girando il telefono)
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return undefined;
+    const upd = () => setSize({ w: el.clientWidth, h: el.clientHeight });
+    upd();
+    const ro = new ResizeObserver(upd);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  // finché non si è toccata la mappa resta adattata alla pagina
+  useEffect(() => {
+    if (!touched.current) fit();
+  }, [nat, size.w, size.h]);
+  // rotella del mouse: zoom sul punto sotto il cursore (serve un ascoltatore non passivo)
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return undefined;
+    const onWheel = (e) => {
+      e.preventDefault();
+      const r = el.getBoundingClientRect();
+      zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-e.deltaY * 0.0015));
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, []);
+
+  const zoomAt = (cx, cy, f) => {
+    touched.current = true;
+    setView((v) => {
+      const nk = Math.min(R.current.fitK * 12, Math.max(R.current.fitK * 0.8, v.k * f));
+      return R.current.clampView({ k: nk, x: cx - ((cx - v.x) * nk) / v.k, y: cy - ((cy - v.y) * nk) / v.k });
+    });
+  };
+  const zoomBtn = (f) => zoomAt(size.w / 2, size.h / 2, f);
+  const flyTo = (m, minZoom) => {
+    if (!nat) return;
+    touched.current = true;
+    const k = Math.max(view.k, fitK * (minZoom || 2));
+    setView(clampView({ k, x: size.w / 2 - m.x * nat.w * k, y: size.h / 2 - m.y * nat.h * k }));
+  };
+
+  // ---- server ----
+  const errText = (r) => {
+    const e = r && r.data && r.data.error;
+    if (e === "not_master") return "La sessione master è scaduta: rientra come master.";
+    if (e === "bad_password") return "Password master non corretta.";
+    if (e === "no_master") return "La password master non è impostata sul server.";
+    if (e === "rate_limited") return "Troppe richieste, aspetta un attimo.";
+    if (e === "network") return "Server non raggiungibile. Riprova.";
+    return "Errore del server" + (r && r.status ? " (" + r.status + ")" : "") + ".";
+  };
+  const fetchMap = (tk) =>
+    api("POST", "", { action: "mapGet", ...(tk ? { token: tk } : {}) }, room).then((r) => {
+      if (r.ok && r.data && r.data.map) {
+        setMap((m) => (m.rev === r.data.map.rev ? m : r.data.map));
+        setMaster(!!r.data.master);
+      }
+      return r;
+    });
+  useEffect(() => {
+    let tk = "";
+    try {
+      tk = sessionStorage.getItem(tkKey) || "";
+    } catch {
+      tk = "";
+    }
+    setToken(tk);
+    fetchMap(tk);
+    const t = setInterval(() => {
+      if (!document.hidden) fetchMap(tk);
+    }, 20000);
+    return () => clearInterval(t);
+  }, []);
+  const saveMap = (next) => {
+    setBusy(true);
+    setMsg("");
+    return api("POST", "", { action: "mapSet", token, here: next.here, points: next.points }, room).then((r) => {
+      setBusy(false);
+      if (r.ok && r.data && r.data.map) {
+        setMap(r.data.map);
+        return true;
+      }
+      if (r.status === 403) setMaster(false);
+      setMsg(errText(r));
+      return false;
+    });
+  };
+  const doLogin = () => {
+    if (!pw) return;
+    setBusy(true);
+    setMsg("");
+    api("POST", "", { action: "login", password: pw }, room).then((r) => {
+      setBusy(false);
+      if (r.ok && r.data && r.data.token) {
+        try {
+          sessionStorage.setItem(tkKey, r.data.token);
+        } catch {
+          /* niente sessionStorage: resta valido solo per questa pagina */
+        }
+        setToken(r.data.token);
+        setPw("");
+        setLogin(false);
+        fetchMap(r.data.token);
+      } else setMsg(errText(r));
+    });
+  };
+
+  // ---- contenuto dei segnaposto ----
+  const pinOf = (s) => {
+    if (!s) return null;
+    if (s.kind === "here") return map.here ? { ...map.here, kind: "here" } : null;
+    if (s.kind === "pt") {
+      const p = map.points.find((x) => x.id === s.id);
+      return p ? { ...p, kind: "pt" } : null;
+    }
+    const n = notes.find((x) => x.id === s.id);
+    return n ? { ...n, kind: "note" } : null;
+  };
+  const canEdit = (kind) => kind === "note" || master;
+  const setNotesSave = (l) => {
+    setNotes(l);
+    saveNotes(noteKey, l);
+  };
+
+  const onTap = (px, py) => {
+    const { nat: n, view: v, mode: m } = R.current;
+    if (!n) return;
+    const x = (px - v.x) / (n.w * v.k);
+    const y = (py - v.y) / (n.h * v.k);
+    if (x < 0 || x > 1 || y < 0 || y > 1) return;
+    const pos = { x: Math.round(x * 10000) / 10000, y: Math.round(y * 10000) / 10000 };
+    if (!m) {
+      setSel(null);
+      setEdit(null);
+      return;
+    }
+    setMode(null);
+    if (m.t === "here") {
+      const here = { id: map.here ? map.here.id : "m_" + rnd(), label: map.here ? map.here.label : "", note: map.here ? map.here.note : "", color: "#ef4444", ...pos };
+      saveMap({ here, points: map.points }).then((ok) => ok && setSel({ kind: "here", id: here.id }));
+    } else if (m.t === "pt" || m.t === "note") {
+      setSel(null);
+      setEdit({ kind: m.t, isNew: true, id: "", label: "", note: "", color: m.t === "note" ? NOTE_COLOR : "#f59e0b", ...pos });
+    } else if (m.t === "move") {
+      moveTo(m.kind, m.id, pos);
+    }
+  };
+  const moveTo = (kind, id, pos) => {
+    if (kind === "here") {
+      if (map.here) saveMap({ here: { ...map.here, ...pos }, points: map.points });
+    } else if (kind === "pt") {
+      saveMap({ here: map.here, points: map.points.map((p) => (p.id === id ? { ...p, ...pos } : p)) });
+    } else setNotesSave(notes.map((p) => (p.id === id ? { ...p, ...pos } : p)));
+    setSel({ kind, id });
+  };
+  const saveEdit = () => {
+    const e = edit;
+    if (!e) return;
+    const label = e.label.trim().slice(0, 40);
+    const note = e.note.trim().slice(0, 400);
+    if (e.kind !== "here" && !label && !note) {
+      setMsg("Scrivi almeno un titolo o una nota.");
+      return;
+    }
+    const pin = { id: e.id || (e.kind === "note" ? "n_" : "m_") + rnd(), x: e.x, y: e.y, label, note, color: e.color };
+    if (e.kind === "here") {
+      saveMap({ here: pin, points: map.points }).then((ok) => {
+        if (ok) {
+          setEdit(null);
+          setSel({ kind: "here", id: pin.id });
+        }
+      });
+    } else if (e.kind === "pt") {
+      const points = e.isNew ? [...map.points, pin] : map.points.map((p) => (p.id === pin.id ? pin : p));
+      saveMap({ here: map.here, points }).then((ok) => {
+        if (ok) {
+          setEdit(null);
+          setSel({ kind: "pt", id: pin.id });
+        }
+      });
+    } else {
+      setNotesSave(e.isNew ? [...notes, pin] : notes.map((p) => (p.id === pin.id ? pin : p)));
+      setEdit(null);
+      setSel({ kind: "note", id: pin.id });
+    }
+    setMsg("");
+  };
+  const remove = (p) => {
+    if (!confirm("Eliminare «" + (p.label || (p.kind === "here" ? "Siamo qui" : "questo punto")) + "»?")) return;
+    setSel(null);
+    if (p.kind === "here") saveMap({ here: null, points: map.points });
+    else if (p.kind === "pt") saveMap({ here: map.here, points: map.points.filter((x) => x.id !== p.id) });
+    else setNotesSave(notes.filter((x) => x.id !== p.id));
+  };
+
+  // ---- gesti: un dito trascina, due dita zoomano ----
+  const down = (e) => {
+    if (e.target.closest && e.target.closest("[data-ui]")) return;
+    const el = box.current;
+    try {
+      el.setPointerCapture(e.pointerId);
+    } catch {
+      /* il puntatore non è più attivo: si prosegue senza cattura */
+    }
+    const r = el.getBoundingClientRect();
+    ptrs.current.set(e.pointerId, { x: e.clientX - r.left, y: e.clientY - r.top });
+    const pts = [...ptrs.current.values()];
+    const v = R.current.view;
+    if (pts.length === 1) {
+      drag.current = { sx: pts[0].x, sy: pts[0].y, vx: v.x, vy: v.y, moved: false };
+    } else if (pts.length === 2) {
+      const [a, b] = pts;
+      pinch.current = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, v: { ...v } };
+      if (drag.current) drag.current.moved = true;
+    }
+  };
+  const move = (e) => {
+    if (!ptrs.current.has(e.pointerId)) return;
+    const r = box.current.getBoundingClientRect();
+    ptrs.current.set(e.pointerId, { x: e.clientX - r.left, y: e.clientY - r.top });
+    const pts = [...ptrs.current.values()];
+    const { clampView: cv, fitK: fk } = R.current;
+    if (pts.length >= 2 && pinch.current) {
+      touched.current = true;
+      const [a, b] = pts;
+      const p = pinch.current;
+      const d = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+      const mx = (a.x + b.x) / 2;
+      const my = (a.y + b.y) / 2;
+      const nk = Math.min(fk * 12, Math.max(fk * 0.8, (p.v.k * d) / p.d));
+      setView(cv({ k: nk, x: mx - ((p.mx - p.v.x) * nk) / p.v.k, y: my - ((p.my - p.v.y) * nk) / p.v.k }));
+    } else if (pts.length === 1 && drag.current) {
+      const g = drag.current;
+      const dx = pts[0].x - g.sx;
+      const dy = pts[0].y - g.sy;
+      if (!g.moved && Math.hypot(dx, dy) > 5) g.moved = true;
+      if (g.moved) {
+        touched.current = true;
+        setView((v) => cv({ ...v, x: g.vx + dx, y: g.vy + dy }));
+      }
+    }
+  };
+  const up = (e) => {
+    const p = ptrs.current.get(e.pointerId);
+    if (!p) return;
+    ptrs.current.delete(e.pointerId);
+    const g = drag.current;
+    if (ptrs.current.size === 0) {
+      if (g && !g.moved && e.type === "pointerup") onTap(p.x, p.y);
+      drag.current = null;
+      pinch.current = null;
+    } else if (ptrs.current.size === 1) {
+      // dopo lo zoom a due dita il dito rimasto riparte da qui senza saltare
+      const [rest] = [...ptrs.current.values()];
+      drag.current = { sx: rest.x, sy: rest.y, vx: R.current.view.x, vy: R.current.view.y, moved: true };
+      pinch.current = null;
+    }
+  };
+
+  // ---- cosa si disegna ----
+  const pins = [];
+  if (map.here) pins.push({ ...map.here, kind: "here" });
+  if (showPts) map.points.forEach((p) => pins.push({ ...p, kind: "pt" }));
+  if (showNotes) notes.forEach((p) => pins.push({ ...p, kind: "note" }));
+  const labelsOn = view.k >= fitK * 1.5;
+  const selPin = pinOf(sel);
+  const hint =
+    mode &&
+    (mode.t === "here"
+      ? "Tocca la mappa dove vi trovate adesso"
+      : mode.t === "pt"
+        ? "Tocca la mappa dove mettere il punto"
+        : mode.t === "note"
+          ? "Tocca la mappa dove mettere la tua nota"
+          : "Tocca la mappa dove spostarlo");
+  const kindName = (k) => (k === "here" ? "Siamo qui" : k === "pt" ? "Punto della mappa" : "Nota personale (solo tua)");
+
+  const pinEl = (p) => {
+    const sx = view.x + p.x * (nat ? nat.w : 0) * view.k;
+    const sy = view.y + p.y * (nat ? nat.h : 0) * view.k;
+    if (sx < -40 || sy < -40 || sx > size.w + 40 || sy > size.h + 40) return null;
+    const on = sel && sel.kind === p.kind && sel.id === p.id;
+    const showLabel = p.kind === "here" || on || labelsOn;
+    const text = p.label || (p.kind === "here" ? "Siamo qui" : "");
+    const shape =
+      p.kind === "here"
+        ? { width: 30, height: 30, borderRadius: "50%", background: "#ef4444", border: "3px solid #fff", color: "#fff", fontSize: 16, animation: "mmPulse 1.6s infinite" }
+        : p.kind === "pt"
+          ? { width: 20, height: 20, borderRadius: "50%", background: p.color, border: "3px solid #fff", color: "#fff", fontSize: 10 }
+          : { width: 20, height: 20, borderRadius: "5px", background: p.color || NOTE_COLOR, border: "2px dashed #fff", color: "#fff", fontSize: 11 };
+    return (
+      <div key={p.kind + p.id} style={{ position: "absolute", left: sx, top: sy, transform: "translate(-50%,-50%)", zIndex: on ? 6 : p.kind === "here" ? 5 : 4 }}>
+        <button
+          type="button"
+          data-ui="1"
+          onClick={() => {
+            if (R.current.mode && R.current.mode.t === "move") return;
+            setEdit(null);
+            setSel({ kind: p.kind, id: p.id });
+          }}
+          title={text || kindName(p.kind)}
+          style={{
+            ...shape,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            cursor: "pointer",
+            padding: 0,
+            boxShadow: on ? "0 0 0 3px #fcd34d, 0 2px 6px rgba(0,0,0,.6)" : "0 2px 6px rgba(0,0,0,.6)",
+            fontWeight: 900,
+          }}
+        >
+          {p.kind === "here" ? "★" : p.kind === "pt" ? "" : "✎"}
+        </button>
+        {showLabel && text && (
+          <div
+            style={{
+              position: "absolute",
+              left: "50%",
+              top: "100%",
+              transform: "translateX(-50%)",
+              marginTop: 2,
+              maxWidth: 150,
+              padding: "1px 6px",
+              borderRadius: 6,
+              background: p.kind === "here" ? "#ef4444" : "rgba(255,255,255,.92)",
+              color: p.kind === "here" ? "#fff" : "#0f172a",
+              border: "1px solid rgba(0,0,0,.35)",
+              fontSize: 11,
+              fontWeight: 800,
+              whiteSpace: "nowrap",
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              pointerEvents: "none",
+            }}
+          >
+            {text}
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  const panel = { position: "absolute", left: 8, right: 8, bottom: 8, zIndex: 20, background: "#fff", color: "#0f172a", borderRadius: 12, padding: 12, boxShadow: "0 4px 18px rgba(0,0,0,.5)", maxWidth: 520, margin: "0 auto", maxHeight: "60%", overflowY: "auto" };
+
+  return (
+    <div style={{ maxWidth: 1100, margin: "0 auto", height: "calc(100dvh - 120px)", minHeight: 420, display: "flex", flexDirection: "column" }}>
+      <style>{"@keyframes mmPulse{0%{box-shadow:0 0 0 0 rgba(239,68,68,.8),0 2px 6px rgba(0,0,0,.6)}70%{box-shadow:0 0 0 14px rgba(239,68,68,0),0 2px 6px rgba(0,0,0,.6)}100%{box-shadow:0 0 0 0 rgba(239,68,68,0),0 2px 6px rgba(0,0,0,.6)}}"}</style>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", marginBottom: 6 }}>
+        <button type="button" style={btn} onClick={() => zoomBtn(1.5)} title="Ingrandisci">＋</button>
+        <button type="button" style={btn} onClick={() => zoomBtn(1 / 1.5)} title="Rimpicciolisci">－</button>
+        <button type="button" style={btn} onClick={() => { touched.current = false; fit(); }} title="Tutta la mappa">{L("⤢", "Tutta")}</button>
+        <button type="button" style={btn} disabled={!map.here} onClick={() => map.here && (flyTo(map.here, 2.5), setSel({ kind: "here", id: map.here.id }))} title="Vai a dove siete">{L("🚩", "Dove siamo")}</button>
+        <button type="button" style={list ? btnOn : btn} onClick={() => setList(!list)} title="Elenco dei punti">{L("📋", "Elenco")}</button>
+        <button type="button" style={showPts ? btnOn : btn} onClick={() => setShowPts(!showPts)} title="Mostra o nascondi i punti del master">{L("📍", "Punti")}</button>
+        <button type="button" style={showNotes ? btnOn : btn} onClick={() => setShowNotes(!showNotes)} title="Mostra o nascondi le tue note">{L("✎", "Mie note")}</button>
+        <span style={{ flex: 1 }} />
+        <button type="button" style={mode && mode.t === "note" ? btnOn : btn} onClick={() => { setEdit(null); setMode(mode && mode.t === "note" ? null : { t: "note" }); }} title="Una nota solo tua, resta su questo dispositivo">{narrow ? "＋ Nota" : "＋ Nota mia"}</button>
+        {master ? (
+          <>
+            <button type="button" style={mode && mode.t === "here" ? btnOn : btn} onClick={() => { setEdit(null); setMode(mode && mode.t === "here" ? null : { t: "here" }); }}>{narrow ? "🚩 Siamo qui" : "🚩 Metti «Siamo qui»"}</button>
+            <button type="button" style={mode && mode.t === "pt" ? btnOn : btn} onClick={() => { setEdit(null); setMode(mode && mode.t === "pt" ? null : { t: "pt" }); }} title="Un punto che vedono tutti">{narrow ? "＋ Punto" : "＋ Punto per tutti"}</button>
+          </>
+        ) : (
+          <button type="button" style={login ? btnOn : btn} onClick={() => setLogin(!login)} title="Il master può segnare dove siete e mettere punti per tutti">{narrow ? "🔑 Master" : "🔑 Sono il master"}</button>
+        )}
+      </div>
+      {login && !master && (
+        <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", marginBottom: 6 }}>
+          <input type="password" value={pw} onChange={(e) => setPw(e.target.value)} onKeyDown={(e) => e.key === "Enter" && doLogin()} placeholder="Password master" style={{ ...field, width: 220 }} />
+          <button type="button" style={btn} onClick={doLogin} disabled={busy}>Entra</button>
+          <span style={{ fontSize: 11, color: "#94a3b8" }}>Entrando qui prendi il posto della sessione master aperta altrove.</span>
+        </div>
+      )}
+      {msg && <div style={{ fontSize: 12, color: "#fca5a5", marginBottom: 6 }}>{msg}</div>}
+      <div
+        ref={box}
+        onPointerDown={down}
+        onPointerMove={move}
+        onPointerUp={up}
+        onPointerCancel={up}
+        onDoubleClick={(e) => {
+          if (e.target.closest && e.target.closest("[data-ui]")) return;
+          const r = box.current.getBoundingClientRect();
+          zoomAt(e.clientX - r.left, e.clientY - r.top, 2);
+        }}
+        style={{ position: "relative", flex: 1, minHeight: 260, overflow: "hidden", borderRadius: 12, border: "2px solid #334155", background: "#0b1220", touchAction: "none", cursor: mode ? "crosshair" : "grab", userSelect: "none" }}
+      >
+        <img
+          src={SRC}
+          alt="Mappa del Magico Mondo"
+          draggable={false}
+          onLoad={(e) => setNat({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
+          style={{ position: "absolute", left: 0, top: 0, width: nat ? nat.w : "auto", height: nat ? nat.h : "auto", maxWidth: "none", transformOrigin: "0 0", transform: `translate(${view.x}px,${view.y}px) scale(${view.k})`, pointerEvents: "none", willChange: "transform", opacity: nat ? 1 : 0 }}
+        />
+        {!nat && <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", color: "#94a3b8", fontSize: 13 }}>Carico la mappa…</div>}
+        {nat && pins.map(pinEl)}
+        {hint && (
+          <div data-ui="1" style={{ position: "absolute", top: 8, left: "50%", transform: "translateX(-50%)", zIndex: 30, background: "#0f172a", color: "#fcd34d", border: "1px solid #f59e0b", borderRadius: 10, padding: "6px 10px", fontSize: 12, fontWeight: 800, display: "flex", gap: 8, alignItems: "center" }}>
+            {hint}
+            <button type="button" style={btn} onClick={() => setMode(null)}>Annulla</button>
+          </div>
+        )}
+        {list && (
+          <div data-ui="1" style={{ position: "absolute", top: 8, left: 8, bottom: 8, width: 230, maxWidth: "70%", zIndex: 25, background: "rgba(15,23,42,.96)", border: "1px solid #475569", borderRadius: 10, padding: 8, overflowY: "auto", color: "#e2e8f0", fontSize: 12 }}>
+            <div style={{ fontWeight: 800, color: "#fcd34d", marginBottom: 4 }}>Punti sulla mappa</div>
+            {!map.here && map.points.length === 0 && notes.length === 0 && <div style={{ color: "#94a3b8" }}>Ancora niente: il master segna dove siete, e tu puoi aggiungere note.</div>}
+            {pins.length > 0 &&
+              [...(map.here ? [{ ...map.here, kind: "here" }] : []), ...map.points.map((p) => ({ ...p, kind: "pt" })), ...notes.map((p) => ({ ...p, kind: "note" }))].map((p) => (
+                <button
+                  key={p.kind + p.id}
+                  type="button"
+                  onClick={() => { flyTo(p, 2.5); setEdit(null); setSel({ kind: p.kind, id: p.id }); }}
+                  style={{ display: "flex", alignItems: "center", gap: 6, width: "100%", textAlign: "left", background: "transparent", border: "none", borderBottom: "1px solid #334155", color: "inherit", padding: "5px 2px", cursor: "pointer" }}
+                >
+                  <span style={{ width: 12, height: 12, borderRadius: p.kind === "note" ? 3 : "50%", background: p.kind === "here" ? "#ef4444" : p.color, flexShrink: 0 }} />
+                  <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.label || (p.kind === "here" ? "Siamo qui" : p.note || "Senza titolo")}</span>
+                  {p.kind === "note" && <span style={{ marginLeft: "auto", color: "#7dd3fc", fontSize: 10 }}>mia</span>}
+                </button>
+              ))}
+          </div>
+        )}
+        {edit && (
+          <div data-ui="1" style={panel}>
+            <div style={{ fontWeight: 800, fontSize: 13, marginBottom: 6 }}>{(edit.isNew ? "Nuovo: " : "Modifica: ") + kindName(edit.kind)}</div>
+            <label style={{ display: "block", fontSize: 11, fontWeight: 700, marginBottom: 6 }}>
+              Titolo
+              <input type="text" value={edit.label} maxLength={40} placeholder={edit.kind === "here" ? "Siamo qui" : "es. Locanda del Gufo"} onChange={(e) => setEdit({ ...edit, label: e.target.value })} style={field} />
+            </label>
+            <label style={{ display: "block", fontSize: 11, fontWeight: 700, marginBottom: 6 }}>
+              Nota
+              <textarea value={edit.note} maxLength={400} rows={3} placeholder="Appunti, cosa è successo qui, chi c'è…" onChange={(e) => setEdit({ ...edit, note: e.target.value })} style={{ ...field, resize: "vertical" }} />
+            </label>
+            {edit.kind !== "here" && (
+              <div style={{ display: "flex", gap: 6, marginBottom: 8, flexWrap: "wrap" }}>
+                {COLORS.map((c) => (
+                  <button key={c} type="button" onClick={() => setEdit({ ...edit, color: c })} aria-label={"Colore " + c} style={{ width: 24, height: 24, borderRadius: "50%", background: c, border: edit.color === c ? "3px solid #0f172a" : "2px solid #cbd5e1", cursor: "pointer", padding: 0 }} />
+                ))}
+              </div>
+            )}
+            <div style={{ display: "flex", gap: 6, justifyContent: "flex-end" }}>
+              <button type="button" style={{ ...btn, background: "#e2e8f0", color: "#0f172a", borderColor: "#94a3b8" }} onClick={() => { setEdit(null); setMsg(""); }}>Annulla</button>
+              <button type="button" style={{ ...btn, background: "#f59e0b", color: "#0f172a", borderColor: "#f59e0b" }} onClick={saveEdit} disabled={busy}>Salva</button>
+            </div>
+          </div>
+        )}
+        {!edit && selPin && (
+          <div data-ui="1" style={panel}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <span style={{ width: 14, height: 14, borderRadius: selPin.kind === "note" ? 3 : "50%", background: selPin.kind === "here" ? "#ef4444" : selPin.color, flexShrink: 0 }} />
+              <strong style={{ fontSize: 14 }}>{selPin.label || (selPin.kind === "here" ? "Siamo qui" : "Senza titolo")}</strong>
+              <span style={{ marginLeft: "auto", fontSize: 10, color: "#64748b", textTransform: "uppercase", fontWeight: 700 }}>{kindName(selPin.kind)}</span>
+            </div>
+            {selPin.note && <div style={{ fontSize: 13, marginTop: 6, whiteSpace: "pre-wrap" }}>{selPin.note}</div>}
+            {!selPin.note && <div style={{ fontSize: 12, marginTop: 6, color: "#64748b" }}>Nessuna nota.</div>}
+            <div style={{ display: "flex", gap: 6, marginTop: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
+              {canEdit(selPin.kind) && (
+                <>
+                  <button type="button" style={{ ...btn, background: "#e2e8f0", color: "#0f172a", borderColor: "#94a3b8" }} onClick={() => setEdit({ kind: selPin.kind, isNew: false, id: selPin.id, x: selPin.x, y: selPin.y, label: selPin.label || "", note: selPin.note || "", color: selPin.color || "#f59e0b" })}>✎ Modifica</button>
+                  <button type="button" style={{ ...btn, background: "#e2e8f0", color: "#0f172a", borderColor: "#94a3b8" }} onClick={() => setMode({ t: "move", kind: selPin.kind, id: selPin.id })}>↔ Sposta</button>
+                  <button type="button" style={{ ...btn, background: "#fee2e2", color: "#b91c1c", borderColor: "#fca5a5" }} onClick={() => remove(selPin)}>✕ Elimina</button>
+                </>
+              )}
+              <button type="button" style={{ ...btn, background: "#e2e8f0", color: "#0f172a", borderColor: "#94a3b8" }} onClick={() => setSel(null)}>Chiudi</button>
+            </div>
+          </div>
+        )}
+      </div>
+      {!narrow && <div style={{ fontSize: 11, color: "#64748b", marginTop: 6 }}>
+        Trascina per spostarti, rotella o due dita per ingrandire. «Siamo qui» e i punti li mette il master e li vedono tutti; le note personali restano solo su questo dispositivo.
+      </div>}
+    </div>
+  );
+}
