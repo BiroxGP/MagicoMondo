@@ -9,7 +9,7 @@ let ReactRef = null;
 const h = (...a) => ReactRef.createElement(...a);
 const Fragment = Symbol.for("react.fragment");
 
-const SRC = "/images/mappa_magico_mondo.jpg";
+const SRC = "/images/mappa_magico_mondo_v2.jpg";
 const COLORS = ["#ef4444", "#f59e0b", "#22c55e", "#3b82f6", "#a855f7", "#ec4899", "#0f172a"];
 const NOTE_COLOR = "#0ea5e9";
 
