@@ -210,6 +210,8 @@ function cleanMap(src) {
       label: text(o.label, 40).trim(),
       note: text(o.note, 400).trim(),
       color: COLOR_RE.test(String(o.color || '')) ? String(o.color) : '#f59e0b',
+      // dimensione del segnaposto in pixel (0 = quella normale)
+      size: Number(o.size) > 0 ? Math.round(Math.min(48, Math.max(6, Number(o.size)))) : 0,
     };
   };
   // le note le scrive chiunque: ognuna ricorda il dispositivo che l'ha messa (dev) e la firma (by)

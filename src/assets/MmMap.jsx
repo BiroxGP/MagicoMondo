@@ -23,6 +23,11 @@ const loadNotes = (key) => {
   }
 };
 const BY_KEY = "mm_map_by";
+// dimensione dei segnaposto (in pixel): ognuno si può rimpicciolire o ingrandire
+const SIZE_MIN = 6;
+const SIZE_MAX = 48;
+const defSize = (kind) => (kind === "here" ? 30 : 20);
+const sizeOf = (p) => Math.min(SIZE_MAX, Math.max(SIZE_MIN, Number(p && p.size) || defSize(p && p.kind)));
 // identificativo casuale di questo dispositivo: serve solo a riconoscere le note che hai scritto tu
 const getDev = () => {
   try {
@@ -277,11 +282,11 @@ export default function MmMapPage({ api, room, React }) {
     }
     setMode(null);
     if (m.t === "here") {
-      const here = { id: map.here ? map.here.id : "m_" + rnd(), label: map.here ? map.here.label : "", note: map.here ? map.here.note : "", color: "#ef4444", ...pos };
+      const here = { id: map.here ? map.here.id : "m_" + rnd(), label: map.here ? map.here.label : "", note: map.here ? map.here.note : "", color: "#ef4444", size: map.here ? map.here.size : 0, ...pos };
       saveMap({ here, points: map.points }).then((ok) => ok && setSel({ kind: "here", id: here.id }));
     } else if (m.t === "pt" || m.t === "note") {
       setSel(null);
-      setEdit({ kind: m.t, isNew: true, id: "", label: "", note: "", by: getBy(), color: m.t === "note" ? NOTE_COLOR : "#f59e0b", ...pos });
+      setEdit({ kind: m.t, isNew: true, id: "", label: "", note: "", by: getBy(), size: defSize(m.t), color: m.t === "note" ? NOTE_COLOR : "#f59e0b", ...pos });
     } else if (m.t === "move") {
       moveTo(m.kind, m.id, pos);
     }
@@ -306,7 +311,7 @@ export default function MmMapPage({ api, room, React }) {
       setMsg("Scrivi almeno un titolo o una nota.");
       return;
     }
-    const pin = { id: e.id || (e.kind === "note" ? "n_" : "m_") + rnd(), x: e.x, y: e.y, label, note, color: e.color };
+    const pin = { id: e.id || (e.kind === "note" ? "n_" : "m_") + rnd(), x: e.x, y: e.y, label, note, color: e.color, size: e.size === defSize(e.kind) ? 0 : e.size };
     if (e.kind === "here") {
       saveMap({ here: pin, points: map.points }).then((ok) => {
         if (ok) {
@@ -438,12 +443,15 @@ export default function MmMapPage({ api, room, React }) {
     const on = sel && sel.kind === p.kind && sel.id === p.id;
     const showLabel = p.kind === "here" || on || labelsOn;
     const text = p.label || (p.kind === "here" ? "Siamo qui" : "");
+    const sz = sizeOf(p);
+    const bw = sz < 10 ? 1 : sz < 16 ? 2 : 3;
+    const hit = Math.max(26, sz); // l'area da toccare resta comoda anche se il punto è piccolissimo
     const shape =
       p.kind === "here"
-        ? { width: 30, height: 30, borderRadius: "50%", background: "#ef4444", border: "3px solid #fff", color: "#fff", fontSize: 16, animation: "mmPulse 1.6s infinite" }
+        ? { width: sz, height: sz, borderRadius: "50%", background: "#ef4444", border: bw + "px solid #fff", color: "#fff", fontSize: Math.round(sz * 0.53), animation: "mmPulse 1.6s infinite" }
         : p.kind === "pt"
-          ? { width: 20, height: 20, borderRadius: "50%", background: p.color, border: "3px solid #fff", color: "#fff", fontSize: 10 }
-          : { width: 20, height: 20, borderRadius: "5px", background: p.color || NOTE_COLOR, border: "2px dashed #fff", color: "#fff", fontSize: 11 };
+          ? { width: sz, height: sz, borderRadius: "50%", background: p.color, border: bw + "px solid #fff", color: "#fff", fontSize: Math.round(sz * 0.5) }
+          : { width: sz, height: sz, borderRadius: Math.max(2, Math.round(sz / 4)), background: p.color || NOTE_COLOR, border: bw + "px dashed #fff", color: "#fff", fontSize: Math.round(sz * 0.55) };
     return (
       <div key={p.kind + p.id} style={{ position: "absolute", left: sx, top: sy, transform: "translate(-50%,-50%)", zIndex: on ? 6 : p.kind === "here" ? 5 : 4 }}>
         <button
@@ -455,18 +463,22 @@ export default function MmMapPage({ api, room, React }) {
             setSel({ kind: p.kind, id: p.id });
           }}
           title={text || kindName(p.kind)}
-          style={{
-            ...shape,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            cursor: "pointer",
-            padding: 0,
-            boxShadow: on ? "0 0 0 3px #fcd34d, 0 2px 6px rgba(0,0,0,.6)" : "0 2px 6px rgba(0,0,0,.6)",
-            fontWeight: 900,
-          }}
+          style={{ width: hit, height: hit, display: "flex", alignItems: "center", justifyContent: "center", background: "transparent", border: "none", padding: 0, cursor: "pointer" }}
         >
-          {p.kind === "here" ? "★" : p.kind === "pt" ? "" : "✎"}
+          <span
+            style={{
+              ...shape,
+              boxSizing: "border-box",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              boxShadow: on ? "0 0 0 3px #fcd34d, 0 2px 6px rgba(0,0,0,.6)" : sz < 12 ? "0 1px 3px rgba(0,0,0,.6)" : "0 2px 6px rgba(0,0,0,.6)",
+              fontWeight: 900,
+              lineHeight: 1,
+            }}
+          >
+            {p.kind === "here" ? (sz >= 14 ? "★" : "") : p.kind === "pt" ? "" : sz >= 14 ? "✎" : ""}
+          </span>
         </button>
         {showLabel && text && (
           <div
@@ -593,6 +605,13 @@ export default function MmMapPage({ api, room, React }) {
                 <input type="text" value={edit.by || ""} maxLength={24} placeholder="Il tuo nome o quello del PG" onChange={(e) => setEdit({ ...edit, by: e.target.value })} style={field} />
               </label>
             )}
+            <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 11, fontWeight: 700, marginBottom: 8 }}>
+              Dimensione
+              <input type="range" min={SIZE_MIN} max={SIZE_MAX} value={edit.size || defSize(edit.kind)} onChange={(e) => setEdit({ ...edit, size: Number(e.target.value) })} style={{ flex: 1 }} />
+              <span style={{ width: SIZE_MAX, height: SIZE_MAX, display: "flex", alignItems: "center", justifyContent: "center" }}>
+                <span style={{ width: edit.size || defSize(edit.kind), height: edit.size || defSize(edit.kind), borderRadius: edit.kind === "note" ? 4 : "50%", background: edit.kind === "here" ? "#ef4444" : edit.color, border: "2px solid #fff", boxShadow: "0 0 0 1px #64748b" }} />
+              </span>
+            </label>
             {edit.kind !== "here" && (
               <div style={{ display: "flex", gap: 6, marginBottom: 8, flexWrap: "wrap" }}>
                 {COLORS.map((c) => (
@@ -619,7 +638,7 @@ export default function MmMapPage({ api, room, React }) {
             <div style={{ display: "flex", gap: 6, marginTop: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
               {canEdit(selPin.kind, selPin) && (
                 <>
-                  <button type="button" style={{ ...btn, background: "#e2e8f0", color: "#0f172a", borderColor: "#94a3b8" }} onClick={() => setEdit({ kind: selPin.kind, isNew: false, id: selPin.id, x: selPin.x, y: selPin.y, label: selPin.label || "", note: selPin.note || "", by: selPin.by || "", color: selPin.color || "#f59e0b" })}>✎ Modifica</button>
+                  <button type="button" style={{ ...btn, background: "#e2e8f0", color: "#0f172a", borderColor: "#94a3b8" }} onClick={() => setEdit({ kind: selPin.kind, isNew: false, id: selPin.id, x: selPin.x, y: selPin.y, label: selPin.label || "", note: selPin.note || "", by: selPin.by || "", size: sizeOf(selPin), color: selPin.color || "#f59e0b" })}>✎ Modifica</button>
                   <button type="button" style={{ ...btn, background: "#e2e8f0", color: "#0f172a", borderColor: "#94a3b8" }} onClick={() => setMode({ t: "move", kind: selPin.kind, id: selPin.id })}>↔ Sposta</button>
                   <button type="button" style={{ ...btn, background: "#fee2e2", color: "#b91c1c", borderColor: "#fca5a5" }} onClick={() => remove(selPin)}>✕ Elimina</button>
                 </>
