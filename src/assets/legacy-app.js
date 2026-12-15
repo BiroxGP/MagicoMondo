@@ -739,7 +739,7 @@ head=fields.length>9?[...fields.slice(0,8),{name:"Altri attacchi",value:fields.s
 if(dcvMal&&list.length>1)head.push({name:"DCV in questo round",value:signed(dcvMal+dcvPlus),inline:!1});
 const kinds=list.map(x=>vals[x.key].kind);
 setSt("Invio a Discord...");
-mmSendDiscord(mmHookFor(o.id),{username:nm,content:"**"+nm+"** attacca"+(back?" alle spalle":"")+(list.length>1?(set&&set.name?" con **"+set.name+"**":"")+" ("+list.length+" tiri)":" con **"+list[0].name+"**")+"\n🎲 "+list.map(x=>"**"+vals[x.key].r+"** ("+(x.ranged?"su "+mmFmt(x.ocv)+" "+vals[x.key].short:"OCV "+mmFmt(x.ocv))+")").join(" · "),embeds:[{color:kinds.includes("crit")?16766720:kinds.includes("fumble")?10038562:3447003,fields:head.slice(0,10)}]}).then(r=>setSt(r.ok?"Inviato su Discord ✓":r.reason))},
+mmSendDiscord(mmHookFor(o.id),{username:nm,content:"**"+nm+"** attacca"+(back?" alle spalle":"")+(list.length>1?(set?" · stile **"+(set.name||"senza nome")+"**":"")+" ("+list.length+" tiri)":" con **"+list[0].name+"**"+(set?" · stile **"+(set.name||"senza nome")+"**":""))+"\n🎲 "+list.map(x=>"**"+vals[x.key].r+"** ("+(x.ranged?"su "+mmFmt(x.ocv)+" "+vals[x.key].short:"OCV "+mmFmt(x.ocv))+")").join(" · "),embeds:[{color:kinds.includes("crit")?16766720:kinds.includes("fumble")?10038562:3447003,fields:head.slice(0,10)}]}).then(r=>setSt(r.ok?"Inviato su Discord ✓":r.reason))},
 rollOne=x=>{const v=one(x);setRes(m=>({...m,[x.key]:v}));setMarks(m=>({...m,[x.key]:!1}));autoX([x],{[x.key]:v});send([x],{[x.key]:v})},
 rollAll=()=>{const vals={};for(const x of seq)vals[x.key]=one(x);setRes(vals);setMarks({});autoX(seq,vals);send(seq,vals)},
 mark=(x,on)=>{onChange(mmSkillAddX(o,x.row.skill,on?1:-1));setMarks(m=>({...m,[x.key]:on}))},
