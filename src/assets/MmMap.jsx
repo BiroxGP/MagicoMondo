@@ -80,6 +80,30 @@ export default function MmMapPage({ api, room, React }) {
   const tkKey = "mm_board_token" + (room ? "_" + room : "");
   const noteKey = "mm_map_notes" + (room ? "_" + room : "");
   const box = useRef(null);
+  const root = useRef(null);
+  const [pageH, setPageH] = useState(0); // altezza esatta che resta sotto la testata (0 = non ancora misurata)
+  // La pagina riempie esattamente lo schermo sotto la testata: niente scorrimento, così la barra
+  // dei pulsanti non finisce mai sotto la testata fissa (succede nell'app, dove cambiano barre e margini).
+  useEffect(() => {
+    const calc = () => {
+      if (!root.current) return;
+      if (window.scrollY) window.scrollTo(0, 0);
+      const vh = (window.visualViewport && window.visualViewport.height) || window.innerHeight;
+      const top = root.current.getBoundingClientRect().top;
+      setPageH(Math.max(420, Math.floor(vh - top - 12)));
+    };
+    calc();
+    const t = setTimeout(calc, 300);
+    window.addEventListener("resize", calc);
+    if (window.visualViewport) window.visualViewport.addEventListener("resize", calc);
+    window.addEventListener("orientationchange", calc);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener("resize", calc);
+      if (window.visualViewport) window.visualViewport.removeEventListener("resize", calc);
+      window.removeEventListener("orientationchange", calc);
+    };
+  }, []);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [nat, setNat] = useState(null);
   const [view, setView] = useState({ x: 0, y: 0, k: 1 });
@@ -530,7 +554,7 @@ export default function MmMapPage({ api, room, React }) {
   const panel = { position: "absolute", left: 8, right: 8, bottom: 8, zIndex: 20, background: "#fff", color: "#0f172a", borderRadius: 12, padding: 12, boxShadow: "0 4px 18px rgba(0,0,0,.5)", maxWidth: 520, margin: "0 auto", maxHeight: "60%", overflowY: "auto" };
 
   return (
-    <div style={{ maxWidth: 1100, margin: "0 auto", height: "calc(100dvh - 120px)", minHeight: 420, display: "flex", flexDirection: "column" }}>
+    <div ref={root} style={{ maxWidth: 1100, margin: "0 auto", height: pageH ? pageH : "calc(100dvh - 120px)", minHeight: 420, display: "flex", flexDirection: "column" }}>
       <style>{"@keyframes mmPulse{0%{box-shadow:0 0 0 0 rgba(239,68,68,.8),0 2px 6px rgba(0,0,0,.6)}70%{box-shadow:0 0 0 14px rgba(239,68,68,0),0 2px 6px rgba(0,0,0,.6)}100%{box-shadow:0 0 0 0 rgba(239,68,68,0),0 2px 6px rgba(0,0,0,.6)}}"}</style>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", marginBottom: 6 }}>
         <button type="button" style={btn} onClick={() => zoomBtn(1.5)} title="Ingrandisci">＋</button>
