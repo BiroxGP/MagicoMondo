@@ -1475,6 +1475,36 @@ i.jsx("button",{type:"button",className:"mms-b",style:{width:"32px",padding:"5px
 i.jsx("strong",{style:{width:"20px",textAlign:"center",fontSize:"14px"},children:value}),
 i.jsx("button",{type:"button",className:"mms-b",style:{width:"32px",padding:"5px 0"},disabled:disabled||value>=max,onClick:()=>onChange(value+1),"aria-label":label+": più",children:"+"})]})
 }
+// «?» della Magia nel Riepilogo: come si lancia, cosa fanno i raise
+function MmMagicHelp({character:o,onClose}){
+const h=(t,p,...c)=>c.length?i.jsxs(t,{...p,children:c}):i.jsx(t,p||{}),
+fl=mmMaxRaises(o,"mistico"),es=mmMaxRaises(o,"magico"),
+sec=t=>h("div",{className:"mms-ms",style:{margin:"10px 0 2px"}},t),
+p=(...c)=>h("div",{style:{fontSize:"12px",lineHeight:1.45}},...c),
+li=(b,t)=>h("div",{key:b,style:{fontSize:"12px",lineHeight:1.45,display:"flex",gap:"8px",padding:"2px 0",borderBottom:"1px solid #e2e8f0"}},h("strong",{style:{minWidth:"92px",flexShrink:0}},b),h("span",{style:{flex:1}},t)),
+raises=[["Portata","+50% / +75% / +100% alla portata dell'incantesimo (1, 2 o 3 raise)."],["Area","+50% / +75% / +100% all'area d'effetto."],["Durata","+50% / +75% / +100% alla durata: la durata tirata o scritta viene moltiplicata."],["Potenza","+15% / +25% / +33% a danni, cure e bonus dell'incantesimo (Magia maligna arrotonda per eccesso)."],["Costo","−1 punto magia per ogni raise: il costo non scende sotto 1."],["Violenza","−2 al tiro salvezza del bersaglio per ogni raise (se l'incantesimo ha un TS)."],["Bersagli","+1 bersaglio per ogni raise: solo per gli incantesimi che colpiscono più bersagli."],["Assetto","+1 alla tua DCV per ogni raise, mentre lanci."],["Quiete","2 raise: lanci senza voce o senza gesti; 3 raise: senza voce e senza gesti."]];
+return h("div",{className:"mms-ov",onClick:onClose},h("div",{className:"mms-dlg",style:{maxWidth:"500px",gap:"4px",maxHeight:"88vh",overflowY:"auto"},onClick:e=>e.stopPropagation()},
+h("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"center",gap:"8px"}},h("strong",{style:{fontSize:"15px"}},"🔮 Come funziona la magia"),h("button",{type:"button","data-nav":"1",className:"mms-b",onClick:onClose},"Chiudi")),
+sec("Come si lancia un incantesimo"),
+p("Con «✨ Lancia un incantesimo» scegli uno spell che hai imparato (Pagina 7 — Magia), la modalità e i raise, poi l'app tira il d20."),
+li("Il tiro","d20 uguale o sotto la soglia. Soglia = Roll Mistico (Flusso) o Roll Magico (Essenza) − livello dello spell − 2 per ogni raise pagato − malus ferite + talenti + modificatori."),
+li("Esito","1 = successo critico. 20 = insuccesso critico (con 3 o più raise è una Tragedia). Il fumble lo gestisce il master al tavolo."),
+li("Punti magia","Si scalano sempre al lancio, riuscito o no: costo = livello dello spell, meno i raise Costo (minimo 1). Con la Maestria attiva non costa nulla."),
+li("Spell più alto","Puoi lanciare uno spell di un livello sopra il tuo se lo hai imparato: 3 raise obbligati e, se il tiro fallisce, è fumble."),
+sec("Modalità di lancio"),
+li("Normale","Ha la sua durata; se il testo non la scrive, 3d6 round."),
+li("Concentrazione","Una sola per volta: se un nuovo lancio riesce, la precedente termina."),
+li("Instant","Lo lanci subito, nel tuo turno o in quello di un altro. Massimo uno per turno (la metamagia ne concede uno in più)."),
+li("Immediato","Cure, danni, analisi: succede e basta, non ha durata né 3d6 round."),
+sec("Raise"),
+p("Un raise è uno sforzo in più: costa −2 al tiro e dà un bonus allo spell. Al massimo 3 raise dello stesso tipo. In tutto se ne possono usare 3, oltre se la classe lo permette (Potenza mistica/magica) e con i «raise gratis» (RG), che non pesano sul tiro."),
+p("Il tuo PG: fino a "+fl+" raise sugli spell di Flusso e fino a "+es+" su quelli di Essenza (più i gratis che aggiungi nel lancio)."),
+...raises.map(r=>li(r[0],r[1])),
+sec("Altri bonus che l'app aggiunge da sola"),
+p("Incantatore provetto e Magia preferita: +1 al tiro. Portata magica: +33% portata. Maestria degli spazi: +25% area. Elementalista: +20% danni elementali. Furia magica: +10% in tabella critici. Compaiono nel riepilogo del lancio e su Discord."),
+sec("Dopo il lancio"),
+p("Il risultato, i punti magia rimasti, la durata e i raise usati vanno su Discord. «✨ Applica l'effetto ai bersagli» mette bonus e malus dello spell come effetti temporanei; i round si contano a mano.")))
+}
 function MmCastModal({character:o,magic,pools,people,onLoadPeople,onCommit,onCast,onEludere,onEffect,onHeal,onClose}){
 const known=mmKnownSpells(o),[pick,setPick]=Se.useState(null),[q,setQ]=Se.useState(""),entry=pick&&known.find(x=>x.sp.id===pick),
 head=title=>i.jsxs("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"center",gap:"8px"},children:[i.jsx("strong",{style:{fontSize:"14px"},children:title}),i.jsx("button",{type:"button","data-nav":"1",className:"mms-b",onClick:onClose,children:"Chiudi"})]}),
@@ -2122,7 +2152,7 @@ outRows.length>0&&i.jsx("button",{type:"button","data-nav":"1",className:"mms-b"
 open.out&&outRows.map(combat).map(sumRow)]})),
 card("Movimento",i.jsx("div",{className:"mms-g",children:moves.map(s=>tile(s))})),
 i.jsxs("div",{className:"mms-card magic",children:[
-i.jsx("div",{className:"mms-mh",children:"🔮 Magia e poteri ✨"}),
+i.jsxs("div",{className:"mms-mh",style:{display:"flex",alignItems:"center",justifyContent:"space-between",gap:"8px"},children:["🔮 Magia e poteri ✨",i.jsx("button",{type:"button","data-nav":"1",className:"mms-b",style:{padding:"0 8px",minWidth:"26px"},title:"Come funziona la magia e cosa danno i raise agli spell","aria-label":"Come funziona la magia",onClick:()=>setRoll({t:"mhelp"}),children:"?"})]}),
 mmKnownSpells(o).length>0&&i.jsx("button",{type:"button",className:"mmc-cast",onClick:()=>setRoll({t:"cast"}),children:"✨ Lancia un incantesimo"}),
 o.concentration&&i.jsxs("div",{className:"mmc-conc",children:[i.jsxs("span",{style:{flex:1,minWidth:0},children:["🧘 Concentrazione: ",i.jsx("strong",{children:o.concentration.name}),i.jsx("div",{className:"mms-note",children:"Muovi a ½ oppure agisci con −2 senza muovere."})]}),i.jsx("button",{type:"button",className:"mms-b",onClick:endConc,children:"Termina"})]}),
 i.jsx("div",{className:"mms-g wide",children:[...magic.map(s=>tile(s,{dice:()=>setRoll({t:"gen",cfg:{title:s.label,baseLabel:"Roll",formula:s.label,base:s.base,fx:mmR2(s.total-s.base),fxLabel:mmFxWhy(s),canRaise:!0,noFree:!0,maxRaises:mmMaxRaises(o,s.key==="rollMagico"?"magico":"mistico"),free:0}})})),tile(cosmo,{dice:genRoll(cosmo)})]}),
@@ -2164,6 +2194,7 @@ i.jsxs("div",{className:"mms-line",style:{borderBottom:0,fontSize:"14px"},childr
 info.note&&i.jsx("div",{className:"mms-note",children:info.note}),
 info.markName&&i.jsxs("div",{style:{display:"flex",alignItems:"center",gap:"8px",borderTop:"1px solid #e2e8f0",paddingTop:"8px"},children:[i.jsx("span",{style:{flex:1,fontWeight:800},children:mmMarkText(o,info.markName)}),i.jsx("button",{className:"mms-b",title:"Togli una X",onClick:()=>d(mmSkillAddX(o,info.markName,-1)),children:"− X"}),i.jsx("button",{className:"mms-b",title:"Segna una X",onClick:()=>d(mmSkillAddX(o,info.markName,1)),children:"＋ X"})]}),
 i.jsxs("div",{style:{display:"flex",gap:"8px"},children:[i.jsx("button",{className:"mms-b go",style:{flex:1},onClick:()=>{openDlg({mods:[{k:info.add,v:""}]});setInfo(null)},children:"＋ Bonus / malus qui"}),i.jsx("button",{"data-nav":"1",className:"mms-b",onClick:()=>setInfo(null),children:"Chiudi"})]})]})}),
+roll&&roll.t==="mhelp"&&i.jsx(MmMagicHelp,{character:o,onClose:close}),
 roll&&roll.t==="cast"&&i.jsx(MmCastModal,{character:o,magic,pools,people,onLoadPeople:loadPeople,onCommit:commit,onCast,onEludere:()=>{const rf=ts.find(s=>s.key==="tsRiflesso");if(rf)genRoll({...rf,label:"Eludere (TS Riflesso)"})()},onEffect:openDlg,onHeal,onClose:close}),
 herbs&&i.jsx(MmHerbModal,{character:o,ene:eo.attributes.ENE,bot:herbBot,people,start:herbs==="cat"?"cat":null,onLoadPeople:loadPeople,onCommit:commit,onSend:onHerbSend,onHeal,onRollPrep:herbRoll,onRollNow:herbNow,onClose:()=>setHerbs(null)}),
 dlg&&i.jsx(MmFxDialog,{init:dlg,groups,people,onClose:()=>setDlg(null),onSave:saveEffect},dlg.id||"new"),

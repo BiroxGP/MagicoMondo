@@ -4,6 +4,8 @@
 // Mappa del Magico Mondo: zoom e trascinamento, «Siamo qui», punti condivisi (li mette il master)
 // e note personali (restano su questo dispositivo). Le coordinate sono da 0 a 1 sull'immagine.
 
+import { PLACES, PLACE_TYPES, searchPlaces } from "./mapPlaces.js";
+
 // React e i suoi elementi arrivano dal programma principale (una seconda copia di React non funzionerebbe).
 let ReactRef = null;
 const h = (...a) => ReactRef.createElement(...a);
@@ -91,6 +93,11 @@ export default function MmMapPage({ api, room, React }) {
   const [showPts, setShowPts] = useState(true);
   const [showNotes, setShowNotes] = useState(true);
   const [list, setList] = useState(false);
+  const [lug, setLug] = useState(false); // pannello «Luoghi»: legenda e ricerca
+  const [pq, setPq] = useState("");
+  const [ptype, setPtype] = useState("");
+  const [focus, setFocus] = useState(null); // luogo trovato con la ricerca
+  const [dots, setDots] = useState(false); // mostra un puntino su tutti i luoghi
   const [login, setLogin] = useState(false);
   const [pw, setPw] = useState("");
   const [msg, setMsg] = useState("");
@@ -162,6 +169,16 @@ export default function MmMapPage({ api, room, React }) {
     const k = Math.max(view.k, fitK * (minZoom || 2));
     setView(clampView({ k, x: size.w / 2 - m.x * nat.w * k, y: size.h / 2 - m.y * nat.h * k }));
   };
+
+  const goPlace = (p) => {
+    setFocus(p);
+    setSel(null);
+    setEdit(null);
+    flyTo(p, 3.5);
+    if (narrow) setLug(false);
+  };
+  const found = searchPlaces(pq, ptype);
+  const typeCol = (t) => (PLACE_TYPES.find((x) => x[0] === t) || [0, 0, "#64748b"])[2];
 
   // ---- server ----
   const errText = (r) => {
@@ -278,6 +295,7 @@ export default function MmMapPage({ api, room, React }) {
     if (!m) {
       setSel(null);
       setEdit(null);
+      setFocus(null);
       return;
     }
     setMode(null);
@@ -519,7 +537,8 @@ export default function MmMapPage({ api, room, React }) {
         <button type="button" style={btn} onClick={() => zoomBtn(1 / 1.5)} title="Rimpicciolisci">－</button>
         <button type="button" style={btn} onClick={() => { touched.current = false; fit(); }} title="Tutta la mappa">{L("⤢", "Tutta")}</button>
         <button type="button" style={btn} disabled={!map.here} onClick={() => map.here && (flyTo(map.here, 2.5), setSel({ kind: "here", id: map.here.id }))} title="Vai a dove siete">{L("🚩", "Dove siamo")}</button>
-        <button type="button" style={list ? btnOn : btn} onClick={() => setList(!list)} title="Elenco dei punti">{L("📋", "Elenco")}</button>
+        <button type="button" style={list ? btnOn : btn} onClick={() => { setList(!list); setLug(false); }} title="Elenco dei punti">{L("📋", "Elenco")}</button>
+        <button type="button" style={lug ? btnOn : btn} onClick={() => { setLug(!lug); setList(false); }} title="Legenda dei luoghi e ricerca">{L("🔎", "Luoghi")}</button>
         <button type="button" style={showPts ? btnOn : btn} onClick={() => setShowPts(!showPts)} title="Mostra o nascondi i punti del master">{L("📍", "Punti")}</button>
         <button type="button" style={showNotes ? btnOn : btn} onClick={() => setShowNotes(!showNotes)} title="Mostra o nascondi le note">{L("✎", "Note")}</button>
         <span style={{ flex: 1 }} />
@@ -562,6 +581,18 @@ export default function MmMapPage({ api, room, React }) {
           style={{ position: "absolute", left: 0, top: 0, width: nat ? nat.w : "auto", height: nat ? nat.h : "auto", maxWidth: "none", transformOrigin: "0 0", transform: `translate(${view.x}px,${view.y}px) scale(${view.k})`, pointerEvents: "none", willChange: "transform", opacity: nat ? 1 : 0 }}
         />
         {!nat && <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", color: "#94a3b8", fontSize: 13 }}>Carico la mappa…</div>}
+        {nat && dots && PLACES.filter((p) => !ptype || p.t === ptype).map((p) => {
+          const sx = view.x + p.x * nat.w * view.k;
+          const sy = view.y + p.y * nat.h * view.k;
+          if (sx < -10 || sy < -10 || sx > size.w + 10 || sy > size.h + 10) return null;
+          return <div key={"d" + p.n} title={p.n} style={{ position: "absolute", left: sx, top: sy, width: 8, height: 8, marginLeft: -4, marginTop: -4, borderRadius: "50%", background: typeCol(p.t), border: "1px solid #fff", boxShadow: "0 0 2px rgba(0,0,0,.8)", pointerEvents: "none", zIndex: 3 }} />;
+        })}
+        {nat && focus && (
+          <div style={{ position: "absolute", left: view.x + focus.x * nat.w * view.k, top: view.y + focus.y * nat.h * view.k, zIndex: 7, pointerEvents: "none" }}>
+            <div style={{ position: "absolute", width: 34, height: 34, marginLeft: -17, marginTop: -17, borderRadius: "50%", border: "3px solid #fcd34d", boxShadow: "0 0 0 2px rgba(15,23,42,.8)", animation: "mmPulse 1.4s infinite" }} />
+            <div style={{ position: "absolute", left: 0, top: 22, transform: "translateX(-50%)", background: "#0f172a", color: "#fcd34d", border: "1px solid #f59e0b", borderRadius: 6, padding: "1px 8px", fontSize: 12, fontWeight: 800, whiteSpace: "nowrap" }}>{focus.n}</div>
+          </div>
+        )}
         {nat && pins.map(pinEl)}
         {hint && (
           <div data-ui="1" style={{ position: "absolute", top: 8, left: "50%", transform: "translateX(-50%)", zIndex: 30, background: "#0f172a", color: "#fcd34d", border: "1px solid #f59e0b", borderRadius: 10, padding: "6px 10px", fontSize: 12, fontWeight: 800, display: "flex", gap: 8, alignItems: "center" }}>
@@ -586,6 +617,46 @@ export default function MmMapPage({ api, room, React }) {
                   {p.kind === "note" && p.mine && <span style={{ marginLeft: "auto", color: "#7dd3fc", fontSize: 10 }}>mia</span>}
                 </button>
               ))}
+          </div>
+        )}
+        {lug && (
+          <div data-ui="1" style={{ position: "absolute", top: 8, left: 8, bottom: 8, width: 270, maxWidth: "80%", zIndex: 25, background: "rgba(15,23,42,.97)", border: "1px solid #475569", borderRadius: 10, padding: 8, display: "flex", flexDirection: "column", gap: 6, color: "#e2e8f0", fontSize: 12 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <strong style={{ color: "#fcd34d" }}>Luoghi della mappa</strong>
+              <span style={{ marginLeft: "auto", color: "#94a3b8", fontSize: 11 }}>{found.length} di {PLACES.length}</span>
+              <button type="button" style={{ ...btn, padding: "2px 8px" }} onClick={() => setLug(false)} aria-label="Chiudi">✕</button>
+            </div>
+            <input type="search" value={pq} onChange={(e) => setPq(e.target.value)} onKeyDown={(e) => e.key === "Enter" && found.length && goPlace(found[0])} placeholder="Cerca una città o un luogo…" style={field} autoFocus={!narrow} />
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
+              <button type="button" style={!ptype ? { ...btnOn, padding: "3px 8px", fontSize: 11 } : { ...btn, padding: "3px 8px", fontSize: 11 }} onClick={() => setPtype("")}>Tutti</button>
+              {PLACE_TYPES.map(([k, name, col]) => (
+                <button key={k} type="button" style={ptype === k ? { ...btnOn, padding: "3px 8px", fontSize: 11 } : { ...btn, padding: "3px 8px", fontSize: 11 }} onClick={() => setPtype(ptype === k ? "" : k)}>
+                  <span style={{ display: "inline-block", width: 8, height: 8, borderRadius: "50%", background: col, marginRight: 4 }} />
+                  {name}
+                </button>
+              ))}
+            </div>
+            <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11, cursor: "pointer" }}>
+              <input type="checkbox" checked={dots} onChange={(e) => setDots(e.target.checked)} />
+              Mostra un puntino su tutti i luoghi
+            </label>
+            <div style={{ flex: 1, overflowY: "auto", minHeight: 0 }}>
+              {found.length === 0 && <div style={{ color: "#94a3b8", padding: 4 }}>Nessun luogo con questo nome.</div>}
+              {(ptype || pq.trim() ? [[ptype || "", found]] : PLACE_TYPES.map(([k]) => [k, found.filter((p) => p.t === k)])).map(([k, arr]) =>
+                arr.length === 0 ? null : (
+                  <div key={k || "tutti"}>
+                    {!ptype && !pq.trim() && <div style={{ fontWeight: 800, color: typeCol(k), margin: "6px 0 2px", fontSize: 11, textTransform: "uppercase" }}>{(PLACE_TYPES.find((x) => x[0] === k) || [0, ""])[1]}</div>}
+                    {arr.map((p) => (
+                      <button key={p.n} type="button" onClick={() => goPlace(p)} style={{ display: "flex", alignItems: "center", gap: 6, width: "100%", textAlign: "left", background: focus && focus.n === p.n ? "rgba(245,158,11,.25)" : "transparent", border: "none", borderBottom: "1px solid #1e293b", color: "inherit", padding: "5px 2px", cursor: "pointer" }}>
+                        <span style={{ width: 9, height: 9, borderRadius: "50%", background: typeCol(p.t), flexShrink: 0 }} />
+                        <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.n}</span>
+                        {(ptype || pq.trim()) && !ptype && <span style={{ marginLeft: "auto", color: "#94a3b8", fontSize: 10 }}>{(PLACE_TYPES.find((x) => x[0] === p.t) || [0, ""])[1]}</span>}
+                      </button>
+                    ))}
+                  </div>
+                )
+              )}
+            </div>
           </div>
         )}
         {edit && (

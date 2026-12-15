@@ -1,0 +1,176 @@
+// Luoghi scritti sulla mappa del Magico Mondo (legenda e ricerca).
+// Le coordinate sono in pixel sull'immagine di riferimento 1415 x 2000 (stesse proporzioni di quella vera);
+// qui sotto diventano valori da 0 a 1, come quelli dei punti sulla mappa.
+//
+// Tipi: citta (città grandi, quadratini e stelle), villaggio (località minori), luogo (rovine, templi,
+// castelli, tombe…), natura (foreste, monti, fiumi, pianure), mare (mari, isole, porti, vortici).
+
+export const PLACE_TYPES = [
+  ["citta", "Città", "#dc2626"],
+  ["villaggio", "Località", "#f97316"],
+  ["luogo", "Luoghi di interesse", "#7c3aed"],
+  ["natura", "Terre e acque", "#16a34a"],
+  ["mare", "Mari e isole", "#0284c7"],
+];
+
+const RAW = [
+  // città
+  ["Flobbanina", "citta", 490, 323],
+  ["Henega", "citta", 888, 597],
+  ["Shornia", "citta", 640, 888],
+  ["Micelia", "citta", 225, 925],
+  ["Pentia", "citta", 418, 880],
+  ["Narvia", "citta", 790, 808],
+  ["Alutana", "citta", 402, 1292],
+  ["Vornia", "citta", 717, 1393],
+  ["Rusicia", "citta", 1250, 1390],
+  ["Chiorgia", "citta", 322, 1518],
+  ["Vecchio Cambio", "citta", 660, 1712],
+  ["Latislanta", "citta", 178, 1650],
+  ["Rovovovia", "citta", 1080, 1530],
+  ["Seyka", "citta", 680, 228],
+  ["Estherazya", "citta", 1190, 455],
+
+  // località minori
+  ["Kloyka", "villaggio", 727, 372],
+  ["Decoy", "villaggio", 610, 392],
+  ["Eny", "villaggio", 345, 380],
+  ["Brey", "villaggio", 265, 412],
+  ["Loyve", "villaggio", 230, 388],
+  ["Shausiash", "villaggio", 330, 475],
+  ["Soyt", "villaggio", 718, 450],
+  ["Tof", "villaggio", 748, 490],
+  ["Soylt", "villaggio", 918, 492],
+  ["Hoyn", "villaggio", 895, 520],
+  ["Morva", "villaggio", 757, 550],
+  ["Agoth", "villaggio", 1068, 462],
+  ["Noen", "villaggio", 1205, 408],
+  ["Aklay", "villaggio", 355, 627],
+  ["Malay", "villaggio", 413, 643],
+  ["Coil", "villaggio", 322, 527],
+  ["Buet", "villaggio", 105, 585],
+  ["Lokilah", "villaggio", 222, 670],
+  ["Sorbo", "villaggio", 430, 818],
+  ["Tloth", "villaggio", 840, 785],
+  ["Eltoy", "villaggio", 935, 757],
+  ["Echo", "villaggio", 1113, 688],
+  ["Agha", "villaggio", 1048, 870],
+  ["Boyb", "villaggio", 750, 962],
+  ["Nuug", "villaggio", 1143, 915],
+  ["Norgh", "villaggio", 1185, 1015],
+  ["Nuu", "villaggio", 542, 1015],
+  ["Silva", "villaggio", 370, 1020],
+  ["Ney", "villaggio", 610, 1107],
+  ["Pedo", "villaggio", 680, 1177],
+  ["Bluffi", "villaggio", 400, 1170],
+  ["Sorbs", "villaggio", 1028, 1152],
+  ["Etho", "villaggio", 1228, 1152],
+  ["Ropita", "villaggio", 1065, 1228],
+  ["Stoya", "villaggio", 1260, 1215],
+  ["Roto", "villaggio", 765, 1205],
+  ["Moy", "villaggio", 880, 1250],
+  ["Lot", "villaggio", 825, 1292],
+  ["Deo", "villaggio", 365, 1242],
+  ["Eht", "villaggio", 580, 1280],
+  ["Toto", "villaggio", 490, 1308],
+  ["Euto", "villaggio", 440, 1335],
+  ["Folta", "villaggio", 280, 1385],
+  ["Blot", "villaggio", 490, 1420],
+  ["Bocsi", "villaggio", 1000, 1425],
+  ["Tocsi", "villaggio", 1210, 1438],
+  ["Meyl", "villaggio", 1050, 1330],
+  ["Folat", "villaggio", 700, 1500],
+  ["Nuk", "villaggio", 968, 1503],
+  ["Dey", "villaggio", 468, 1608],
+  ["Caen", "villaggio", 895, 1580],
+  ["Neel", "villaggio", 975, 1600],
+  ["Vea", "villaggio", 565, 1675],
+  ["Hoy", "villaggio", 710, 1783],
+  ["Lolla", "villaggio", 210, 1613],
+  ["Bobba", "villaggio", 320, 1618],
+  ["Sertia", "villaggio", 170, 1730],
+  ["Gldy", "villaggio", 250, 1960],
+
+  // luoghi di interesse
+  ["Fortezza della Solitudine", "luogo", 240, 165],
+  ["Torre Osservatorio", "luogo", 485, 230],
+  ["Rovine di Rocca Diamanta", "luogo", 485, 490],
+  ["Ziggurat di Opale", "luogo", 632, 462],
+  ["Rovine di Topazia", "luogo", 513, 557],
+  ["Tomba dei Supplizi", "luogo", 551, 740],
+  ["Palazzo Subacqueo", "luogo", 200, 575],
+  ["Rovine di Perstilia", "luogo", 83, 662],
+  ["Grande Tempio della Luna", "luogo", 855, 410],
+  ["Piccolo Tempio del Sole", "luogo", 455, 757],
+  ["Piccolo Tempio della Luna", "luogo", 636, 932],
+  ["Rocca dei Sospiri", "luogo", 938, 697],
+  ["Labirinto della Follia", "luogo", 1185, 775],
+  ["Castello Grigiotesco", "luogo", 870, 938],
+  ["Gran Cerchio Druidico", "luogo", 378, 968],
+  ["Necropoli delle Radici", "luogo", 262, 1022],
+  ["Forte Tronco", "luogo", 495, 1052],
+  ["Tumuli della Contesa", "luogo", 728, 1058],
+  ["Castello Dimenticato", "luogo", 788, 1108],
+  ["Gran Ghianda", "luogo", 1025, 1050],
+  ["Fossa Rossa", "luogo", 537, 1232],
+  ["Castello Fiorito", "luogo", 670, 1302],
+  ["Tana Idra", "luogo", 750, 1330],
+  ["Passo Pacato", "luogo", 740, 1345],
+  ["Passo Ardito", "luogo", 585, 1450],
+  ["Locus Amoenus", "luogo", 630, 1442],
+  ["Grande Tempio del Sole", "luogo", 382, 1505],
+  ["Rovine del Pantheon", "luogo", 797, 1497],
+  ["Cascate Purificatori", "luogo", 1195, 1358],
+  ["Cripta del Visir", "luogo", 1325, 1658],
+  ["Santuario Teurgico", "luogo", 120, 1925],
+  ["Tumulo sacra stirpe steppa", "luogo", 1205, 1880],
+
+  // terre e acque
+  ["Foresta Brocellande", "natura", 270, 1105],
+  ["Foresta di Hora", "natura", 1075, 965],
+  ["Monti Gessosi", "natura", 1040, 830],
+  ["Picchi del Thel", "natura", 1228, 1078],
+  ["Colline del Rame", "natura", 935, 1180],
+  ["Monti Rosati", "natura", 940, 1293],
+  ["Monti del Sole", "natura", 610, 1535],
+  ["Piana Vetrificata", "natura", 735, 1580],
+  ["Altopiano Tabi", "natura", 1330, 1550],
+  ["Lago Vecchio", "natura", 835, 1215],
+  ["Fiume Ailis", "natura", 495, 1370],
+  ["Fiume Meholit", "natura", 1135, 1325],
+  ["Fiume Talis", "natura", 370, 1668],
+  ["Delta del Talis", "natura", 155, 1590],
+  ["Pinete del Sud", "natura", 275, 1790],
+  ["Gran Steppa", "natura", 720, 1960],
+  ["Lago Salato", "natura", 1355, 1880],
+  ["Spinacerba", "natura", 1190, 1750],
+
+  // mari, isole, porti, vortici
+  ["Isola delle Nebbie", "mare", 150, 150],
+  ["Isola Proibita", "mare", 1070, 245],
+  ["Isola Tamantina", "mare", 200, 1503],
+  ["Meloth", "mare", 250, 1265],
+  ["Porto Nero", "mare", 118, 510],
+  ["Porto del Perro", "mare", 222, 822],
+  ["Vortice del Kraken", "mare", 1185, 590],
+  ["Vortice del Giudizio", "mare", 310, 715],
+  ["Vortice dei Pirati", "mare", 170, 770],
+  ["Vortice degli Stolti", "mare", 190, 1168],
+  ["Mar Stellato", "mare", 925, 260],
+  ["Mare dei Commerci", "mare", 65, 1160],
+  ["Mar Oileo", "mare", 1350, 945],
+];
+
+const flat = (s) =>
+  String(s)
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "");
+
+export const PLACES = RAW.map(([n, t, x, y]) => ({ n, t, x: Math.round((x / 1415) * 10000) / 10000, y: Math.round((y / 2000) * 10000) / 10000, key: flat(n) }));
+
+// cerca per parole (anche parziali, senza accenti né maiuscole)
+export function searchPlaces(q, type) {
+  const words = flat(q).split(/\s+/).filter(Boolean);
+  return PLACES.filter((p) => (!type || p.t === type) && words.every((w) => p.key.includes(w)));
+}
