@@ -123,7 +123,22 @@ export default function MmMapPage({ api, room, React }) {
   const [pq, setPq] = useState("");
   const [ptype, setPtype] = useState("");
   const [focus, setFocus] = useState(null); // luogo trovato con la ricerca
-  const [dots, setDots] = useState(false); // mostra un puntino su tutti i luoghi
+  // puntini su tutti i luoghi: accesi di default, la scelta di ognuno si ricorda sul dispositivo
+  const [dots, setDotsRaw] = useState(() => {
+    try {
+      return localStorage.getItem("mm_map_dots") !== "0";
+    } catch {
+      return true;
+    }
+  });
+  const setDots = (v) => {
+    setDotsRaw(v);
+    try {
+      localStorage.setItem("mm_map_dots", v ? "1" : "0");
+    } catch {
+      /* resta solo per questa pagina */
+    }
+  };
   const [ruler, setRuler] = useState([]); // punti del righello (0..1), per misurare le distanze in km
   const [loreOpen, setLoreOpen] = useState(false); // nel pannello Luoghi: lore generale al posto dell'elenco
   const [login, setLogin] = useState(false);
