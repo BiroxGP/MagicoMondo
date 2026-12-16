@@ -9,6 +9,7 @@ import { promisify } from 'node:util';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { hGetAll, hGet, hSet, hDel, kGet, kGetMany, kSet, storeKind, testRoom, get as getPg } from './_store.js';
 import { validTestPass } from './_test.js';
+import { toAbs, parseDate, validDate } from './_calendar.js';
 
 const scrypt = promisify(crypto.scrypt);
 
@@ -27,6 +28,7 @@ const roomKeys = (prefix) => ({
   NPC: prefix + 'board_npcs',
   CHEST: prefix + 'chest',
   MAP: prefix + 'map',
+  DATE: prefix + 'date',
 });
 const ROOMS = { official: roomKeys('mm:'), prova: roomKeys('mm:prova_') };
 const roomCtx = new AsyncLocalStorage();
@@ -640,6 +642,62 @@ async function publish(rec) {
   await kSet(K().REV, rec ? rec.id + ':' + rec.rev : '');
 }
 
+// ---- data di gioco ----
+// Un solo record per stanza: {y, m, d, at, src, msg, syncedAt}. La imposta il master a mano oppure la legge dall'ultimo
+// messaggio con una data nel canale Discord della data (serve un bot: DISCORD_BOT_TOKEN e DISCORD_DATE_CHANNEL_ID).
+const DATE_SYNC_MS = 60_000;
+const discordDateOn = () => !!(process.env.DISCORD_BOT_TOKEN && /^\d{5,25}$/.test(String(process.env.DISCORD_DATE_CHANNEL_ID || '')));
+async function loadDate() {
+  try {
+    const r = JSON.parse((await kGet(K().DATE)) || 'null');
+    return r && validDate(r.y, r.m, r.d) ? r : null;
+  } catch {
+    return null;
+  }
+}
+async function syncDateFromDiscord(cur) {
+  const r = await fetch('https://discord.com/api/v10/channels/' + process.env.DISCORD_DATE_CHANNEL_ID + '/messages?limit=30', {
+    headers: { Authorization: 'Bot ' + process.env.DISCORD_BOT_TOKEN },
+  });
+  if (!r.ok) throw new Error('discord_' + r.status);
+  const msgs = await r.json();
+  let next = cur ? { ...cur } : { y: 0, m: 1, d: 1, at: 0, src: '', msg: '' };
+  let found = false;
+  // dal messaggio più recente: il primo che contiene una data vale
+  for (const m of Array.isArray(msgs) ? msgs : []) {
+    const at = Date.parse(m.timestamp) || 0;
+    const dt = parseDate(String(m.content || ''), cur);
+    if (!dt) continue;
+    found = true;
+    // un messaggio più vecchio di quello già letto, o di una data messa a mano dopo, non cambia niente
+    if (!cur || at > (cur.at || 0)) next = { ...dt, at, src: 'discord', msg: String(m.id) };
+    break;
+  }
+  if (!found && !cur) return null;
+  return next;
+}
+async function dateState(force) {
+  let cur = await loadDate();
+  let syncError = '';
+  if (discordDateOn() && (force || !cur || Date.now() - (cur.syncedAt || 0) > DATE_SYNC_MS)) {
+    try {
+      const next = await syncDateFromDiscord(cur);
+      if (next) {
+        cur = { ...next, syncedAt: Date.now() };
+        await kSet(K().DATE, JSON.stringify(cur));
+      }
+    } catch (e) {
+      syncError = String((e && e.message) || 'errore');
+      // riprova tra un minuto, non a ogni richiesta
+      if (cur) {
+        cur = { ...cur, syncedAt: Date.now() };
+        await kSet(K().DATE, JSON.stringify(cur));
+      }
+    }
+  }
+  return { date: cur ? { y: cur.y, m: cur.m, d: cur.d, abs: toAbs(cur.y, cur.m, cur.d), src: cur.src || 'master', at: cur.at || 0 } : null, discord: discordDateOn(), syncError };
+}
+
 async function isMaster(token) {
   if (!token) return false;
   const raw = await kGet(K().LOCK);
@@ -777,6 +835,21 @@ async function main(req, res) {
       await kSet(K().LOCK, JSON.stringify({ token, at: Date.now() }));
       await kSet(K().LIVE, String(Date.now()));
       return res.status(200).json({ token });
+    }
+
+    // ---- data di gioco: la vedono tutti (serve per i giorni degli addestramenti), la imposta il master ----
+    if (action === 'dateGet' || action === 'dateSet') {
+      const master = await isMaster(body.token);
+      if (action === 'dateSet') {
+        if (!master) return res.status(403).json({ error: 'not_master' });
+        const y = Number(body.y);
+        const m = Number(body.m);
+        const d = Number(body.d);
+        if (!validDate(y, m, d)) return res.status(400).json({ error: 'bad_date' });
+        await kSet(K().DATE, JSON.stringify({ y, m, d, at: Date.now(), src: 'master', msg: '', syncedAt: Date.now() }));
+      }
+      const st = await dateState(master && body.sync === true && action === 'dateGet');
+      return res.status(200).json({ ok: true, ...st, master });
     }
 
     // ---- mappa del mondo: la vedono tutti, la modifica solo il master ----
