@@ -7,7 +7,7 @@
 
 export const PLACE_TYPES = [
   ["citta", "Città", "#dc2626"],
-  ["villaggio", "Località", "#f97316"],
+  ["villaggio", "Villaggi", "#f97316"],
   ["luogo", "Luoghi di interesse", "#7c3aed"],
   ["natura", "Terre e acque", "#16a34a"],
   ["mare", "Mari e isole", "#0284c7"],
@@ -16,6 +16,7 @@ export const PLACE_TYPES = [
 const RAW = [
   // città
   ["Flobbanina", "citta", 490, 323],
+  ["Shausiash", "citta", 330, 475],
   ["Henega", "citta", 888, 597],
   ["Shornia", "citta", 640, 888],
   ["Micelia", "citta", 225, 925],
@@ -28,16 +29,15 @@ const RAW = [
   ["Vecchio Cambio", "citta", 660, 1712],
   ["Latislanta", "citta", 178, 1650],
   ["Rovovovia", "citta", 1080, 1530],
-  ["Seyka", "citta", 680, 228],
   ["Estherazya", "citta", 1190, 455],
 
   // località minori
   ["Kloyka", "villaggio", 727, 372],
+  ["Seyka", "villaggio", 680, 228],
   ["Decoy", "villaggio", 610, 392],
   ["Eny", "villaggio", 345, 380],
   ["Brey", "villaggio", 265, 412],
   ["Loyve", "villaggio", 230, 388],
-  ["Shausiash", "villaggio", 330, 475],
   ["Soyt", "villaggio", 718, 450],
   ["Tof", "villaggio", 748, 490],
   ["Soylt", "villaggio", 918, 492],
@@ -90,6 +90,7 @@ const RAW = [
   ["Bobba", "villaggio", 320, 1618],
   ["Sertia", "villaggio", 170, 1730],
   ["Gldy", "villaggio", 250, 1960],
+  ["Spinacerba", "villaggio", 1190, 1750],
 
   // luoghi di interesse
   ["Fortezza della Solitudine", "luogo", 240, 165],
@@ -120,21 +121,21 @@ const RAW = [
   ["Locus Amoenus", "luogo", 630, 1442],
   ["Grande Tempio del Sole", "luogo", 382, 1505],
   ["Rovine del Pantheon", "luogo", 797, 1497],
-  ["Cascate Purificatori", "luogo", 1195, 1358],
+  ["Cascate Purificatrici", "luogo", 1195, 1358],
   ["Cripta del Visir", "luogo", 1325, 1658],
   ["Santuario Teurgico", "luogo", 120, 1925],
   ["Tumulo sacra stirpe steppa", "luogo", 1205, 1880],
 
   // terre e acque
-  ["Foresta Brocellande", "natura", 270, 1105],
-  ["Foresta di Hora", "natura", 1075, 965],
+  ["Foresta Broceliande", "natura", 270, 1105],
+  ["Foresta di Hor", "natura", 1075, 965],
   ["Monti Gessosi", "natura", 1040, 830],
-  ["Picchi del Thel", "natura", 1228, 1078],
+  ["Picchi del Thel", "natura", 1075, 1128],
   ["Colline del Rame", "natura", 935, 1180],
   ["Monti Rosati", "natura", 940, 1293],
   ["Monti del Sole", "natura", 610, 1535],
   ["Piana Vetrificata", "natura", 735, 1580],
-  ["Altopiano Tabi", "natura", 1330, 1550],
+  ["Altopiano Tabù", "natura", 1330, 1550],
   ["Lago Vecchio", "natura", 835, 1215],
   ["Fiume Ailis", "natura", 495, 1370],
   ["Fiume Meholit", "natura", 1135, 1325],
@@ -143,7 +144,6 @@ const RAW = [
   ["Pinete del Sud", "natura", 275, 1790],
   ["Gran Steppa", "natura", 720, 1960],
   ["Lago Salato", "natura", 1355, 1880],
-  ["Spinacerba", "natura", 1190, 1750],
 
   // mari, isole, porti, vortici
   ["Isola delle Nebbie", "mare", 150, 150],
@@ -217,7 +217,8 @@ const flat = (s) =>
     .replace(/[̀-ͯ]/g, "");
 
 export const defaultGeneral = () => LORE.map(([t, d], i) => ({ id: "lore_" + i, t, d }));
-export const PLACES = RAW.map(([n, t, x, y]) => ({ n, t, x: Math.round((x / 1415) * 10000) / 10000, y: Math.round((y / 2000) * 10000) / 10000, key: flat(n), d: INFO[n] || "", dkey: flat(INFO[n] || "") }));
+// in ordine alfabetico (legenda e risultati di ricerca)
+export const PLACES = RAW.map(([n, t, x, y]) => ({ n, t, x: Math.round((x / 1415) * 10000) / 10000, y: Math.round((y / 2000) * 10000) / 10000, key: flat(n), d: INFO[n] || "", dkey: flat(INFO[n] || "") })).sort((a, b) => a.n.localeCompare(b.n, "it"));
 
 // cerca per parole (anche parziali, senza accenti né maiuscole)
 // loreOf(p) dà il testo attuale del luogo (può essere stato cambiato dal master)
