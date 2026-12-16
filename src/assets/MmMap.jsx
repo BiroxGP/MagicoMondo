@@ -143,7 +143,7 @@ export default function MmMapPage({ api, room, React }) {
     return { k, x: Math.min(size.w - mx, Math.max(mx - iw, v.x)), y: Math.min(size.h - my, Math.max(my - ih, v.y)) };
   };
   const R = useRef({});
-  R.current = { size, nat, fitK, clampView, view, mode, master };
+  R.current = { size, nat, fitK, clampView, view, mode, master, dots, ptype };
   const touched = useRef(false);
   const ptrs = useRef(new Map());
   const drag = useRef(null);
@@ -319,6 +319,26 @@ export default function MmMapPage({ api, room, React }) {
     if (x < 0 || x > 1 || y < 0 || y > 1) return;
     const pos = { x: Math.round(x * 10000) / 10000, y: Math.round(y * 10000) / 10000 };
     if (!m) {
+      // con i puntini dei luoghi accesi, toccarne uno apre la sua scheda (con il lore)
+      const { dots: dOn, ptype: pt } = R.current;
+      if (dOn) {
+        let best = null;
+        let bd = 18;
+        PLACES.forEach((p) => {
+          if (pt && p.t !== pt) return;
+          const d = Math.hypot(v.x + p.x * n.w * v.k - px, v.y + p.y * n.h * v.k - py);
+          if (d < bd) {
+            bd = d;
+            best = p;
+          }
+        });
+        if (best) {
+          setFocus(best);
+          setSel(null);
+          setEdit(null);
+          return;
+        }
+      }
       setSel(null);
       setEdit(null);
       setFocus(null);
@@ -718,7 +738,7 @@ export default function MmMapPage({ api, room, React }) {
             </div>
             <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11, cursor: "pointer" }}>
               <input type="checkbox" checked={dots} onChange={(e) => setDots(e.target.checked)} />
-              Mostra un puntino su tutti i luoghi
+              Puntini su tutti i luoghi: toccane uno per le notizie
             </label>
             <button type="button" style={loreOpen ? { ...btnOn, padding: "4px 8px", fontSize: 11 } : { ...btn, padding: "4px 8px", fontSize: 11 }} onClick={() => setLoreOpen(!loreOpen)}>📜 Lore generale ({LORE.length}): lingue, culti, feudi…</button>
             <div style={{ flex: 1, overflowY: "auto", minHeight: 0 }}>
