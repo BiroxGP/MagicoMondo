@@ -4,7 +4,7 @@
 // Pagina del master: scorciatoie verso le sezioni, data di gioco, registro dei tiri di tutti, dadi che su Discord
 // mostrano solo «il master ha lanciato…», anteprima della lavagna attiva e gli addestramenti in corso di tutti i PG.
 
-import { MONTHS, fmtDate, fromAbs, validDate } from "./mmCalendar.js";
+import { MONTHS, fmtDate, validDate } from "./mmCalendar.js";
 import { PLACES } from "./mapPlaces.js";
 
 // React e le funzioni dell'app arrivano dal programma principale (una seconda copia di React non funzionerebbe).
@@ -278,6 +278,7 @@ export default function MmMaster({ React, room, lib, onGo, onOpenPg }) {
     setHMsg("Invio a Discord…");
     lib.send({ username: "Master", content }).then((r) => alive.current && setHMsg(r.ok ? "Mandato su Discord ✓" : r.reason || "Non inviato a Discord."));
   };
+  const trLeft = (t) => (t.left !== undefined && t.left !== null ? Number(t.left) : now ? Math.max(0, (t.end || 0) - now.abs) : 0);
   const trainings = (pgs || []).flatMap((p) => ((p.character && p.character.trainings) || []).filter((t) => t.status === "corso" || (t.status === "finito" && !t.seen)).map((t) => ({ ...t, pg: p })));
   const turnName = board && board.turn && board.turn.active ? (board.tokens.find((t) => t.id === board.turn.active) || {}).name : "";
 
@@ -520,15 +521,16 @@ export default function MmMaster({ React, room, lib, onGo, onOpenPg }) {
           {pgs && trainings.length === 0 && <div style={sub}>Nessun addestramento in corso o da vedere.</div>}
           <div style={{ display: "grid", gap: 6 }}>
             {trainings
-              .sort((a, b) => (a.end || 0) - (b.end || 0))
+              .sort((a, b) => trLeft(a) - trLeft(b))
               .map((t) => {
-                const left = now ? Math.max(0, t.end - now.abs) : null;
+                const left = t.left !== undefined && t.left !== null ? Number(t.left) : now ? Math.max(0, (t.end || 0) - now.abs) : null;
+                const pend = now && t.lastAbs !== undefined && t.lastAbs !== null ? Math.max(0, now.abs - t.lastAbs) : 0;
                 return (
                   <div key={t.pg.id + t.id} style={{ border: "1px solid #334155", borderRadius: 10, padding: "6px 8px", display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center" }}>
                     <div style={{ minWidth: 0 }}>
                       <div style={{ fontSize: 12, fontWeight: 800 }}>{t.pg.name || "PG"} <span style={{ ...sub, fontWeight: 400 }}>· {t.pg.player}</span></div>
                       <div style={sub}>
-                        {t.name} · {t.status === "finito" ? "finito, non ancora visto" : left === 0 ? "pronto" : left === null ? "finisce il " + fmtDate(fromAbs(t.end)) : "tra " + left + (left === 1 ? " giorno" : " giorni") + " (" + fmtDate(fromAbs(t.end)) + ")"}
+                        {t.name} · {t.status === "finito" ? "finito, non ancora visto" : left === null ? "—" : left <= 1e-9 ? "pronto" : "mancano " + String(Math.round(left * 100) / 100).replace(".", ",") + (left === 1 ? " giorno" : " giorni")}{t.status !== "finito" && pend > 0 ? " · il giocatore deve ancora dire quanti dei " + pend + " giorni passati ha fatto" : ""}
                       </div>
                     </div>
                     <button type="button" style={btn} onClick={() => onOpenPg(t.pg.id)}>Scheda</button>

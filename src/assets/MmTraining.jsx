@@ -30,6 +30,14 @@ const r2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
 const fmt = (n) => String(r2(n)).replace(".", ",");
 const pts = (n) => fmt(n) + " P.Av.";
 const rid = () => "t_" + Math.random().toString(36).slice(2, 9);
+
+// Giorni che mancano a un addestramento. Non scendono da soli con la data: scendono solo con quello che il giocatore
+// conferma quando la data cambia (può non essersi addestrato, o solo per un quarto o metà giornata).
+// Gli addestramenti più vecchi avevano una data di fine fissa (`end`): per quelli si ricava dai giorni fino a oggi.
+const EPS = 1e-9;
+const leftOf = (t, now) => (t.left !== undefined && t.left !== null ? Number(t.left) : now ? Math.max(0, (t.end || 0) - now.abs) : null);
+// Giorni di calendario passati dall'ultima volta che il giocatore ha risposto.
+const pendingOf = (t, now) => (now && t.lastAbs !== undefined && t.lastAbs !== null ? Math.max(0, now.abs - t.lastAbs) : 0);
 const card = { background: "#fff", color: "#0f172a", border: "1px solid #cbd5e1", borderRadius: 12, boxShadow: "0 8px 20px rgba(0,0,0,.18)", padding: 16 };
 const sub = { fontSize: 11, color: "#64748b" };
 const btn = { padding: "6px 12px", borderRadius: 8, border: "1px solid #94a3b8", background: "#e2e8f0", color: "#0f172a", fontWeight: 700, fontSize: 12, cursor: "pointer" };
@@ -164,19 +172,22 @@ export default function MmTraining({ React, o, onChange, canEdit, room, lib }) {
   useEffect(() => {
     if (!canEdit || !now) return;
     const cur = L.current;
-    const due = (cur.trainings || []).filter((t) => t.status === "corso" && t.end <= now.abs);
-    if (!due.length) return;
+    const running = (cur.trainings || []).filter((t) => t.status === "corso");
+    const due = running.filter((t) => leftOf(t, now) <= EPS);
+    const migr = running.filter((t) => (t.left === undefined || t.left === null) && due.indexOf(t) < 0); // vecchio formato: da oggi si conta con le risposte
+    if (!due.length && !migr.length) return;
     let c = cur;
     const upd = {};
+    for (const t of migr) upd[t.id] = { left: leftOf(t, now), lastAbs: now.abs };
     for (const t of due) {
       const r = applyOne(c, t, lib);
       if (r && !r.error) {
         c = r.next;
-        upd[t.id] = { status: "finito", doneAbs: now.abs, result: t.kind === "text" ? "Concluso — da segnare a mano in scheda: " + t.name : "In scheda: " + r.label, seen: false };
-      } else upd[t.id] = { status: "finito", doneAbs: now.abs, result: "Concluso, ma non si applica da solo (" + ((r && r.error) || "non più valido") + "): " + t.name + " — da sistemare a mano o col master", seen: false, manual: true };
+        upd[t.id] = { left: 0, status: "finito", doneAbs: now.abs, result: t.kind === "text" ? "Concluso — da segnare a mano in scheda: " + t.name : "In scheda: " + r.label, seen: false };
+      } else upd[t.id] = { left: 0, status: "finito", doneAbs: now.abs, result: "Concluso, ma non si applica da solo (" + ((r && r.error) || "non più valido") + "): " + t.name + " — da sistemare a mano o col master", seen: false, manual: true };
     }
     onChange({ ...c, trainings: (cur.trainings || []).map((t) => (upd[t.id] ? { ...t, ...upd[t.id] } : t)), updatedAt: Date.now() });
-  }, [now && now.abs, list.map((t) => t.id + t.status + t.end).join(), canEdit]);
+  }, [now && now.abs, list.map((t) => t.id + t.status + (t.left === undefined || t.left === null ? "e" + t.end : "l" + t.left)).join(), canEdit]);
 
   // ---- opzioni del modulo ----
   const proj = useMemo(() => project(o, lib), [o]);
@@ -242,7 +253,8 @@ export default function MmTraining({ React, o, onChange, canEdit, room, lib }) {
       pamKey: isMagic ? magicKey : "",
       days,
       startAbs: now.abs,
-      end: now.abs + days,
+      left: days, // giorni che mancano: scendono solo con le risposte del giocatore
+      lastAbs: now.abs, // ultima data di gioco per cui il giocatore ha risposto
       note: f.note.trim().slice(0, 120),
       status: "corso",
     };
@@ -258,6 +270,18 @@ export default function MmTraining({ React, o, onChange, canEdit, room, lib }) {
     onChange({ ...o, ...back, trainings: list.filter((x) => x.id !== t.id), updatedAt: Date.now() });
   };
   const patchT = (id, p) => onChange({ ...o, trainings: list.map((x) => (x.id === id ? { ...x, ...p } : x)), updatedAt: Date.now() });
+  // Risposta alla domanda «quanti giorni ti sei addestrato?»: si scala solo quella (al massimo i giorni passati).
+  const [ans, setAns] = useState({}); // id addestramento → giorni risposti (assenza = non ancora risposto)
+  const confirmDays = (t) => {
+    const pend = pendingOf(t, now);
+    const v = Math.min(pend, Math.max(0, r2(ans[t.id])));
+    patchT(t.id, { left: Math.max(0, r2(leftOf(t, now) - v)), lastAbs: now.abs });
+    setAns((a) => {
+      const n = { ...a };
+      delete n[t.id];
+      return n;
+    });
+  };
 
   const doLogin = () =>
     lib.api("POST", "", { action: "login", password: pw }).then((r) => {
@@ -274,7 +298,7 @@ export default function MmTraining({ React, o, onChange, canEdit, room, lib }) {
       } else setMsg(r.data && r.data.error === "bad_password" ? "Password master non corretta." : "Non sono riuscito ad accedere come master.");
     });
 
-  const running = list.filter((t) => t.status === "corso").sort((a, b) => a.end - b.end);
+  const running = list.filter((t) => t.status === "corso").sort((a, b) => (leftOf(a, now) || 0) - (leftOf(b, now) || 0));
   const finished = list.filter((t) => t.status === "finito").sort((a, b) => (b.doneAbs || 0) - (a.doneAbs || 0));
   const fresh = finished.filter((t) => !t.seen);
   const srcText = now ? (now.src === "discord" ? "letta dal canale Discord" : "impostata dal master") : "";
@@ -293,7 +317,7 @@ export default function MmTraining({ React, o, onChange, canEdit, room, lib }) {
       </div>
 
       <div style={{ ...sub, lineHeight: 1.45 }}>
-        Spendi punti avanzamento per alzare una skill, prendere un talent o uno scaglione di una lista di incantesimi, e scegli quanti giorni servono. I punti si tolgono subito (tornano indietro se annulli). Passati i giorni di gioco il risultato entra in scheda da solo.
+        Spendi punti avanzamento per alzare una skill, prendere un talent o uno scaglione di una lista di incantesimi, e scegli quanti giorni servono. I punti si tolgono subito (tornano indietro se annulli). A ogni cambio di data di gioco ti chiede quanti giorni ti sei davvero addestrato; finiti i giorni il risultato entra in scheda da solo.
       </div>
 
       {help && (
@@ -309,13 +333,13 @@ export default function MmTraining({ React, o, onChange, canEdit, room, lib }) {
             </ul>
           </div>
           <div>
-            <strong>Come si avvia</strong>: scegli cosa, aggiungi una nota se vuoi (maestro, luogo) e premi «Inizia l'addestramento». Ti chiede quanti giorni di gioco servono (di partenza 30) e mostra quando finisce. Premi «Avvia»: i punti si tolgono subito.
+            <strong>Come si avvia</strong>: scegli cosa, aggiungi una nota se vuoi (maestro, luogo) e premi «Inizia l'addestramento». Ti chiede quanti giorni di gioco servono (di partenza 30). Premi «Avvia»: i punti si tolgono subito.
           </div>
           <div>
-            <strong>Il tempo</strong>: i giorni contano sulla data di gioco, quella che il master scrive su Discord o imposta nell'app (la vedi in home e qui sopra). Se la data non è impostata non si può partire.
+            <strong>Il tempo</strong>: la data di gioco è quella che il master scrive su Discord o imposta nell'app (la vedi in home e qui sopra). Quando la data cambia, sotto l'addestramento compare la domanda «Quanti giorni ti sei davvero addestrato?»: rispondi con i giorni effettivi (anche ¼ o ½ giornata, o nessuno se eri in un dungeon o in viaggio) e premi «Conferma». Si scalano solo i giorni che confermi, mai in automatico. Se la data non è impostata non si può partire.
           </div>
           <div>
-            <strong>Mentre ti alleni</strong>: sotto «In corso» vedi cosa stai facendo e quanti giorni mancano. Puoi annullare: i punti tornano indietro. Puoi avere più addestramenti insieme.
+            <strong>Mentre ti alleni</strong>: sotto «In corso» vedi cosa stai facendo e quanti giorni mancano (anche con i decimali, es. 29,25). Puoi annullare: i punti tornano indietro. Puoi avere più addestramenti insieme.
           </div>
           <div>
             <strong>Quando finisce</strong>: skill, talent e incantesimi si aggiornano da soli sulla scheda e compare un avviso verde. Con «Altro» la scheda non cambia: l'avviso giallo ti ricorda di segnarlo a mano. Tutto resta in «Addestramenti conclusi».
@@ -338,33 +362,60 @@ export default function MmTraining({ React, o, onChange, canEdit, room, lib }) {
         {running.length === 0 && <div style={{ ...sub, fontStyle: "italic" }}>Nessun addestramento in corso.</div>}
         <div style={{ display: "grid", gap: 8 }}>
           {running.map((t) => {
-            const total = Math.max(1, t.end - (t.startAbs || t.end));
-            const left = now ? Math.max(0, t.end - now.abs) : null;
-            const pct = now ? Math.min(100, Math.max(0, Math.round(((now.abs - (t.startAbs || 0)) / total) * 100))) : 0;
+            const total = Math.max(1, Number(t.days) || 1);
+            const left = leftOf(t, now);
+            const pend = pendingOf(t, now);
+            const pct = left === null ? 0 : Math.min(100, Math.max(0, Math.round(((total - left) / total) * 100)));
+            const answered = ans[t.id] !== undefined;
+            const setAnswer = (v) => setAns((a) => ({ ...a, [t.id]: Math.min(pend, Math.max(0, r2(v))) }));
             return (
               <div key={t.id} style={{ border: "1px solid #cbd5e1", borderRadius: 10, padding: "8px 10px", background: "#f8fafc" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "flex-start" }}>
                   <div style={{ minWidth: 0 }}>
                     <div style={{ fontWeight: 800, fontSize: 13 }}>{ICON[t.kind]} {t.name}</div>
                     <div style={sub}>
-                      {t.pam ? fmt(t.pam) + " P.Av. magici" + (magicName(t.pamKey) ? " (" + magicName(t.pamKey) + ")" : "") : pts(t.pa)} · {t.days} {t.days === 1 ? "giorno" : "giorni"} · finisce il {fmtDate(fromAbs(t.end))}
+                      {t.pam ? fmt(t.pam) + " P.Av. magici" + (magicName(t.pamKey) ? " (" + magicName(t.pamKey) + ")" : "") : pts(t.pa)} · {t.days} {t.days === 1 ? "giorno" : "giorni"} in tutto
                       {t.note ? " · " + t.note : ""}
                     </div>
                   </div>
-                  <div style={{ textAlign: "right", fontWeight: 900, fontSize: 13, whiteSpace: "nowrap", color: left === 0 ? "#047857" : "#92400e" }}>{left === null ? "—" : left === 0 ? "pronto" : "tra " + left + (left === 1 ? " giorno" : " giorni")}</div>
+                  <div style={{ textAlign: "right", fontWeight: 900, fontSize: 13, whiteSpace: "nowrap", color: left !== null && left <= EPS ? "#047857" : "#92400e" }}>{left === null ? "—" : left <= EPS ? "pronto" : "mancano " + fmt(left) + (left === 1 ? " giorno" : " giorni")}</div>
                 </div>
                 <div style={{ height: 6, background: "#e2e8f0", borderRadius: 4, margin: "6px 0" }}>
                   <div style={{ height: 6, width: pct + "%", background: "#f59e0b", borderRadius: 4 }} />
                 </div>
+                {pend > 0 && (
+                  <div style={{ border: "2px solid #b45309", background: "#fffbeb", borderRadius: 10, padding: 8, margin: "6px 0", display: "grid", gap: 6 }}>
+                    <div style={{ fontSize: 12, fontWeight: 800 }}>
+                      La data di gioco è passata da {fmtDate(fromAbs(t.lastAbs))} a {fmtDate(now)} ({pend} {pend === 1 ? "giorno" : "giorni"}). Quanti giorni ti sei davvero addestrato?
+                    </div>
+                    <div style={sub}>Se eri in un dungeon, in viaggio o hai fatto solo parte della giornata, scrivi meno (anche ¼ o ½ giorno). Si scala solo quello che confermi.</div>
+                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+                      <span style={{ width: 72 }}>
+                        <MmDecimal decimals={2} value={answered ? ans[t.id] : 0} onChange={setAnswer} className="" title="Giorni di addestramento effettivi" />
+                      </span>
+                      <span style={{ fontSize: 12, fontWeight: 700 }}>giorni</span>
+                      <button type="button" style={btn} disabled={!canEdit} onClick={() => setAnswer(0)}>Nessuno</button>
+                      {pend >= 1 && <button type="button" style={btn} disabled={!canEdit} onClick={() => setAnswer(0.25)}>¼</button>}
+                      {pend >= 1 && <button type="button" style={btn} disabled={!canEdit} onClick={() => setAnswer(0.5)}>½</button>}
+                      <button type="button" style={btn} disabled={!canEdit} onClick={() => setAnswer(pend)}>Tutti ({pend})</button>
+                    </div>
+                    <div>
+                      <button type="button" disabled={!canEdit || !answered} onClick={() => confirmDays(t)} style={{ ...btnMain, padding: "7px 12px", opacity: canEdit && answered ? 1 : 0.5, cursor: canEdit && answered ? "pointer" : "default" }}>
+                        Conferma{answered ? " (" + fmt(ans[t.id]) + (ans[t.id] === 1 ? " giorno)" : " giorni)") : ""}
+                      </button>
+                      {!canEdit && <span style={{ ...sub, marginLeft: 8 }}>Sblocca la scheda per rispondere.</span>}
+                    </div>
+                  </div>
+                )}
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
                   {canEdit && <button type="button" style={{ ...btn, background: "#fee2e2", borderColor: "#fca5a5", color: "#991b1b" }} onClick={() => cancel(t)}>Annulla e riprendi i punti</button>}
                   {master && canEdit && (
                     <>
                       <span style={{ fontSize: 11, fontWeight: 700, color: "#475569" }}>Master — giorni:</span>
                       <span style={{ width: 64 }}>
-                        <MmDecimal decimals={0} value={t.days} onChange={(v) => patchT(t.id, { days: Math.max(0, Math.floor(v)), end: (t.startAbs || 0) + Math.max(0, Math.floor(v)) })} className="" title="Cambia i giorni" />
+                        <MmDecimal decimals={0} value={t.days} onChange={(v) => { const nd = Math.max(0, Math.floor(v)); patchT(t.id, { days: nd, left: Math.max(0, r2(nd - (total - (left || 0)))), lastAbs: t.lastAbs !== undefined && t.lastAbs !== null ? t.lastAbs : now ? now.abs : t.lastAbs }); }} className="" title="Cambia i giorni totali (quelli già fatti restano)" />
                       </span>
-                      <button type="button" style={btn} onClick={() => patchT(t.id, { end: now ? now.abs : t.end })} disabled={!now}>Completa ora</button>
+                      <button type="button" style={btn} onClick={() => patchT(t.id, { left: 0 })} disabled={!now}>Completa ora</button>
                     </>
                   )}
                 </div>
@@ -430,7 +481,7 @@ export default function MmTraining({ React, o, onChange, canEdit, room, lib }) {
                 <MmDecimal decimals={0} value={Number(f.days) || 0} onChange={(v) => setF({ ...f, days: v })} className="" title="Giorni di gioco necessari" />
               </span>
               <span style={{ fontSize: 12, fontWeight: 700 }}>giorni</span>
-              {now && days >= 1 && <span style={sub}>→ finisce il {fmtDate(fromAbs(now.abs + days))}</span>}
+              {now && days >= 1 && <span style={sub}>→ i giorni si scalano solo quando confermi, a ogni cambio di data</span>}
             </div>
             <div style={{ display: "flex", gap: 6 }}>
               <button type="button" disabled={!canStart} onClick={start} style={{ ...btnMain, flex: 1, padding: 9, opacity: canStart ? 1 : 0.5, cursor: canStart ? "pointer" : "default" }}>
