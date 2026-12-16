@@ -202,6 +202,19 @@ const MAX_NOTES_PER_DEVICE = 40;
 const MIS_STATES = ['aperta', 'incorso', 'completata', 'fallita'];
 // ... oppure dungeon: inesplorato / esplorando / ripulito
 const DUN_STATES = ['inesplorato', 'esplorando', 'ripulito'];
+// Punti messi dall'app una sola volta nella mappa ufficiale (poi il master li cambia o toglie come vuole: non tornano)
+const SEED_POINTS = [
+  {
+    id: 'm_balthasar',
+    x: 0.1343,
+    y: 0.631,
+    label: 'Missione personale: Balthasar lo Storpio',
+    note: 'Ricordi che Frate Ansaldo ti aveva chiesto di indagare su un luogo particolare, dove, in occasione dell’Eclisse di 26 anni fa, si verificarono “strani fenomeni”. Si tratta del Monte Acuminato, a sinistra del vulcano Meloth: sicuramente la gente più attempata ne reca ancora memoria…',
+    color: '#f59e0b',
+    size: 25,
+    stato: 'aperta',
+  },
+];
 const MAX_LORE_PLACES = 250;
 const MAX_LORE_GENERAL = 60;
 // lore dei luoghi e lore generale, modificabili dal master (places: nome luogo -> testo, «» = nessuna notizia;
@@ -245,6 +258,7 @@ function cleanMap(src) {
   const note = (p) => ({ ...pin(p), by: text(p && p.by, 24).trim(), dev: ID_RE.test(String((p && p.dev) || '')) ? String(p.dev) : '', at: Number(p && p.at) || 0 });
   return {
     rev: Number(s.rev) || 0,
+    seeded: (Array.isArray(s.seeded) ? s.seeded : []).filter((x) => ID_RE.test(String(x))).slice(0, 50).map(String),
     here: s.here && typeof s.here === 'object' ? pin(s.here) : null,
     points: (Array.isArray(s.points) ? s.points : []).slice(0, MAX_MAP_POINTS).map(pin),
     notes: (Array.isArray(s.notes) ? s.notes : []).slice(0, MAX_MAP_NOTES).map(note),
@@ -258,7 +272,21 @@ function viewMap(map, dev, master) {
 async function loadMap() {
   try {
     const raw = await kGet(K().MAP);
-    return cleanMap(raw ? JSON.parse(raw) : null);
+    const map = cleanMap(raw ? JSON.parse(raw) : null);
+    // i punti di serie entrano una volta sola, e solo nella mappa ufficiale
+    const pending = K() === ROOMS.official ? SEED_POINTS.filter((p) => map.seeded.indexOf(p.id) < 0) : [];
+    if (pending.length) {
+      const add = cleanMap({ points: pending }).points;
+      map.points = map.points.concat(add).slice(0, MAX_MAP_POINTS);
+      map.seeded = map.seeded.concat(pending.map((p) => p.id));
+      map.rev += 1;
+      try {
+        await kSet(K().MAP, JSON.stringify(map));
+      } catch {
+        /* sarà riprovato alla prossima richiesta */
+      }
+    }
+    return map;
   } catch {
     return cleanMap(null);
   }
@@ -738,7 +766,7 @@ async function main(req, res) {
       let map = await loadMap();
       if (action === 'mapSet') {
         if (!master) return res.status(403).json({ error: 'not_master' });
-        const next = cleanMap({ here: body.here, points: body.points, notes: map.notes, lore: map.lore });
+        const next = cleanMap({ here: body.here, points: body.points, notes: map.notes, lore: map.lore, seeded: map.seeded });
         next.rev = map.rev + 1;
         await kSet(K().MAP, JSON.stringify(next));
         map = next;
