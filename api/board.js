@@ -837,6 +837,19 @@ async function main(req, res) {
       return res.status(200).json({ token });
     }
 
+    // ---- registro dei tiri (solo master): ultimi tiri mandati a Discord da tutti ----
+    if (action === 'rollLog') {
+      if (!(await isMaster(body.token))) return res.status(403).json({ error: 'not_master' });
+      if (body.clear === true) await kSet('mm:rolllog', '[]');
+      let list = [];
+      try {
+        list = JSON.parse((await kGet('mm:rolllog')) || '[]');
+      } catch {
+        list = [];
+      }
+      return res.status(200).json({ ok: true, log: Array.isArray(list) ? list.slice(-100).reverse() : [] });
+    }
+
     // ---- data di gioco: la vedono tutti (serve per i giorni degli addestramenti), la imposta il master ----
     if (action === 'dateGet' || action === 'dateSet') {
       const master = await isMaster(body.token);

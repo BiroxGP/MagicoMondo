@@ -1,6 +1,8 @@
 // Inoltra i tiri di dadi al canale Discord del gruppo.
 // Il webhook sta nella variabile d'ambiente DISCORD_WEBHOOK_URL (Vercel), mai nel codice.
 
+import { kGet, kSet, storeKind } from './_store.js';
+
 const MAX_PER_WINDOW = 20;
 const WINDOW_MS = 60_000;
 const hits = new Map();
@@ -20,6 +22,29 @@ function tooMany(ip) {
 
 const text = (value, max) => (typeof value === 'string' ? value.slice(0, max) : '');
 
+// Registro dei tiri (lo legge solo il master, dalla sua pagina): chi, quando, cosa. Ultimi 150.
+const LOG_KEY = 'mm:rolllog';
+const LOG_MAX = 150;
+async function logRoll(who, content, embed) {
+  if (storeKind() === 'none') return;
+  // i tiri dell'area di prova non entrano nel registro vero
+  if (content.startsWith('🧪')) return;
+  try {
+    const fields = embed && Array.isArray(embed.fields) ? embed.fields.slice(0, 6).map((f) => text(f && f.name, 40) + ': ' + text(f && f.value, 80)).join(' · ') : '';
+    const line = (content.replace(/[*_~`]/g, '').replace(/\s+/g, ' ').trim() + (fields ? ' — ' + fields.replace(/[*_~`]/g, '') : '')).slice(0, 500);
+    let list = [];
+    try {
+      list = JSON.parse((await kGet(LOG_KEY)) || '[]');
+    } catch {
+      list = [];
+    }
+    list.push({ at: Date.now(), who: who.slice(0, 60), text: line });
+    await kSet(LOG_KEY, JSON.stringify(list.slice(-LOG_MAX)));
+  } catch {
+    /* il registro è un di più: un errore qui non deve fermare il tiro */
+  }
+}
+
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     res.setHeader('Allow', 'POST');
@@ -27,7 +52,6 @@ export default async function handler(req, res) {
   }
 
   const hook = process.env.DISCORD_WEBHOOK_URL;
-  if (!hook) return res.status(503).json({ error: 'not_configured' });
 
   const origin = req.headers.origin;
   if (origin) {
@@ -81,6 +105,9 @@ export default async function handler(req, res) {
       },
     ];
   }
+
+  await logRoll(payload.username, content, payload.embeds && payload.embeds[0]);
+  if (!hook) return res.status(503).json({ error: 'not_configured' });
 
   try {
     const r = await fetch(hook, {
