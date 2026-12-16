@@ -572,7 +572,9 @@ export default function MmMapPage({ api, room, React }) {
   if (showNotes) shownPriv.forEach((p) => pins.push({ ...p, kind: "priv" }));
   const myPoint = notes.find((n) => n.own);
   const nMis = map.points.filter((p) => p.stato && !isDun(p.stato)).length;
-  const nDun = map.points.filter((p) => isDun(p.stato)).length;
+  // i luoghi della mappa che sono dungeon (di serie o resi tali dal master) contano nel filtro Dungeon insieme ai punti dungeon
+  const dunPlaces = places.filter((p) => p.t === "dungeon");
+  const nDun = map.points.filter((p) => isDun(p.stato)).length + dunPlaces.length;
   const labelsOn = view.k >= fitK * 1.5;
   const selPin = pinOf(sel);
   const rulerKm = ruler.reduce((a, p, i) => (i ? a + kmBetween(ruler[i - 1], p) : 0), 0);
@@ -840,7 +842,7 @@ export default function MmMapPage({ api, room, React }) {
               </div>
             )}
             {!map.here && map.points.length === 0 && notes.length === 0 && priv.length === 0 && <div style={{ color: "#94a3b8" }}>Ancora niente: il master segna dove siete, le missioni e i dungeon; ognuno può avere note sue e un punto di interesse.</div>}
-            {map.points.length > 0 && shownPts.length === 0 && fk !== "all" && <div style={{ color: "#94a3b8" }}>Nessuna corrispondenza con il filtro.</div>}
+            {fk !== "all" && shownPts.length === 0 && !(fk === "dun" && !fs && dunPlaces.length) && <div style={{ color: "#94a3b8" }}>Nessuna corrispondenza con il filtro.</div>}
             {pins.length > 0 &&
               [...(map.here && fk === "all" ? [{ ...map.here, kind: "here" }] : []), ...shownPts.map((p) => ({ ...p, kind: "pt" })), ...shownNotes.map((p) => ({ ...p, kind: "note" })), ...shownPriv.map((p) => ({ ...p, kind: "priv" }))].map((p) => (
                 <button
@@ -857,6 +859,23 @@ export default function MmMapPage({ api, room, React }) {
                   {p.kind === "priv" && <span style={{ marginLeft: "auto", color: "#7dd3fc", fontSize: 10 }}>mia</span>}
                 </button>
               ))}
+            {fk === "dun" && !fs && dunPlaces.length > 0 && (
+              <>
+                <div style={{ color: "#94a3b8", fontSize: 11, margin: "6px 0 2px" }}>Luoghi della mappa che sono dungeon</div>
+                {dunPlaces.map((p) => (
+                  <button
+                    key={p.n}
+                    type="button"
+                    onClick={() => goPlace(p)}
+                    style={{ display: "flex", alignItems: "center", gap: 6, width: "100%", textAlign: "left", background: "transparent", border: "none", borderBottom: "1px solid #334155", color: "inherit", padding: "5px 2px", cursor: "pointer" }}
+                  >
+                    <span style={{ width: 12, textAlign: "center", flexShrink: 0 }}>🕳️</span>
+                    <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.n}</span>
+                    <span style={{ marginLeft: "auto", color: "#b45309", fontSize: 10, fontWeight: 800 }}>luogo</span>
+                  </button>
+                ))}
+              </>
+            )}
           </div>
         )}
         {lug && (
