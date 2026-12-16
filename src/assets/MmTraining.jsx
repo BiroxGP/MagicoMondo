@@ -133,6 +133,7 @@ export default function MmTraining({ React, o, onChange, canEdit, room, lib }) {
   const [askPw, setAskPw] = useState(false);
   const [msg, setMsg] = useState("");
   const [f, setF] = useState({ kind: "skill", pick: "", text: "", cost: 1, days: 30, note: "" });
+  const [help, setHelp] = useState(false);
   const [ask, setAsk] = useState(false); // dopo «Inizia» si chiede quanti giorni dura
   const [showDone, setShowDone] = useState(false);
   const L = useRef(o);
@@ -281,7 +282,10 @@ export default function MmTraining({ React, o, onChange, canEdit, room, lib }) {
   return (
     <div style={{ ...card, display: "grid", gap: 14 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8, flexWrap: "wrap", borderBottom: "2px solid #0f172a", paddingBottom: 6 }}>
-        <h4 style={{ margin: 0, fontSize: 14, fontWeight: 800 }}>🎓 Addestramento</h4>
+        <h4 style={{ margin: 0, fontSize: 14, fontWeight: 800, display: "flex", alignItems: "center", gap: 8 }}>
+          🎓 Addestramento
+          <button type="button" onClick={() => setHelp(!help)} aria-label="Come funziona l'addestramento" aria-expanded={help} title="Come funziona" style={{ width: 22, height: 22, borderRadius: "50%", border: "2px solid #0f172a", background: help ? "#0f172a" : "#fff", color: help ? "#fff" : "#0f172a", fontSize: 13, fontWeight: 900, lineHeight: 1, cursor: "pointer", padding: 0 }}>?</button>
+        </h4>
         <div style={{ fontSize: 12, fontWeight: 700 }}>
           {now ? "📅 Oggi: " + fmtDate(now) : "📅 Data di gioco non ancora impostata"}
           {now && <span style={{ ...sub, fontWeight: 400 }}> · {srcText}</span>}
@@ -291,6 +295,35 @@ export default function MmTraining({ React, o, onChange, canEdit, room, lib }) {
       <div style={{ ...sub, lineHeight: 1.45 }}>
         Spendi punti avanzamento per alzare una skill, prendere un talent o uno scaglione di una lista di incantesimi, e scegli quanti giorni servono. I punti si tolgono subito (tornano indietro se annulli). Passati i giorni di gioco il risultato entra in scheda da solo.
       </div>
+
+      {help && (
+        <div style={{ border: "2px solid #0f172a", background: "#f8fafc", borderRadius: 10, padding: "10px 12px", display: "grid", gap: 8, fontSize: 12, lineHeight: 1.45 }}>
+          <div style={{ fontWeight: 800, fontSize: 13 }}>Come funziona l'addestramento</div>
+          <div>
+            <strong>Cosa puoi addestrare</strong>
+            <ul style={{ margin: "2px 0 0", paddingLeft: 18 }}>
+              <li>📘 <strong>Skill</strong>: +1 a una skill che hai oppure una skill nuova (vedi il passaggio, es. «Arco 1 → 2», e il costo).</li>
+              <li>🏅 <strong>Talent</strong>: dall'elenco reale. Se mancano requisiti o punti la voce è grigia e dice perché.</li>
+              <li>✨ <strong>Lista di incantesimi</strong>: solo ciò che ti manca, cioè le liste della tua classe che non hai (1° scaglione) e lo scaglione dopo di quelle che hai. Si paga in P.Av. magici.</li>
+              <li>✎ <strong>Altro</strong>: scrivi tu cosa impari e il costo in P.Av.</li>
+            </ul>
+          </div>
+          <div>
+            <strong>Come si avvia</strong>: scegli cosa, aggiungi una nota se vuoi (maestro, luogo) e premi «Inizia l'addestramento». Ti chiede quanti giorni di gioco servono (di partenza 30) e mostra quando finisce. Premi «Avvia»: i punti si tolgono subito.
+          </div>
+          <div>
+            <strong>Il tempo</strong>: i giorni contano sulla data di gioco, quella che il master scrive su Discord o imposta nell'app (la vedi in home e qui sopra). Se la data non è impostata non si può partire.
+          </div>
+          <div>
+            <strong>Mentre ti alleni</strong>: sotto «In corso» vedi cosa stai facendo e quanti giorni mancano. Puoi annullare: i punti tornano indietro. Puoi avere più addestramenti insieme.
+          </div>
+          <div>
+            <strong>Quando finisce</strong>: skill, talent e incantesimi si aggiornano da soli sulla scheda e compare un avviso verde. Con «Altro» la scheda non cambia: l'avviso giallo ti ricorda di segnarlo a mano. Tutto resta in «Addestramenti conclusi».
+          </div>
+          <div style={sub}>Per avviare serve poter modificare la scheda (sbloccala con la password del PG). Il master vede gli addestramenti di tutti dalla sua pagina e può correggerne i giorni o completarli.</div>
+          <div><button type="button" style={btn} onClick={() => setHelp(false)}>Chiudi</button></div>
+        </div>
+      )}
 
       {fresh.map((t) => (
         <div key={t.id} role="status" style={{ display: "flex", gap: 8, alignItems: "center", justifyContent: "space-between", background: t.manual ? "#fef3c7" : "#ecfdf5", border: "2px solid " + (t.manual ? "#f59e0b" : "#10b981"), color: t.manual ? "#92400e" : "#065f46", borderRadius: 10, padding: "8px 10px", fontSize: 12, fontWeight: 800 }}>
