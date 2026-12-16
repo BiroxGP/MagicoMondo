@@ -241,8 +241,8 @@ const SEED_POINTS = [
   },
   {
     id: 'm_cespazia',
-    x: 0.7597,
-    y: 0.4525,
+    x: 0.3095,
+    y: 0.5375,
     label: 'Missione personale: Cespazia - Sorry',
     note: 'Divorare viva una marmotta bianca (pare sia deliziosa). Si trovano solo nel nord della Foresta di Hor.',
     color: '#f59e0b',
@@ -302,6 +302,17 @@ const SEED_POINTS = [
 ];
 // Correzioni ai punti di serie già entrati nella mappa ufficiale: si applicano una volta e solo se il master non li ha toccati
 const SEED_FIXES = [
+  {
+    // Cespazia: il punto va sul grande fungo disegnato sulla mappa, non a nord della Foresta di Hor
+    id: 'fix_20261217b',
+    run(map) {
+      const c = map.points.find((p) => p.id === 'm_cespazia');
+      if (c && c.x === 0.7597 && c.y === 0.4525) {
+        c.x = 0.3095;
+        c.y = 0.5375;
+      }
+    },
+  },
   {
     id: 'fix_20261217',
     run(map) {
