@@ -4,7 +4,7 @@
 // Mappa del Magico Mondo: zoom e trascinamento, «Siamo qui», punti condivisi (li mette il master)
 // e note personali (restano su questo dispositivo). Le coordinate sono da 0 a 1 sull'immagine.
 
-import { PLACES, PLACE_TYPES, defaultGeneral, searchPlaces, kmBetween, fmtKm } from "./mapPlaces.js";
+import { PLACES, PLACE_TYPES, defaultGeneral, searchPlaces, kmBetween, fmtKm, iconOf } from "./mapPlaces.js";
 
 // React e i suoi elementi arrivano dal programma principale (una seconda copia di React non funzionerebbe).
 let ReactRef = null;
@@ -707,7 +707,9 @@ export default function MmMapPage({ api, room, React }) {
           const sx = view.x + p.x * nat.w * view.k;
           const sy = view.y + p.y * nat.h * view.k;
           if (sx < -10 || sy < -10 || sx > size.w + 10 || sy > size.h + 10) return null;
-          return <div key={"d" + p.n} title={p.n} style={{ position: "absolute", left: sx, top: sy, width: 8, height: 8, marginLeft: -4, marginTop: -4, borderRadius: "50%", background: typeCol(p.t), border: "1px solid #fff", boxShadow: "0 0 2px rgba(0,0,0,.8)", pointerEvents: "none", zIndex: 3 }} />;
+          // da lontano un puntino colorato per tipo; ingrandendo, l'icona adatta al luogo
+          if (view.k < fitK * 1.5) return <div key={"d" + p.n} title={p.n} style={{ position: "absolute", left: sx, top: sy, width: 8, height: 8, marginLeft: -4, marginTop: -4, borderRadius: "50%", background: typeCol(p.t), border: "1px solid #fff", boxShadow: "0 0 2px rgba(0,0,0,.8)", pointerEvents: "none", zIndex: 3 }} />;
+          return <div key={"d" + p.n} title={p.n} style={{ position: "absolute", left: sx, top: sy, width: 26, height: 26, marginLeft: -13, marginTop: -13, borderRadius: "50%", background: "rgba(255,255,255,.92)", border: "2px solid " + typeCol(p.t), boxShadow: "0 1px 4px rgba(0,0,0,.6)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 15, lineHeight: 1, pointerEvents: "none", zIndex: 3 }}>{iconOf(p)}</div>;
         })}
         {nat && focus && (
           <div style={{ position: "absolute", left: view.x + focus.x * nat.w * view.k, top: view.y + focus.y * nat.h * view.k, zIndex: 7, pointerEvents: "none" }}>
@@ -751,7 +753,7 @@ export default function MmMapPage({ api, room, React }) {
         {focus && !edit && !selPin && !(mode && mode.t === "measure") && (
           <div data-ui="1" style={{ ...panel, zIndex: 26, left: lug && !narrow ? 290 : 8 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <span style={{ width: 11, height: 11, borderRadius: "50%", background: typeCol(focus.t), flexShrink: 0 }} />
+              <span style={{ fontSize: 18, flexShrink: 0 }}>{iconOf(focus)}</span>
               <strong style={{ flex: 1, fontSize: 15 }}>{focus.n}</strong>
               <span style={{ fontSize: 11, color: "#64748b" }}>{(PLACE_TYPES.find((x) => x[0] === focus.t) || [0, ""])[1]}</span>
             </div>
@@ -874,7 +876,7 @@ export default function MmMapPage({ api, room, React }) {
                     {!ptype && !pq.trim() && <div style={{ fontWeight: 800, color: typeCol(k), margin: "6px 0 2px", fontSize: 11, textTransform: "uppercase" }}>{(PLACE_TYPES.find((x) => x[0] === k) || [0, ""])[1]}</div>}
                     {arr.map((p) => (
                       <button key={p.n} type="button" onClick={() => goPlace(p)} style={{ display: "flex", alignItems: "center", gap: 6, width: "100%", textAlign: "left", background: focus && focus.n === p.n ? "rgba(245,158,11,.25)" : "transparent", border: "none", borderBottom: "1px solid #1e293b", color: "inherit", padding: "5px 2px", cursor: "pointer" }}>
-                        <span style={{ width: 9, height: 9, borderRadius: "50%", background: typeCol(p.t), flexShrink: 0 }} />
+                        <span style={{ width: 18, textAlign: "center", fontSize: 13, flexShrink: 0, borderBottom: "2px solid " + typeCol(p.t) }}>{iconOf(p)}</span>
                         <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.n}</span>
                         {loreOf(p) && <span title="Ci sono notizie su questo posto" style={{ fontSize: 11 }}>📜</span>}
                         {(ptype || pq.trim()) && !ptype && <span style={{ marginLeft: "auto", color: "#94a3b8", fontSize: 10 }}>{(PLACE_TYPES.find((x) => x[0] === p.t) || [0, ""])[1]}</span>}

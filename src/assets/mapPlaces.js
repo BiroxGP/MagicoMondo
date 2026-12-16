@@ -210,6 +210,44 @@ export const LORE = [
   ["Lamie", "Non-morti fantasmatici, parenti minori della Banshee: quasi invisibili, con un grido di donna in pericolo attirano i soccorritori e poi si materializzano e li divorano. Nascono quando una ragazza viene uccisa in modo brutale e lasciata senza sepoltura; dove c'è stato un eccidio di donne possono esserci gruppi, che lanciano un solo grido e aspettano smaterializzate."]
 ];
 
+// L'icona di ogni luogo: la prima regola sul nome che combacia, altrimenti quella del tipo.
+const ICON_RULES = [
+  [/pantheon/i, "🏛️"],
+  [/tempio del sole/i, "☀️"],
+  [/tempio della luna/i, "🌙"],
+  [/ziggurat/i, "🔺"],
+  [/santuario/i, "⛩️"],
+  [/cerchio druidico/i, "🌿"],
+  [/ghianda/i, "🌰"],
+  [/tana idra/i, "🐉"],
+  [/locus amoenus/i, "🌸"],
+  [/fossa rossa|meloth/i, "🌋"],
+  [/labirinto/i, "🧩"],
+  [/torre/i, "🗼"],
+  [/palazzo subacqueo/i, "🐚"],
+  [/sospiri/i, "👻"],
+  [/tomba|tumul|necropoli|cripta/i, "⚰️"],
+  [/castello|forte|fortezza/i, "🏰"],
+  [/rovine|rocca/i, "🏚️"],
+  [/passo/i, "🚩"],
+  [/cascate/i, "💧"],
+  [/lago/i, "🏞️"],
+  [/fiume|delta/i, "〰️"],
+  [/monti|picchi|colline|altopiano/i, "⛰️"],
+  [/foresta|pinete/i, "🌲"],
+  [/steppa|piana vetrificata/i, "🌾"],
+  [/vortice/i, "🌀"],
+  [/porto/i, "⚓"],
+  [/isola/i, "🏝️"],
+  [/^mar[e ]/i, "🌊"],
+];
+const TYPE_ICON = { citta: "🏙️", villaggio: "🏠", luogo: "🏚️", natura: "🌿", mare: "🌊" };
+export const iconOf = (p) => {
+  if (p.t === "citta" || p.t === "villaggio") return TYPE_ICON[p.t];
+  const r = ICON_RULES.find(([re]) => re.test(p.n));
+  return r ? r[1] : TYPE_ICON[p.t] || "📍";
+};
+
 const flat = (s) =>
   String(s)
     .toLowerCase()
