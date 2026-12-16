@@ -26,7 +26,7 @@ const MAP_SRC = "/images/mappa_magico_mondo_v3.webp";
 const MAP_W = 1415;
 const MAP_H = 2000;
 const R1000 = 210;
-const CHEST_ERR = { not_enough: "Nella cassa non c'è abbastanza.", bad_request: "Scegli bene oggetto e destinatario.", forbidden: "Non consentito.", not_found: "Oggetto non trovato (forse è già stato dato).", too_many: "Troppi oggetti." };
+
 const cardC = { breakInside: "avoid", marginBottom: 12 };
 const card = { background: "rgba(15,23,42,.75)", border: "1px solid #334155", borderRadius: 14, padding: 14, color: "#e2e8f0", display: "grid", gap: 10, alignContent: "start" };
 const title = { margin: 0, fontSize: 14, fontWeight: 800, color: "#fcd34d" };
@@ -129,11 +129,10 @@ export default function MmMaster({ React, room, lib, onGo, onOpenPg }) {
   const [dMsg, setDMsg] = useState("");
   const [map, setMap] = useState(undefined);
   const [chest, setChest] = useState(null);
-  const [npcs, setNpcs] = useState([]);
   const [hitPg, setHitPg] = useState("");
   const [hit, setHit] = useState(null);
   const [hMsg, setHMsg] = useState("");
-  const [cs, setCs] = useState({ shareItems: [], shareNpcs: [], msg: "", results: [] });
+  const [cs, setCs] = useState({ busy: false, msg: "" });
   const alive = useRef(true);
   useEffect(() => () => void (alive.current = false), []);
 
@@ -164,10 +163,6 @@ export default function MmMaster({ React, room, lib, onGo, onOpenPg }) {
     call({ action: "chestGet" }).then((r) => {
       if (alive.current && r.ok) setChest(r.data.state);
     });
-  const loadNpcs = () =>
-    call({ action: "list" }).then((r) => {
-      if (alive.current && r.ok) setNpcs(r.data.npcs || []);
-    });
   const loadPgs = () => {
     setLoadingPg(true);
     lib.pg("GET", "").then(async (r) => {
@@ -193,7 +188,6 @@ export default function MmMaster({ React, room, lib, onGo, onOpenPg }) {
     loadPgs();
     loadMap();
     loadChest();
-    loadNpcs();
     const t = setInterval(() => {
       if (document.hidden) return;
       loadLog();
@@ -257,34 +251,21 @@ export default function MmMaster({ React, room, lib, onGo, onOpenPg }) {
   const dateTxt = now ? fmtDate(now) : "";
   const pgList = (pgs || []).filter((p) => p.character);
   const states = useMemo(() => pgList.map((p) => ({ p, s: lib.state(p.character) })), [pgs]);
-  const people = (() => {
-    const m = new Map();
-    ((chest && chest.people) || []).forEach((p) => m.set(p.id, { id: p.id, name: p.name, type: p.type }));
-    npcs.forEach((n) => !m.has(n.id) && m.set(n.id, { id: n.id, name: n.name, type: "npc" }));
-    (pgs || []).forEach((p) => !m.has(p.id) && m.set(p.id, { id: p.id, name: p.name, type: "pg" }));
-    return [...m.values()];
-  })();
-  const cassa = ((chest && chest.items) || []).filter((x) => x.where === "cassa");
-  const npcPeople = people.filter((p) => p.type !== "pg");
-  const chestDone = (r, okMsg) => {
-    if (!alive.current) return;
-    if (r.ok) {
-      setChest(r.data.state);
-      setCs((c) => ({ ...c, msg: okMsg, results: r.data.results || [] }));
-    } else setCs((c) => ({ ...c, msg: CHEST_ERR[r.data && r.data.error] || "Non riuscito.", results: [] }));
-  };
-  const toObj = (id) => {
-    const p = people.find((x) => x.id === id);
-    return p ? { id: p.id, type: p.type, name: p.name } : null;
-  };
-  const npcShare = () => {
-    if (!cs.shareItems.length || !cs.shareNpcs.length) return setCs({ ...cs, msg: "Segna almeno un oggetto e un destinatario." });
-    call({ action: "chestNpcShare", ids: cs.shareItems, people: cs.shareNpcs.map(toObj).filter(Boolean) }).then((r) => {
-      chestDone(r, "Spartizione fatta.");
-      if (r.ok) setCs((c) => ({ ...c, shareItems: [] }));
+  // spartizione in corso: gli oggetti messi «in spartizione» e gli NPC che devono ancora decidere
+  const pool = ((chest && chest.items) || []).filter((x) => x.where === "spartizione");
+  const npcPending = pool.length
+    ? ((chest && chest.people) || []).filter((p) => p.type !== "pg" && p.share !== false && ((chest.prefOpen || {})[p.id] || 0) > 0)
+    : [];
+  const savePrefs = (pid, order, no) => {
+    setCs({ busy: true, msg: "" });
+    call({ action: "chestPrefs", person: pid, order, no }).then((r) => {
+      if (!alive.current) return;
+      if (r.ok) {
+        setChest(r.data.state);
+        setCs({ busy: false, msg: "" });
+      } else setCs({ busy: false, msg: "Non riuscito: riprova." });
     });
   };
-  const tick = (key, id) => setCs((c) => ({ ...c, [key]: c[key].indexOf(id) >= 0 ? c[key].filter((x) => x !== id) : [...c[key], id] }));
   const doHit = () => {
     const p = pgList.find((x) => x.id === hitPg);
     if (!p) return;
@@ -425,39 +406,42 @@ export default function MmMaster({ React, room, lib, onGo, onOpenPg }) {
           </div>
         </div>
 
-        {/* spartizione agli NPC: solo se c'è qualcosa da spartire a un suo NPC */}
-        {((cassa.length > 0 && npcPeople.length > 0) || cs.results.length > 0) && (
-          <div style={{ ...card, ...cardC }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <h3 style={title}>🎲 Spartizione agli NPC</h3>
-              <button type="button" style={btn} onClick={() => { loadChest(); loadNpcs(); }}>↻</button>
+        {/* spartizione: compare solo quando è aperta e un NPC del master deve ancora scegliere */}
+        {npcPending.length > 0 && (
+          <div style={{ ...card, ...cardC, borderColor: "#f59e0b" }}>
+            <h3 style={title}>⚖ Spartizione: tocca ai tuoi NPC</h3>
+            <div style={sub}>La spartizione è aperta per tutti. Questi NPC non hanno ancora deciso: per ogni oggetto scegli «Lo voglio» o «Rifiuto».</div>
+            {npcPending.map((p) => {
+              const e = ((chest.prefs || {})[p.id]) || { order: [], no: [] };
+              const und = pool.filter((x) => e.order.indexOf(x.id) < 0 && e.no.indexOf(x.id) < 0);
+              const live = (a) => a.filter((id) => pool.some((x) => x.id === id));
+              const order = live(e.order);
+              const no = live(e.no);
+              return (
+                <div key={p.id} style={{ border: "1px solid #334155", borderRadius: 10, padding: "6px 8px", display: "grid", gap: 4 }}>
+                  <div style={{ fontSize: 13, fontWeight: 800 }}>{p.name} <span style={{ ...sub, fontWeight: 400 }}>· {und.length} da decidere</span></div>
+                  {und.map((x) => (
+                    <div key={x.id} style={{ display: "flex", gap: 6, alignItems: "center", justifyContent: "space-between" }}>
+                      <span style={{ fontSize: 12, minWidth: 0, overflowWrap: "anywhere" }}>{x.name}{x.qty > 1 ? " ×" + x.qty : ""}</span>
+                      <span style={{ display: "flex", gap: 4, flexShrink: 0 }}>
+                        <button type="button" style={{ ...btnMain, padding: "3px 8px", fontSize: 11 }} disabled={cs.busy} onClick={() => savePrefs(p.id, [...order, x.id], no)}>Lo voglio</button>
+                        <button type="button" style={{ ...btn, padding: "3px 8px", fontSize: 11 }} disabled={cs.busy} onClick={() => savePrefs(p.id, order, [...no, x.id])}>Rifiuto</button>
+                      </span>
+                    </div>
+                  ))}
+                  {und.length > 1 && (
+                    <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+                      <button type="button" style={{ ...btn, padding: "3px 8px", fontSize: 11 }} disabled={cs.busy} onClick={() => savePrefs(p.id, [...order, ...und.map((x) => x.id)], no)}>Li vuole tutti</button>
+                      <button type="button" style={{ ...btn, padding: "3px 8px", fontSize: 11 }} disabled={cs.busy} onClick={() => savePrefs(p.id, order, [...no, ...und.map((x) => x.id)])}>Rifiuta tutti</button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+            {cs.msg && <div style={{ fontSize: 12, fontWeight: 700, color: "#fca5a5" }}>{cs.msg}</div>}
+            <div>
+              <button type="button" style={btn} onClick={() => onGo("share")}>Apri la Spartizione →</button>
             </div>
-            {cassa.length > 0 && npcPeople.length > 0 && (
-              <>
-                <div style={sub}>Segna gli oggetti della cassa e chi li riceve: a ogni oggetto prende chi ha il punteggio più basso (a pari, d20); per gli NPC il valore conta doppio.</div>
-                <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
-                  {npcPeople.map((p) => (
-                    <label key={p.id} style={{ fontSize: 12, border: "1px solid " + (cs.shareNpcs.indexOf(p.id) >= 0 ? "#f59e0b" : "#334155"), borderRadius: 999, padding: "2px 9px", cursor: "pointer", background: cs.shareNpcs.indexOf(p.id) >= 0 ? "rgba(245,158,11,.2)" : "transparent" }}>
-                      <input type="checkbox" checked={cs.shareNpcs.indexOf(p.id) >= 0} onChange={() => tick("shareNpcs", p.id)} style={{ marginRight: 4 }} />{p.name}
-                    </label>
-                  ))}
-                </div>
-                <div style={{ display: "grid", gap: 2, maxHeight: 150, overflowY: "auto" }}>
-                  {cassa.map((x) => (
-                    <label key={x.id} style={{ fontSize: 12, cursor: "pointer" }}>
-                      <input type="checkbox" checked={cs.shareItems.indexOf(x.id) >= 0} onChange={() => tick("shareItems", x.id)} style={{ marginRight: 5 }} />{x.name} <span style={sub}>(valore {x.value})</span>
-                    </label>
-                  ))}
-                </div>
-                <div>
-                  <button type="button" style={btnMain} onClick={npcShare}>🎲 Spartisci agli NPC</button>
-                </div>
-              </>
-            )}
-            {cs.msg && <div style={{ fontSize: 12, fontWeight: 700, color: "#fcd34d" }}>{cs.msg}</div>}
-            {cs.results.map((e) => (
-              <div key={e.id} style={sub}>→ {e.item}: {e.toName} ({e.how}{e.rolls && e.rolls.length ? ": " + e.rolls.map((x) => x.name + " " + x.r).join(", ") : ""})</div>
-            ))}
           </div>
         )}
 
