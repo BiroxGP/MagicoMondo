@@ -6,7 +6,7 @@
 // servono; i giorni passano con la data di gioco (la scrive il master su Discord o nell'app) e allo scadere
 // il risultato finisce in scheda. I punti si tolgono subito e tornano indietro se si annulla.
 
-import { MONTHS, fmtDate, fromAbs, validDate } from "./mmCalendar.js";
+import { fmtDate, fromAbs } from "./mmCalendar.js";
 
 // React e le funzioni della scheda (liste reali di skill, talent e incantesimi, costi) arrivano dal programma principale.
 let ReactRef = null;
@@ -133,7 +133,6 @@ export default function MmTraining({ React, o, onChange, canEdit, room, lib }) {
   const [askPw, setAskPw] = useState(false);
   const [msg, setMsg] = useState("");
   const [f, setF] = useState({ kind: "skill", pick: "", text: "", cost: 1, days: 7, note: "" });
-  const [setDt, setSetDt] = useState({ d: "", m: 1, y: "" });
   const [showDone, setShowDone] = useState(false);
   const L = useRef(o);
   L.current = o;
@@ -270,17 +269,6 @@ export default function MmTraining({ React, o, onChange, canEdit, room, lib }) {
         setMsg("");
       } else setMsg(r.data && r.data.error === "bad_password" ? "Password master non corretta." : "Non sono riuscito ad accedere come master.");
     });
-  const saveDate = () => {
-    const y = Number(setDt.y);
-    const d = Number(setDt.d);
-    if (!validDate(y, Number(setDt.m), d)) return setMsg("Data non valida.");
-    call({ action: "dateSet", y, m: Number(setDt.m), d }).then((r) => {
-      if (r.ok) {
-        setNow(r.data.date);
-        setMsg("");
-      } else setMsg("Non sono riuscito a salvare la data.");
-    });
-  };
 
   const running = list.filter((t) => t.status === "corso").sort((a, b) => a.end - b.end);
   const finished = list.filter((t) => t.status === "finito").sort((a, b) => (b.doneAbs || 0) - (a.doneAbs || 0));
@@ -437,31 +425,7 @@ export default function MmTraining({ React, o, onChange, canEdit, room, lib }) {
             <button type="button" style={btn} onClick={() => setAskPw(false)}>×</button>
           </div>
         )}
-        {master && (
-          <div style={{ display: "grid", gap: 8 }}>
-            <div style={{ fontSize: 12, fontWeight: 800 }}>🔑 Master — data di gioco</div>
-            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-              <input type="text" inputMode="numeric" maxLength={2} value={setDt.d} placeholder="giorno" onChange={(e) => setSetDt({ ...setDt, d: e.target.value.replace(/\D/g, "") })} style={{ ...field, width: 70 }} />
-              <select value={setDt.m} onChange={(e) => setSetDt({ ...setDt, m: Number(e.target.value) })} style={{ ...field, width: 130 }}>
-                {MONTHS.map((m, k) => <option key={m} value={k + 1}>{m}</option>)}
-              </select>
-              <input type="text" inputMode="numeric" maxLength={4} value={setDt.y} placeholder="anno" onChange={(e) => setSetDt({ ...setDt, y: e.target.value.replace(/\D/g, "") })} style={{ ...field, width: 80 }} />
-              <button type="button" style={btnMain} onClick={saveDate}>Imposta la data</button>
-            </div>
-            <div style={sub}>
-              Il calendario ha i dodici mesi di quello vero, senza anni bisestili (febbraio 28 giorni). La data a mano vale finché su Discord non arriva un messaggio più nuovo con una data (es. «11 dicembre 250»; se manca l'anno si usa quello già noto).
-            </div>
-            {dInfo.discord ? (
-              <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-                <span style={{ fontSize: 12, color: "#047857", fontWeight: 700 }}>Discord collegato: la data si aggiorna da sola ogni minuto circa.</span>
-                <button type="button" style={btn} onClick={() => loadDate(true)}>🔄 Leggi ora da Discord</button>
-                {dInfo.syncError && <span style={{ fontSize: 11, color: "#b91c1c" }}>Ultimo tentativo non riuscito ({dInfo.syncError}).</span>}
-              </div>
-            ) : (
-              <div style={{ ...sub, color: "#92400e" }}>Discord non è ancora collegato: la data si imposta qui a mano. Per leggerla da sola servono su Vercel le variabili DISCORD_BOT_TOKEN (bot con «Read Message History» e «Message Content») e DISCORD_DATE_CHANNEL_ID (il canale della data).</div>
-            )}
-          </div>
-        )}
+        {master && <div style={sub}>🔑 Sei collegato come master. La data di gioco si imposta dalla pagina Master (menu → Master).</div>}
         {msg && <div style={{ fontSize: 12, fontWeight: 700, color: "#b91c1c" }}>{msg}</div>}
       </div>
     </div>
