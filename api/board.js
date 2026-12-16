@@ -215,18 +215,104 @@ const SEED_POINTS = [
     label: 'Missione personale: Balthasar lo Storpio',
     note: 'Ricordi che Frate Ansaldo ti aveva chiesto di indagare su un luogo particolare, dove, in occasione dell’Eclisse di 26 anni fa, si verificarono “strani fenomeni”. Si tratta del Monte Acuminato, a sinistra del vulcano Meloth: sicuramente la gente più attempata ne reca ancora memoria…',
     color: '#f59e0b',
-    size: 25,
+    size: 30,
     stato: 'aperta',
   },
   {
     id: 'm_isod',
     x: 0.2085,
     y: 0.895,
-    label: 'Missione personale: Yag e Anselmo Isod',
+    label: 'Missione personale: Yag Isod',
     note: 'Analizzare i reperti dell’Eclisse Precedente, quella di 250 anni fa, in particolare alcune statue-stele disseminate nelle Pinete del Sud.',
+    color: '#f59e0b',
+    size: 30,
+    stato: 'aperta',
+  },
+  // missioni personali date dal master il 2026-12-17 (coordinate = luoghi di mapPlaces.js diviso 1415 x 2000, quindi approssimate)
+  {
+    id: 'm_remsep',
+    x: 0.841,
+    y: 0.875,
+    label: 'Missione personale: Remsep Yasadigo',
+    note: 'Vedere le pratiche degli asceti di Spinacerba, che pare siano influenzati da antiche discipline riportate dall’estremo oriente da eroici druidi viaggiatori.',
     color: '#f59e0b',
     size: 25,
     stato: 'aperta',
+  },
+  {
+    id: 'm_cespazia',
+    x: 0.7597,
+    y: 0.4525,
+    label: 'Missione personale: Cespazia - Sorry',
+    note: 'Divorare viva una marmotta bianca (pare sia deliziosa). Si trovano solo nel nord della Foresta di Hor.',
+    color: '#f59e0b',
+    size: 30,
+    stato: 'aperta',
+  },
+  {
+    id: 'm_anselmo',
+    x: 0.2509,
+    y: 0.3135,
+    label: 'Missione personale: Anselmo Isod',
+    note: 'Analizzare i reperti dell’Eclisse Precedente, quella di 250 anni fa, in particolare alcuni affreschi del refettorio del Tempio del Sole del villaggio di Aklay.',
+    color: '#f59e0b',
+    size: 30,
+    stato: 'aperta',
+  },
+  {
+    id: 'm_snart',
+    x: 0.7866,
+    y: 0.344,
+    label: 'Missione personale: Snart Isod - issarri',
+    note: 'Analizzare i reperti dell’Eclisse Precedente, quella di 250 anni fa, in particolare alcuni affreschi contenuti nel refettorio del Tempio Segreto della Luna nei pressi del villaggio di Echo.',
+    color: '#f59e0b',
+    size: 30,
+    stato: 'aperta',
+  },
+  {
+    id: 'm_senty',
+    x: 0.212,
+    y: 0.336,
+    label: 'Missione personale: Senty Leroyna',
+    note: 'Ritrovare l’alga con cui ti narcotizzarono i contrabbandieri e analizzarne le proprietà psicotrope. Si reperisce nelle insenature a nord del Golfo del Giudizio (vedi Vortice omonimo).',
+    color: '#f59e0b',
+    size: 30,
+    stato: 'aperta',
+  },
+  {
+    id: 'm_piranesi',
+    x: 0.4494,
+    y: 0.466,
+    label: 'Missione personale: Piranesi',
+    note: 'Vedere il sotterraneo Salone dell’Enigma al Piccolo Tempio della Luna. Per qualche motivo pensi che possa avere qualcosa a che fare con la tua Casa, o forse chissà solo ricordarla nell’architettura…',
+    color: '#f59e0b',
+    size: 30,
+    stato: 'aperta',
+  },
+  {
+    id: 'm_ottavia',
+    x: 0.841,
+    y: 0.2275,
+    label: 'Missione personale: Ottavia della Notte',
+    note: 'Visitare l’ineguagliata Gilda degli Artigiani di Estherazya e vedere se tra gli specialisti in protesi qualcuno ha un occhio di vetro «speciale».',
+    color: '#f59e0b',
+    size: 30,
+    stato: 'aperta',
+  },
+];
+// Correzioni ai punti di serie già entrati nella mappa ufficiale: si applicano una volta e solo se il master non li ha toccati
+const SEED_FIXES = [
+  {
+    id: 'fix_20261217',
+    run(map) {
+      const bal = map.points.find((p) => p.id === 'm_balthasar');
+      if (bal && bal.size === 25) bal.size = 30;
+      const isod = map.points.find((p) => p.id === 'm_isod');
+      if (isod && isod.label === 'Missione personale: Yag e Anselmo Isod' && isod.size === 25) {
+        isod.label = 'Missione personale: Yag Isod';
+        isod.size = 30;
+      }
+    },
   },
 ];
 const MAX_LORE_PLACES = 250;
@@ -309,8 +395,15 @@ async function loadMap() {
     const raw = await kGet(K().MAP);
     const map = cleanMap(raw ? JSON.parse(raw) : null);
     // i punti di serie entrano una volta sola, e solo nella mappa ufficiale
-    const pending = K() === ROOMS.official ? SEED_POINTS.filter((p) => map.seeded.indexOf(p.id) < 0) : [];
-    if (pending.length) {
+    const official = K() === ROOMS.official;
+    const pending = official ? SEED_POINTS.filter((p) => map.seeded.indexOf(p.id) < 0) : [];
+    const fixes = official ? SEED_FIXES.filter((f) => map.seeded.indexOf(f.id) < 0) : [];
+    if (pending.length || fixes.length) {
+      // prima le correzioni ai punti già presenti, poi i punti nuovi (che hanno già i valori giusti)
+      for (const f of fixes) {
+        f.run(map);
+        map.seeded.push(f.id);
+      }
       const add = cleanMap({ points: pending }).points;
       map.points = map.points.concat(add).slice(0, MAX_MAP_POINTS);
       map.seeded = map.seeded.concat(pending.map((p) => p.id));
