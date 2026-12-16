@@ -195,11 +195,13 @@ function creditOwner(st, person, m) {
   });
 }
 // Mappa del mondo: dove siamo e i punti segnati dal master (coordinate da 0 a 1 sull'immagine)
-const MAX_MAP_POINTS = 80;
+const MAX_MAP_POINTS = 150;
 const MAX_MAP_NOTES = 150;
 const MAX_NOTES_PER_DEVICE = 40;
 // i punti del master possono essere missioni: stato aperta / incorso / completata / fallita («» = punto normale)
 const MIS_STATES = ['aperta', 'incorso', 'completata', 'fallita'];
+// ... oppure dungeon: inesplorato / esplorando / ripulito
+const DUN_STATES = ['inesplorato', 'esplorando', 'ripulito'];
 const MAX_LORE_PLACES = 250;
 const MAX_LORE_GENERAL = 60;
 // lore dei luoghi e lore generale, modificabili dal master (places: nome luogo -> testo, «» = nessuna notizia;
@@ -236,7 +238,7 @@ function cleanMap(src) {
       color: COLOR_RE.test(String(o.color || '')) ? String(o.color) : '#f59e0b',
       // dimensione del segnaposto in pixel (0 = quella normale)
       size: Number(o.size) > 0 ? Math.round(Math.min(48, Math.max(6, Number(o.size)))) : 0,
-      stato: MIS_STATES.indexOf(String(o.stato || '')) >= 0 ? String(o.stato) : '',
+      stato: MIS_STATES.concat(DUN_STATES).indexOf(String(o.stato || '')) >= 0 ? String(o.stato) : '',
     };
   };
   // le note le scrive chiunque: ognuna ricorda il dispositivo che l'ha messa (dev) e la firma (by)
