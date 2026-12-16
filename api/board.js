@@ -1324,6 +1324,45 @@ async function main(req, res) {
         return reply({ results });
       }
 
+      // il master spartisce a degli NPC (o nomi liberi) oggetti della cassa: a ogni oggetto prende chi ha il punteggio più basso,
+      // a pari punteggio d20; per i non-PG il valore conta doppio, come nella spartizione normale
+      if (action === 'chestNpcShare') {
+        if (needMaster()) return;
+        const ids = (Array.isArray(body.ids) ? body.ids : []).slice(0, 100).map(String);
+        const items = ids.map((id) => st.items.find((x) => x.id === id && x.where === 'cassa')).filter((x, k, a) => x && a.indexOf(x) === k);
+        const people = [];
+        for (const src of (Array.isArray(body.people) ? body.people : []).slice(0, 30)) {
+          const p = await resolvePerson(st, src);
+          if (p && !people.some((x) => x.id === p.id)) people.push(p);
+        }
+        if (!items.length || !people.length) return res.status(400).json({ error: 'bad_request' });
+        const score = (id) => (st.scores[id] ? Number(st.scores[id].score) || 0 : 0);
+        const results = [];
+        for (const it of items) {
+          const min = Math.min(...people.map((p) => score(p.id)));
+          let pool = people.filter((p) => score(p.id) === min);
+          const how = people.length === 1 ? 'solo' : pool.length === 1 ? 'punteggio' : 'd20';
+          const rolls = [];
+          while (pool.length > 1) {
+            const round = pool.map((p) => ({ p, r: crypto.randomInt(1, 21) }));
+            const best = Math.max(...round.map((x) => x.r));
+            for (const x of round) rolls.push({ name: x.p.name, r: x.r });
+            pool = round.filter((x) => x.r === best).map((x) => x.p);
+          }
+          const win = pool[0];
+          const mult = win.type === 'pg' ? 1 : 2;
+          st.scores[win.id] = { name: win.name, score: score(win.id) + it.value * mult };
+          it.where = 'owner';
+          it.holder = null;
+          it.onSheet = false;
+          it.owner = { id: win.id, name: win.name, type: win.type };
+          logAdd({ how, item: it.name, value: it.value, ...(mult > 1 ? { mult } : {}), to: win.id, toName: win.name, rolls });
+          results.push(st.log[0]);
+        }
+        await saveChest(st);
+        return reply({ results });
+      }
+
       // da qui solo il master
       if (action === 'chestPeople') {
         if (needMaster()) return;
