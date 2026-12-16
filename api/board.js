@@ -233,6 +233,7 @@ const MAX_LORE_PLACES = 250;
 const MAX_LORE_GENERAL = 60;
 // lore dei luoghi e lore generale, modificabili dal master (places: nome luogo -> testo, «» = nessuna notizia;
 // general: null = quella di serie nell'app, altrimenti l'elenco scritto dal master)
+const stars5 = (v) => Math.min(5, Math.max(0, Math.round(Number(v) || 0)));
 function cleanLore(src) {
   const s = src && typeof src === 'object' ? src : {};
   const places = {};
@@ -250,6 +251,15 @@ function cleanLore(src) {
       if (name && PLACE_TYPE_KEYS.indexOf(String(s.types[k])) >= 0) types[name] = String(s.types[k]);
     }
   }
+  // stelle dei luoghi dungeon cambiate dal master (nome luogo -> {d,r})
+  const stars = {};
+  if (s.stars && typeof s.stars === 'object') {
+    for (const k of Object.keys(s.stars).slice(0, MAX_LORE_PLACES)) {
+      const name = text(k, 60).trim();
+      const v = s.stars[k] || {};
+      if (name && (stars5(v.d) || stars5(v.r))) stars[name] = { d: stars5(v.d), r: stars5(v.r) };
+    }
+  }
   let general = null;
   if (Array.isArray(s.general)) {
     general = s.general
@@ -257,7 +267,7 @@ function cleanLore(src) {
       .map((g) => ({ id: ID_RE.test(String((g && g.id) || '')) ? String(g.id) : rid('l_'), t: text(g && g.t, 80).trim(), d: text(g && g.d, 4000).trim() }))
       .filter((g) => g.t || g.d);
   }
-  return { places, types, general };
+  return { places, types, stars, general };
 }
 function cleanMap(src) {
   const s = src && typeof src === 'object' ? src : {};
@@ -274,6 +284,9 @@ function cleanMap(src) {
       // dimensione del segnaposto in pixel (0 = quella normale)
       size: Number(o.size) > 0 ? Math.round(Math.min(48, Math.max(6, Number(o.size)))) : 0,
       stato: MIS_STATES.concat(DUN_STATES).indexOf(String(o.stato || '')) >= 0 ? String(o.stato) : '',
+      // dungeon: stelle da 1 a 5 per difficoltà e per ricompensa (0 = non indicato)
+      diff: stars5(o.diff),
+      rew: stars5(o.rew),
     };
   };
   // le note le scrive chiunque: ognuna ricorda il dispositivo che l'ha messa (dev) e la firma (by)
@@ -894,6 +907,13 @@ async function main(req, res) {
           if (!t) delete lore.types[name];
           else if (PLACE_TYPE_KEYS.indexOf(t) >= 0) lore.types[name] = t;
           else return res.status(400).json({ error: 'bad_request' });
+        } else if (body.stars && typeof body.stars === 'object') {
+          const name = text(body.stars.name, 60).trim();
+          if (!name) return res.status(400).json({ error: 'bad_request' });
+          const d = stars5(body.stars.d);
+          const r = stars5(body.stars.r);
+          if (!d && !r) delete lore.stars[name];
+          else lore.stars[name] = { d, r };
         } else if (body.general === null || Array.isArray(body.general)) {
           lore.general = body.general === null ? null : cleanLore({ general: body.general }).general;
         } else return res.status(400).json({ error: 'bad_request' });

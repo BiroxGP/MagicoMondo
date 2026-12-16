@@ -49,6 +49,20 @@ const DUN = [
   ["esplorando", "In esplorazione", "#0ea5e9", "⚔"],
   ["ripulito", "Ripulito", "#16a34a", "✓"],
 ];
+// stelle alla TripAdvisor (1-5): se si passa onChange il master le può cambiare (si tocca la stessa stella per azzerare)
+function Stars({ label, value, onChange, color = "#f59e0b" }) {
+  const v = Number(value) || 0;
+  return (
+    <span style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 12 }}>
+      <span style={{ fontWeight: 700, color: "#475569" }}>{label}</span>
+      <span style={{ whiteSpace: "nowrap" }} aria-label={label + " " + v + " su 5"}>
+        {[1, 2, 3, 4, 5].map((n) => (
+          <span key={n} onClick={onChange ? () => onChange(v === n ? 0 : n) : undefined} style={{ fontSize: onChange ? 22 : 16, lineHeight: 1, color: n <= v ? color : "#cbd5e1", cursor: onChange ? "pointer" : "default", padding: onChange ? "0 1px" : 0 }}>★</span>
+        ))}
+      </span>
+    </span>
+  );
+}
 const isDun = (st) => DUN.some((d) => d[0] === st);
 const misOf = (st) => MIS.concat(DUN).find((m) => m[0] === st) || null;
 const defSize = (kind) => (kind === "here" ? 30 : 20);
@@ -257,6 +271,8 @@ export default function MmMapPage({ api, room, React }) {
   const general = map.lore && map.lore.general ? map.lore.general : defaultGeneral();
   // tipo dei luoghi: quello cambiato dal master vince su quello di serie
   const typesOv = (map.lore && map.lore.types) || {};
+  const starsOv = (map.lore && map.lore.stars) || {};
+  const starsOf = (n) => starsOv[n] || { d: 0, r: 0 };
   const places = PLACES.map((p) => (p.n in typesOv ? { ...p, t: typesOv[p.n] } : p));
   const focus = focusRaw ? places.find((p) => p.n === focusRaw.n) || focusRaw : null;
   const found = searchPlaces(pq, ptype, loreOf, places);
@@ -420,7 +436,7 @@ export default function MmMapPage({ api, room, React }) {
       saveMap({ here, points: map.points }).then((ok) => ok && setSel({ kind: "here", id: here.id }));
     } else if (m.t === "pt" || m.t === "note" || m.t === "priv") {
       setSel(null);
-      setEdit({ kind: m.t, isNew: true, id: "", label: "", note: "", by: getBy(), size: defSize(m.t), color: m.t === "priv" ? NOTE_COLOR : m.t === "note" ? NOTE_PT_COLOR : "#f59e0b", stato: m.mis ? "aperta" : m.dun ? "inesplorato" : "", ...pos });
+      setEdit({ kind: m.t, isNew: true, id: "", label: "", note: "", by: getBy(), size: defSize(m.t), color: m.t === "priv" ? NOTE_COLOR : m.t === "note" ? NOTE_PT_COLOR : "#f59e0b", stato: m.mis ? "aperta" : m.dun ? "inesplorato" : "", diff: 0, rew: 0, ...pos });
     } else if (m.t === "move") {
       moveTo(m.kind, m.id, pos);
     }
@@ -448,7 +464,7 @@ export default function MmMapPage({ api, room, React }) {
       return;
     }
     const stato = e.kind === "pt" ? e.stato || "" : "";
-    const pin = { id: e.id || (e.kind === "note" ? "n_" : e.kind === "priv" ? "p_" : "m_") + rnd(), x: e.x, y: e.y, label, note, color: stato ? misOf(stato)[2] : e.color, size: e.size === defSize(e.kind) ? 0 : e.size, stato };
+    const pin = { id: e.id || (e.kind === "note" ? "n_" : e.kind === "priv" ? "p_" : "m_") + rnd(), x: e.x, y: e.y, label, note, color: stato ? misOf(stato)[2] : e.color, size: e.size === defSize(e.kind) ? 0 : e.size, stato, diff: isDun(stato) ? e.diff || 0 : 0, rew: isDun(stato) ? e.rew || 0 : 0 };
     if (e.kind === "here") {
       saveMap({ here: pin, points: map.points }).then((ok) => {
         if (ok) {
@@ -796,6 +812,12 @@ export default function MmMapPage({ api, room, React }) {
                 {focus.n in typesOv && <button type="button" disabled={busy} onClick={() => loreCall({ ptype: { name: focus.n, type: "" } })} style={{ ...btn, padding: "2px 7px", fontSize: 11, background: "#fee2e2", color: "#991b1b", borderColor: "#fca5a5" }}>Tipo di serie</button>}
               </div>
             )}
+            {focus.t === "dungeon" && (master || starsOf(focus.n).d > 0 || starsOf(focus.n).r > 0) && (
+              <div style={{ display: "flex", gap: 14, flexWrap: "wrap", marginTop: 6 }}>
+                <Stars label="Difficoltà" value={starsOf(focus.n).d} color="#dc2626" onChange={master && !busy ? (n) => loreCall({ stars: { name: focus.n, d: n, r: starsOf(focus.n).r } }) : undefined} />
+                <Stars label="Ricompensa" value={starsOf(focus.n).r} onChange={master && !busy ? (n) => loreCall({ stars: { name: focus.n, d: starsOf(focus.n).d, r: n } }) : undefined} />
+              </div>
+            )}
             {map.here && <div style={{ fontSize: 12, color: "#475569", marginTop: 2 }}>🚩 a circa {fmtKm(kmBetween(map.here, focus))} da «Siamo qui» (in linea d'aria)</div>}
             {lorEdit && lorEdit.n === focus.n ? (
               <div style={{ marginTop: 6 }}>
@@ -853,7 +875,8 @@ export default function MmMapPage({ api, room, React }) {
                 >
                   <span style={{ width: 12, height: 12, borderRadius: p.kind === "priv" || p.stato ? 3 : "50%", background: p.kind === "here" ? "#ef4444" : p.stato ? misOf(p.stato)[2] : p.color || (p.kind === "priv" ? NOTE_COLOR : NOTE_PT_COLOR), flexShrink: 0 }} />
                   <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.label || (p.kind === "here" ? "Siamo qui" : p.note || "Senza titolo")}</span>
-                  {p.stato && <span style={{ marginLeft: "auto", color: misOf(p.stato)[2], fontSize: 10, fontWeight: 800 }}>{misOf(p.stato)[1]}</span>}
+                  {p.stato && isDun(p.stato) && (p.diff > 0 || p.rew > 0) && <span style={{ marginLeft: "auto", fontSize: 10, color: "#fbbf24", whiteSpace: "nowrap" }}>⚔{p.diff || 0} 💰{p.rew || 0}</span>}
+                  {p.stato && <span style={{ marginLeft: p.stato && isDun(p.stato) && (p.diff > 0 || p.rew > 0) ? 6 : "auto", color: misOf(p.stato)[2], fontSize: 10, fontWeight: 800 }}>{misOf(p.stato)[1]}</span>}
                   {p.kind === "note" && p.own && <span style={{ marginLeft: "auto", color: "#c4b5fd", fontSize: 10 }}>mio</span>}
                   {p.kind === "note" && !p.own && p.by && <span style={{ marginLeft: "auto", color: "#94a3b8", fontSize: 10 }}>{p.by}</span>}
                   {p.kind === "priv" && <span style={{ marginLeft: "auto", color: "#7dd3fc", fontSize: 10 }}>mia</span>}
@@ -871,7 +894,8 @@ export default function MmMapPage({ api, room, React }) {
                   >
                     <span style={{ width: 12, textAlign: "center", flexShrink: 0 }}>🕳️</span>
                     <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.n}</span>
-                    <span style={{ marginLeft: "auto", color: "#b45309", fontSize: 10, fontWeight: 800 }}>luogo</span>
+                    {(starsOf(p.n).d > 0 || starsOf(p.n).r > 0) && <span style={{ marginLeft: "auto", fontSize: 10, color: "#fbbf24", whiteSpace: "nowrap" }}>⚔{starsOf(p.n).d} 💰{starsOf(p.n).r}</span>}
+                    <span style={{ marginLeft: starsOf(p.n).d > 0 || starsOf(p.n).r > 0 ? 6 : "auto", color: "#b45309", fontSize: 10, fontWeight: 800 }}>luogo</span>
                   </button>
                 ))}
               </>
@@ -963,6 +987,12 @@ export default function MmMapPage({ api, room, React }) {
                 ))}
               </div>
             )}
+            {edit.kind === "pt" && isDun(edit.stato) && (
+              <div style={{ display: "grid", gap: 4, marginBottom: 8 }}>
+                <Stars label="Difficoltà" value={edit.diff} onChange={(n) => setEdit((e) => ({ ...e, diff: n }))} color="#dc2626" />
+                <Stars label="Ricompensa" value={edit.rew} onChange={(n) => setEdit((e) => ({ ...e, rew: n }))} />
+              </div>
+            )}
             <label style={{ display: "block", fontSize: 11, fontWeight: 700, marginBottom: 6 }}>
               Titolo
               <input type="text" value={edit.label} maxLength={40} placeholder={edit.kind === "here" ? "Siamo qui" : "es. Locanda del Gufo"} onChange={(e) => setEdit({ ...edit, label: e.target.value })} style={field} />
@@ -1011,6 +1041,12 @@ export default function MmMapPage({ api, room, React }) {
                 ))}
               </div>
             )}
+            {selPin.kind === "pt" && isDun(selPin.stato) && (master || selPin.diff > 0 || selPin.rew > 0) && (
+              <div style={{ display: "flex", gap: 14, flexWrap: "wrap", marginTop: 6 }}>
+                <Stars label="Difficoltà" value={selPin.diff} color="#dc2626" onChange={master && !busy ? (n) => saveMap({ here: map.here, points: map.points.map((p) => (p.id === selPin.id ? { ...p, diff: n } : p)) }) : undefined} />
+                <Stars label="Ricompensa" value={selPin.rew} onChange={master && !busy ? (n) => saveMap({ here: map.here, points: map.points.map((p) => (p.id === selPin.id ? { ...p, rew: n } : p)) }) : undefined} />
+              </div>
+            )}
             {selPin.note && <div style={{ fontSize: 13, marginTop: 6, whiteSpace: "pre-wrap" }}>{selPin.note}</div>}
             {!selPin.note && <div style={{ fontSize: 12, marginTop: 6, color: "#64748b" }}>Nessuna nota.</div>}
             {selPin.kind === "note" && selPin.by && <div style={{ fontSize: 11, marginTop: 4, color: "#64748b" }}>— {selPin.by}</div>}
@@ -1029,7 +1065,7 @@ export default function MmMapPage({ api, room, React }) {
             <div style={{ display: "flex", gap: 6, marginTop: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
               {canEdit(selPin.kind, selPin) && (
                 <>
-                  <button type="button" style={{ ...btn, background: "#e2e8f0", color: "#0f172a", borderColor: "#94a3b8" }} onClick={() => setEdit({ kind: selPin.kind, isNew: false, id: selPin.id, x: selPin.x, y: selPin.y, label: selPin.label || "", note: selPin.note || "", by: selPin.by || "", size: sizeOf(selPin), color: selPin.color || "#f59e0b", stato: selPin.stato || "" })}>✎ Modifica</button>
+                  <button type="button" style={{ ...btn, background: "#e2e8f0", color: "#0f172a", borderColor: "#94a3b8" }} onClick={() => setEdit({ kind: selPin.kind, isNew: false, id: selPin.id, x: selPin.x, y: selPin.y, label: selPin.label || "", note: selPin.note || "", by: selPin.by || "", size: sizeOf(selPin), color: selPin.color || "#f59e0b", stato: selPin.stato || "", diff: selPin.diff || 0, rew: selPin.rew || 0 })}>✎ Modifica</button>
                   {selPin.kind === "note" && <button type="button" style={{ ...btn, background: "#e0f2fe", color: "#075985", borderColor: "#7dd3fc" }} onClick={() => { commitPriv([...priv, { id: "p_" + rnd(), x: selPin.x, y: selPin.y, label: selPin.label || "", note: selPin.note || "", color: NOTE_COLOR, size: 0 }]); noteCall("del", { id: selPin.id }); setSel(null); }}>🔒 Rendila personale</button>}
                   <button type="button" style={{ ...btn, background: "#e2e8f0", color: "#0f172a", borderColor: "#94a3b8" }} onClick={() => setMode({ t: "move", kind: selPin.kind, id: selPin.id })}>↔ Sposta</button>
                   <button type="button" style={{ ...btn, background: "#fee2e2", color: "#b91c1c", borderColor: "#fca5a5" }} onClick={() => remove(selPin)}>✕ Elimina</button>
