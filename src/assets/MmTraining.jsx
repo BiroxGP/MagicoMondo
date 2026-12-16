@@ -132,7 +132,8 @@ export default function MmTraining({ React, o, onChange, canEdit, room, lib }) {
   const [pw, setPw] = useState("");
   const [askPw, setAskPw] = useState(false);
   const [msg, setMsg] = useState("");
-  const [f, setF] = useState({ kind: "skill", pick: "", text: "", cost: 1, days: 7, note: "" });
+  const [f, setF] = useState({ kind: "skill", pick: "", text: "", cost: 1, days: 30, note: "" });
+  const [ask, setAsk] = useState(false); // dopo «Inizia» si chiede quanti giorni dura
   const [showDone, setShowDone] = useState(false);
   const L = useRef(o);
   L.current = o;
@@ -224,7 +225,8 @@ export default function MmTraining({ React, o, onChange, canEdit, room, lib }) {
   const days = Math.max(0, Math.floor(Number(f.days) || 0));
   const target = f.kind === "text" ? f.text.trim() : pick ? pick.name : "";
   const funds = isMagic ? price <= haveMagic + 1e-9 : price <= have + 1e-9;
-  const canStart = canEdit && !!now && !!target && days >= 1 && funds && (!pick || !pick.bad || isMagic);
+  const canStartBase = canEdit && !!now && !!target && funds && (!pick || !pick.bad || isMagic);
+  const canStart = canStartBase && days >= 1;
   const magicName = (k) => (k === "advancementPointsMagicFlux" ? "Flusso" : k === "advancementPointsMagicEssence" ? "Essenza" : "");
 
   const start = () => {
@@ -245,7 +247,8 @@ export default function MmTraining({ React, o, onChange, canEdit, room, lib }) {
     };
     const patch = isMagic ? { [magicKey]: r2(haveMagic - price) } : { advancementPoints: r2(have - price) };
     onChange({ ...o, ...patch, trainings: [...list, t], updatedAt: Date.now() });
-    setF({ ...f, pick: "", text: "", note: "" });
+    setF({ ...f, pick: "", text: "", note: "", days: 30 });
+    setAsk(false);
     setMsg("");
   };
   const cancel = (t) => {
@@ -363,12 +366,6 @@ export default function MmTraining({ React, o, onChange, canEdit, room, lib }) {
         {f.kind === "text" && <input type="text" maxLength={120} value={f.text} placeholder="Cosa ti alleni a fare / imparare" onChange={(e) => setF({ ...f, text: e.target.value })} style={field} />}
         <input type="text" maxLength={120} value={f.note} placeholder="Note (maestro, luogo… facoltative)" onChange={(e) => setF({ ...f, note: e.target.value })} style={field} />
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
-          <label style={{ fontSize: 12, fontWeight: 700, display: "flex", alignItems: "center", gap: 6 }}>
-            Giorni
-            <span style={{ width: 70 }}>
-              <MmDecimal decimals={0} value={Number(f.days) || 0} onChange={(v) => setF({ ...f, days: v })} className="" title="Giorni di gioco necessari" />
-            </span>
-          </label>
           {(f.kind === "text" || isMagic) && (
             <label style={{ fontSize: 12, fontWeight: 700, display: "flex", alignItems: "center", gap: 6 }}>
               {isMagic ? "Costo P.Av. magici" : "Costo P.Av."}
@@ -388,9 +385,28 @@ export default function MmTraining({ React, o, onChange, canEdit, room, lib }) {
         </div>
         {!now && <div style={{ fontSize: 11, fontWeight: 700, color: "#b91c1c" }}>Il master deve ancora impostare la data di gioco: senza non si possono contare i giorni.</div>}
         {!canEdit && <div style={sub}>Per avviare un addestramento serve poter modificare la scheda.</div>}
-        <button type="button" disabled={!canStart} onClick={start} style={{ ...btnMain, padding: 9, opacity: canStart ? 1 : 0.5, cursor: canStart ? "pointer" : "default" }}>
-          Inizia l'addestramento
-        </button>
+        {!ask || !canStartBase ? (
+          <button type="button" disabled={!canStartBase} onClick={() => setAsk(true)} style={{ ...btnMain, padding: 9, opacity: canStartBase ? 1 : 0.5, cursor: canStartBase ? "pointer" : "default" }}>
+            Inizia l'addestramento
+          </button>
+        ) : (
+          <div style={{ border: "2px solid #b45309", background: "#fff", borderRadius: 10, padding: 10, display: "grid", gap: 8 }}>
+            <div style={{ fontSize: 13, fontWeight: 800 }}>Quanti giorni di gioco serve per «{target}»?</div>
+            <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+              <span style={{ width: 80 }}>
+                <MmDecimal decimals={0} value={Number(f.days) || 0} onChange={(v) => setF({ ...f, days: v })} className="" title="Giorni di gioco necessari" />
+              </span>
+              <span style={{ fontSize: 12, fontWeight: 700 }}>giorni</span>
+              {now && days >= 1 && <span style={sub}>→ finisce il {fmtDate(fromAbs(now.abs + days))}</span>}
+            </div>
+            <div style={{ display: "flex", gap: 6 }}>
+              <button type="button" disabled={!canStart} onClick={start} style={{ ...btnMain, flex: 1, padding: 9, opacity: canStart ? 1 : 0.5, cursor: canStart ? "pointer" : "default" }}>
+                Avvia ({pts(price)} subito)
+              </button>
+              <button type="button" onClick={() => setAsk(false)} style={btn}>Annulla</button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* concluse */}
