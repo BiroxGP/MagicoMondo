@@ -4,14 +4,14 @@
 // Mappa del Magico Mondo: zoom e trascinamento, «Siamo qui», punti condivisi (li mette il master)
 // e note personali (restano su questo dispositivo). Le coordinate sono da 0 a 1 sull'immagine.
 
-import { PLACES, PLACE_TYPES, searchPlaces } from "./mapPlaces.js";
+import { PLACES, PLACE_TYPES, LORE, searchPlaces, kmBetween, fmtKm } from "./mapPlaces.js";
 
 // React e i suoi elementi arrivano dal programma principale (una seconda copia di React non funzionerebbe).
 let ReactRef = null;
 const h = (...a) => ReactRef.createElement(...a);
 const Fragment = Symbol.for("react.fragment");
 
-const SRC = "/images/mappa_magico_mondo_v2.jpg";
+const SRC = "/images/mappa_magico_mondo_v3.webp";
 const COLORS = ["#ef4444", "#f59e0b", "#22c55e", "#3b82f6", "#a855f7", "#ec4899", "#0f172a"];
 const NOTE_COLOR = "#0ea5e9";
 
@@ -122,6 +122,8 @@ export default function MmMapPage({ api, room, React }) {
   const [ptype, setPtype] = useState("");
   const [focus, setFocus] = useState(null); // luogo trovato con la ricerca
   const [dots, setDots] = useState(false); // mostra un puntino su tutti i luoghi
+  const [ruler, setRuler] = useState([]); // punti del righello (0..1), per misurare le distanze in km
+  const [loreOpen, setLoreOpen] = useState(false); // nel pannello Luoghi: lore generale al posto dell'elenco
   const [login, setLogin] = useState(false);
   const [pw, setPw] = useState("");
   const [msg, setMsg] = useState("");
@@ -322,6 +324,10 @@ export default function MmMapPage({ api, room, React }) {
       setFocus(null);
       return;
     }
+    if (m.t === "measure") {
+      setRuler((r) => [...r, pos]);
+      return;
+    }
     setMode(null);
     if (m.t === "here") {
       const here = { id: map.here ? map.here.id : "m_" + rnd(), label: map.here ? map.here.label : "", note: map.here ? map.here.note : "", color: "#ef4444", size: map.here ? map.here.size : 0, ...pos };
@@ -467,8 +473,10 @@ export default function MmMapPage({ api, room, React }) {
   if (showNotes) notes.forEach((p) => pins.push({ ...p, kind: "note" }));
   const labelsOn = view.k >= fitK * 1.5;
   const selPin = pinOf(sel);
+  const rulerKm = ruler.reduce((a, p, i) => (i ? a + kmBetween(ruler[i - 1], p) : 0), 0);
   const hint =
     mode &&
+    mode.t !== "measure" &&
     (mode.t === "here"
       ? "Tocca la mappa dove vi trovate adesso"
       : mode.t === "pt"
@@ -563,6 +571,7 @@ export default function MmMapPage({ api, room, React }) {
         <button type="button" style={btn} disabled={!map.here} onClick={() => map.here && (flyTo(map.here, 2.5), setSel({ kind: "here", id: map.here.id }))} title="Vai a dove siete">{L("🚩", "Dove siamo")}</button>
         <button type="button" style={list ? btnOn : btn} onClick={() => { setList(!list); setLug(false); }} title="Elenco dei punti">{L("📋", "Elenco")}</button>
         <button type="button" style={lug ? btnOn : btn} onClick={() => { setLug(!lug); setList(false); }} title="Legenda dei luoghi e ricerca">{L("🔎", "Luoghi")}</button>
+        <button type="button" style={mode && mode.t === "measure" ? btnOn : btn} onClick={() => { setEdit(null); setSel(null); setFocus(null); if (mode && mode.t === "measure") { setMode(null); setRuler([]); } else { setRuler([]); setMode({ t: "measure" }); } }} title="Misura le distanze in km (la scala è la barra viola dei 100 km)">{L("📏", "Misura")}</button>
         <button type="button" style={showPts ? btnOn : btn} onClick={() => setShowPts(!showPts)} title="Mostra o nascondi i punti del master">{L("📍", "Punti")}</button>
         <button type="button" style={showNotes ? btnOn : btn} onClick={() => setShowNotes(!showNotes)} title="Mostra o nascondi le note">{L("✎", "Note")}</button>
         <span style={{ flex: 1 }} />
@@ -617,7 +626,54 @@ export default function MmMapPage({ api, room, React }) {
             <div style={{ position: "absolute", left: 0, top: 22, transform: "translateX(-50%)", background: "#0f172a", color: "#fcd34d", border: "1px solid #f59e0b", borderRadius: 6, padding: "1px 8px", fontSize: 12, fontWeight: 800, whiteSpace: "nowrap" }}>{focus.n}</div>
           </div>
         )}
+        {nat && ruler.length > 0 && (
+          <svg data-ui="1" width={size.w} height={size.h} style={{ position: "absolute", left: 0, top: 0, pointerEvents: "none", zIndex: 9 }}>
+            {(() => {
+              const sp = ruler.map((p) => ({ x: view.x + p.x * nat.w * view.k, y: view.y + p.y * nat.h * view.k }));
+              const pts = sp.map((p) => p.x + "," + p.y).join(" ");
+              return (
+                <g>
+                  {sp.length > 1 && <polyline points={pts} fill="none" stroke="#fff" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />}
+                  {sp.length > 1 && <polyline points={pts} fill="none" stroke="#7c3aed" strokeWidth="3" strokeDasharray="9 6" strokeLinecap="round" strokeLinejoin="round" />}
+                  {sp.map((p, i) => <circle key={i} cx={p.x} cy={p.y} r={i === 0 ? 7 : 5} fill={i === 0 ? "#22c55e" : "#7c3aed"} stroke="#fff" strokeWidth="2" />)}
+                  {sp.map((p, i) => i === 0 ? null : (
+                    <text key={"t" + i} x={(p.x + sp[i - 1].x) / 2} y={(p.y + sp[i - 1].y) / 2 - 8} textAnchor="middle" fontSize="12" fontWeight="800" fill="#fcd34d" stroke="#0f172a" strokeWidth="3" paintOrder="stroke">{fmtKm(kmBetween(ruler[i - 1], ruler[i]))}</text>
+                  ))}
+                </g>
+              );
+            })()}
+          </svg>
+        )}
         {nat && pins.map(pinEl)}
+        {mode && mode.t === "measure" && (
+          <div data-ui="1" style={{ position: "absolute", top: 8, left: "50%", transform: "translateX(-50%)", zIndex: 30, background: "#0f172a", color: "#e9d5ff", border: "1px solid #a78bfa", borderRadius: 10, padding: "6px 10px", fontSize: 12, display: "flex", flexDirection: "column", gap: 6, alignItems: "center", maxWidth: "94%" }}>
+            <div style={{ fontWeight: 800 }}>
+              {ruler.length < 2 ? "📏 Tocca la mappa per segnare i punti da misurare" : "📏 " + fmtKm(rulerKm) + " in " + (ruler.length - 1) + (ruler.length === 2 ? " tratto" : " tratti")}
+            </div>
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "center" }}>
+              {map.here && ruler.length === 0 && <button type="button" style={btn} onClick={() => setRuler([{ x: map.here.x, y: map.here.y }])}>🚩 Parti da «Siamo qui»</button>}
+              <button type="button" style={btn} disabled={!ruler.length} onClick={() => setRuler((r) => r.slice(0, -1))}>↶ Annulla ultimo</button>
+              <button type="button" style={btn} disabled={!ruler.length} onClick={() => setRuler([])}>Azzera</button>
+              <button type="button" style={btn} onClick={() => { setMode(null); setRuler([]); }}>Fine</button>
+            </div>
+            <div style={{ fontSize: 10, color: "#a5b4fc" }}>Scala: la barra viola in mappa = 100 km. Distanze in linea d'aria.</div>
+          </div>
+        )}
+        {focus && !edit && !selPin && !(mode && mode.t === "measure") && (
+          <div data-ui="1" style={{ ...panel, zIndex: 26, left: lug && !narrow ? 290 : 8 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <span style={{ width: 11, height: 11, borderRadius: "50%", background: typeCol(focus.t), flexShrink: 0 }} />
+              <strong style={{ flex: 1, fontSize: 15 }}>{focus.n}</strong>
+              <span style={{ fontSize: 11, color: "#64748b" }}>{(PLACE_TYPES.find((x) => x[0] === focus.t) || [0, ""])[1]}</span>
+            </div>
+            {map.here && <div style={{ fontSize: 12, color: "#475569", marginTop: 2 }}>🚩 a circa {fmtKm(kmBetween(map.here, focus))} da «Siamo qui» (in linea d'aria)</div>}
+            <div style={{ fontSize: 13, lineHeight: 1.45, marginTop: 6, color: focus.d ? "#0f172a" : "#64748b" }}>{focus.d || "Ancora nessuna notizia su questo posto."}</div>
+            <div style={{ display: "flex", gap: 6, marginTop: 8, flexWrap: "wrap" }}>
+              <button type="button" style={{ ...btn, background: "#ede9fe", color: "#4c1d95", borderColor: "#a78bfa" }} onClick={() => { setRuler([{ x: focus.x, y: focus.y }]); setMode({ t: "measure" }); setFocus(null); }}>📏 Misura da qui</button>
+              <button type="button" style={{ ...btn, background: "#e2e8f0", color: "#0f172a", borderColor: "#94a3b8" }} onClick={() => setFocus(null)}>Chiudi</button>
+            </div>
+          </div>
+        )}
         {hint && (
           <div data-ui="1" style={{ position: "absolute", top: 8, left: "50%", transform: "translateX(-50%)", zIndex: 30, background: "#0f172a", color: "#fcd34d", border: "1px solid #f59e0b", borderRadius: 10, padding: "6px 10px", fontSize: 12, fontWeight: 800, display: "flex", gap: 8, alignItems: "center" }}>
             {hint}
@@ -664,9 +720,16 @@ export default function MmMapPage({ api, room, React }) {
               <input type="checkbox" checked={dots} onChange={(e) => setDots(e.target.checked)} />
               Mostra un puntino su tutti i luoghi
             </label>
+            <button type="button" style={loreOpen ? { ...btnOn, padding: "4px 8px", fontSize: 11 } : { ...btn, padding: "4px 8px", fontSize: 11 }} onClick={() => setLoreOpen(!loreOpen)}>📜 Lore generale ({LORE.length}): lingue, culti, feudi…</button>
             <div style={{ flex: 1, overflowY: "auto", minHeight: 0 }}>
-              {found.length === 0 && <div style={{ color: "#94a3b8", padding: 4 }}>Nessun luogo con questo nome.</div>}
-              {(ptype || pq.trim() ? [[ptype || "", found]] : PLACE_TYPES.map(([k]) => [k, found.filter((p) => p.t === k)])).map(([k, arr]) =>
+              {loreOpen && LORE.filter(([t, d]) => { const q = pq.trim().toLowerCase(); return !q || (t + " " + d).toLowerCase().includes(q); }).map(([t, d]) => (
+                <div key={t} style={{ padding: "6px 2px", borderBottom: "1px solid #1e293b" }}>
+                  <div style={{ fontWeight: 800, color: "#fcd34d", marginBottom: 2 }}>{t}</div>
+                  <div style={{ lineHeight: 1.45, color: "#cbd5e1" }}>{d}</div>
+                </div>
+              ))}
+              {!loreOpen && found.length === 0 && <div style={{ color: "#94a3b8", padding: 4 }}>Nessun luogo con questo nome.</div>}
+              {!loreOpen && (ptype || pq.trim() ? [[ptype || "", found]] : PLACE_TYPES.map(([k]) => [k, found.filter((p) => p.t === k)])).map(([k, arr]) =>
                 arr.length === 0 ? null : (
                   <div key={k || "tutti"}>
                     {!ptype && !pq.trim() && <div style={{ fontWeight: 800, color: typeCol(k), margin: "6px 0 2px", fontSize: 11, textTransform: "uppercase" }}>{(PLACE_TYPES.find((x) => x[0] === k) || [0, ""])[1]}</div>}
@@ -674,6 +737,7 @@ export default function MmMapPage({ api, room, React }) {
                       <button key={p.n} type="button" onClick={() => goPlace(p)} style={{ display: "flex", alignItems: "center", gap: 6, width: "100%", textAlign: "left", background: focus && focus.n === p.n ? "rgba(245,158,11,.25)" : "transparent", border: "none", borderBottom: "1px solid #1e293b", color: "inherit", padding: "5px 2px", cursor: "pointer" }}>
                         <span style={{ width: 9, height: 9, borderRadius: "50%", background: typeCol(p.t), flexShrink: 0 }} />
                         <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.n}</span>
+                        {p.d && <span title="Ci sono notizie su questo posto" style={{ fontSize: 11 }}>📜</span>}
                         {(ptype || pq.trim()) && !ptype && <span style={{ marginLeft: "auto", color: "#94a3b8", fontSize: 10 }}>{(PLACE_TYPES.find((x) => x[0] === p.t) || [0, ""])[1]}</span>}
                       </button>
                     ))}
