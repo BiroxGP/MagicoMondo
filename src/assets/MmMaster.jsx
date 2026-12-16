@@ -26,8 +26,8 @@ const MAP_SRC = "/images/mappa_magico_mondo_v3.webp";
 const MAP_W = 1415;
 const MAP_H = 2000;
 const R1000 = 210;
-const COIN = [["r", "rame"], ["a", "argento"], ["o", "oro"]];
 const CHEST_ERR = { not_enough: "Nella cassa non c'è abbastanza.", bad_request: "Scegli bene oggetto e destinatario.", forbidden: "Non consentito.", not_found: "Oggetto non trovato (forse è già stato dato).", too_many: "Troppi oggetti." };
+const cardC = { breakInside: "avoid", marginBottom: 12 };
 const card = { background: "rgba(15,23,42,.75)", border: "1px solid #334155", borderRadius: 14, padding: 14, color: "#e2e8f0", display: "grid", gap: 10, alignContent: "start" };
 const title = { margin: 0, fontSize: 14, fontWeight: 800, color: "#fcd34d" };
 const sub = { fontSize: 11, color: "#94a3b8", lineHeight: 1.45 };
@@ -133,7 +133,7 @@ export default function MmMaster({ React, room, lib, onGo, onOpenPg }) {
   const [hitPg, setHitPg] = useState("");
   const [hit, setHit] = useState(null);
   const [hMsg, setHMsg] = useState("");
-  const [cs, setCs] = useState({ item: "", to: "", r: 0, a: 0, o: 0, shareItems: [], shareNpcs: [], msg: "", results: [] });
+  const [cs, setCs] = useState({ shareItems: [], shareNpcs: [], msg: "", results: [] });
   const alive = useRef(true);
   useEffect(() => () => void (alive.current = false), []);
 
@@ -265,7 +265,7 @@ export default function MmMaster({ React, room, lib, onGo, onOpenPg }) {
     return [...m.values()];
   })();
   const cassa = ((chest && chest.items) || []).filter((x) => x.where === "cassa");
-  const money = (chest && chest.money) || { r: 0, a: 0, o: 0 };
+  const npcPeople = people.filter((p) => p.type !== "pg");
   const chestDone = (r, okMsg) => {
     if (!alive.current) return;
     if (r.ok) {
@@ -276,20 +276,6 @@ export default function MmMaster({ React, room, lib, onGo, onOpenPg }) {
   const toObj = (id) => {
     const p = people.find((x) => x.id === id);
     return p ? { id: p.id, type: p.type, name: p.name } : null;
-  };
-  const giveItem = () => {
-    const to = toObj(cs.to);
-    if (!cs.item || !to) return setCs({ ...cs, msg: "Scegli l'oggetto e a chi darlo." });
-    call({ action: "chestGive", id: cs.item, to }).then((r) => {
-      chestDone(r, "Fatto: l'oggetto è passato a " + to.name + ".");
-      if (r.ok) setCs((c) => ({ ...c, item: "" }));
-    });
-  };
-  const giveMoney = () => {
-    const to = toObj(cs.to);
-    const amt = { r: Number(cs.r) || 0, a: Number(cs.a) || 0, o: Number(cs.o) || 0 };
-    if (!to || !(amt.r || amt.a || amt.o)) return setCs({ ...cs, msg: "Scegli a chi dare i soldi e quanti." });
-    call({ action: "chestMoneyGive", amt, to }).then((r) => chestDone(r, "Soldi dati a " + to.name + "."));
   };
   const npcShare = () => {
     if (!cs.shareItems.length || !cs.shareNpcs.length) return setCs({ ...cs, msg: "Segna almeno un oggetto e un destinatario." });
@@ -341,58 +327,25 @@ export default function MmMaster({ React, room, lib, onGo, onOpenPg }) {
       </div>
 
       {/* scorciatoie */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(150px,1fr))", gap: 10 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(120px,1fr))", gap: 8 }}>
         {NAV.map(([ic, name, go]) => (
-          <button key={go} type="button" onClick={() => onGo(go)} style={{ ...card, cursor: "pointer", textAlign: "left", gap: 4 }}>
-            <span style={{ fontSize: 26 }}>{ic}</span>
+          <button key={go} type="button" onClick={() => onGo(go)} style={{ ...card, padding: "8px 10px", cursor: "pointer", textAlign: "left", display: "flex", alignItems: "center", gap: 8 }}>
+            <span style={{ fontSize: 20 }}>{ic}</span>
             <span style={{ fontWeight: 800, color: "#fcd34d", fontSize: 13 }}>{name}</span>
           </button>
         ))}
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(310px,1fr))", gap: 14, alignItems: "start" }}>
-        {/* lavagna */}
-        <div style={card}>
-          <h3 style={title}>🗺 Lavagna attiva</h3>
-          {board === undefined && <div style={sub}>Carico…</div>}
-          {board === null && <div style={sub}>Nessuna lavagna attiva in questo momento.</div>}
-          {board && (
-            <>
-              <div style={{ fontSize: 13, fontWeight: 700 }}>{board.name || "Senza nome"}</div>
-              <BoardPreview b={board} room={room} />
-              <div style={sub}>
-                {(board.tokens || []).length} pedine visibili ai giocatori
-                {board.turn && board.turn.order && board.turn.order.length ? " · round " + board.turn.round + (turnName ? " · tocca a " + turnName : "") : ""}
-              </div>
-            </>
-          )}
-          <div style={{ display: "flex", gap: 8 }}>
-            <button type="button" style={btnMain} onClick={() => onGo("board")}>Apri la lavagna →</button>
-            <button type="button" style={btn} onClick={loadBoard}>↻</button>
-          </div>
-        </div>
-
-        {/* mappa */}
-        <div style={card}>
-          <h3 style={title}>🧭 Dove sono i PG (circa 1000 km)</h3>
-          {map === undefined && <div style={sub}>Carico…</div>}
-          {map && !map.here && <div style={sub}>Sulla mappa non è ancora segnato «Siamo qui»: segnalo dalla Mappa e comparirà qui.</div>}
-          {map && map.here && <MapNear map={map} />}
-          {map && map.here && <div style={sub}>Il cerchio tratteggiato è largo 1000 km, con «Siamo qui» al centro. Le città hanno il nome; i puntini bianchi sono gli altri luoghi, quelli colorati i punti, le missioni e i dungeon segnati da te.</div>}
-          <div>
-            <button type="button" style={btnMain} onClick={() => onGo("map")}>Apri la mappa →</button>
-          </div>
-        </div>
-
+      <div style={{ columnWidth: 320, columnGap: 12 }}>
         {/* ferite e stato */}
-        <div style={card}>
+                <div style={{ ...card, ...cardC }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
             <h3 style={title}>🩺 Ferite e stato dei PG</h3>
             <button type="button" style={btn} onClick={loadPgs} disabled={loadingPg}>{loadingPg ? "…" : "↻"}</button>
           </div>
           {pgs === null && <div style={sub}>Carico le schede…</div>}
           {pgs && states.length === 0 && <div style={sub}>Non ci sono PG ufficiali.</div>}
-          <div style={{ display: "grid", gap: 6 }}>
+          <div style={{ display: "grid", gap: 5 }}>
             {states.map(({ p, s }) => (
               <div key={p.id} style={{ border: "1px solid " + (s.label ? (/Mortale/.test(s.label) ? "#dc2626" : "#f59e0b") : "#334155"), borderRadius: 10, padding: "6px 8px" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "baseline" }}>
@@ -411,8 +364,9 @@ export default function MmMaster({ React, room, lib, onGo, onOpenPg }) {
           </div>
         </div>
 
+
         {/* colpisci */}
-        <div style={card}>
+                <div style={{ ...card, ...cardC }}>
           <h3 style={title}>⚔ Colpisci un personaggio</h3>
           <div style={sub}>Tira 3d6 sulla colonna HIT delle protezioni (e un d2 per sinistra o destra), come nella scheda: ti dice dove arriva il colpo e quali protezioni ha lì.</div>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
@@ -437,78 +391,78 @@ export default function MmMaster({ React, room, lib, onGo, onOpenPg }) {
           )}
         </div>
 
-        {/* cassa */}
-        <div style={card}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <h3 style={title}>🎁 Cassa: dai e spartisci</h3>
-            <button type="button" style={btn} onClick={() => { loadChest(); loadNpcs(); }}>↻</button>
-          </div>
-          {chest === null && <div style={sub}>Carico la cassa…</div>}
-          {chest && (
-            <>
-              <div style={sub}>In cassa: {cassa.length} oggetti · 💰 {money.r || 0} rame, {money.a || 0} argento, {money.o || 0} oro</div>
-              <div style={{ fontSize: 12, fontWeight: 800 }}>Prendi dalla cassa e dai a…</div>
-              <select value={cs.to} onChange={(e) => setCs({ ...cs, to: e.target.value })} style={field}>
-                <option value="">— a chi —</option>
-                {["pg", "npc", "name"].map((t) => {
-                  const l = people.filter((p) => p.type === t);
-                  return l.length ? <optgroup key={t} label={t === "pg" ? "PG" : t === "npc" ? "NPC" : "Altri nomi"}>{l.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</optgroup> : null;
-                })}
-              </select>
-              <div style={{ display: "flex", gap: 6 }}>
-                <select value={cs.item} onChange={(e) => setCs({ ...cs, item: e.target.value })} style={{ ...field, flex: 1, minWidth: 0 }}>
-                  <option value="">— oggetto in cassa —</option>
-                  {cassa.map((x) => <option key={x.id} value={x.id}>{x.name}{x.qty > 1 ? " ×" + x.qty : ""} ({x.grade || x.kind})</option>)}
-                </select>
-                <button type="button" style={btnMain} onClick={giveItem}>Dai</button>
-              </div>
-              <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
-                {COIN.map(([k, name]) => (
-                  <label key={k} style={{ fontSize: 11, display: "flex", alignItems: "center", gap: 4 }}>
-                    {name}
-                    <span style={{ width: 52 }}>
-                      <lib.MmDecimal decimals={0} value={Number(cs[k]) || 0} onChange={(v) => setCs((c) => ({ ...c, [k]: v }))} className="" title={"Monete di " + name} />
-                    </span>
-                  </label>
-                ))}
-                <button type="button" style={btn} onClick={giveMoney}>💰 Dai soldi</button>
-              </div>
 
-              <div style={{ borderTop: "1px dashed #334155", paddingTop: 8, fontSize: 12, fontWeight: 800 }}>🎲 Spartizione agli NPC</div>
-              <div style={sub}>Segna gli oggetti della cassa e chi li riceve: a ogni oggetto prende chi ha il punteggio più basso (a pari punteggio d20), con il valore doppio per gli NPC, come nella spartizione normale.</div>
-              <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
-                {people.filter((p) => p.type !== "pg").map((p) => (
-                  <label key={p.id} style={{ fontSize: 12, border: "1px solid " + (cs.shareNpcs.indexOf(p.id) >= 0 ? "#f59e0b" : "#334155"), borderRadius: 999, padding: "2px 9px", cursor: "pointer", background: cs.shareNpcs.indexOf(p.id) >= 0 ? "rgba(245,158,11,.2)" : "transparent" }}>
-                    <input type="checkbox" checked={cs.shareNpcs.indexOf(p.id) >= 0} onChange={() => tick("shareNpcs", p.id)} style={{ marginRight: 4 }} />{p.name}
-                  </label>
-                ))}
-                {people.filter((p) => p.type !== "pg").length === 0 && <span style={sub}>Non ci sono NPC: aggiungili dalla Lavagna (NPC fissi) o nella Cassa comune.</span>}
-              </div>
-              <div style={{ display: "grid", gap: 2, maxHeight: 150, overflowY: "auto" }}>
-                {cassa.map((x) => (
-                  <label key={x.id} style={{ fontSize: 12, cursor: "pointer" }}>
-                    <input type="checkbox" checked={cs.shareItems.indexOf(x.id) >= 0} onChange={() => tick("shareItems", x.id)} style={{ marginRight: 5 }} />{x.name} <span style={sub}>(valore {x.value})</span>
-                  </label>
-                ))}
-                {cassa.length === 0 && <span style={sub}>La cassa non ha oggetti.</span>}
-              </div>
-              <div>
-                <button type="button" style={btnMain} onClick={npcShare}>🎲 Spartisci agli NPC</button>
-              </div>
-              {cs.msg && <div style={{ fontSize: 12, fontWeight: 700, color: "#fcd34d" }}>{cs.msg}</div>}
-              {cs.results.map((e) => (
-                <div key={e.id} style={sub}>→ {e.item}: {e.toName} ({e.how}{e.rolls && e.rolls.length ? ": " + e.rolls.map((x) => x.name + " " + x.r).join(", ") : ""})</div>
-              ))}
-              <div style={{ display: "flex", gap: 6 }}>
-                <button type="button" style={btn} onClick={() => onGo("loot")}>Apri la Cassa comune →</button>
-                <button type="button" style={btn} onClick={() => onGo("share")}>Spartizione →</button>
+        {/* lavagna */}
+        <div style={{ ...card, ...cardC }}>
+          <h3 style={title}>🗺 Lavagna attiva</h3>
+          {board === undefined && <div style={sub}>Carico…</div>}
+          {board === null && <div style={sub}>Nessuna lavagna attiva in questo momento.</div>}
+          {board && (
+            <>
+              <div style={{ fontSize: 13, fontWeight: 700 }}>{board.name || "Senza nome"}</div>
+              <BoardPreview b={board} room={room} />
+              <div style={sub}>
+                {(board.tokens || []).length} pedine visibili ai giocatori
+                {board.turn && board.turn.order && board.turn.order.length ? " · round " + board.turn.round + (turnName ? " · tocca a " + turnName : "") : ""}
               </div>
             </>
           )}
+          <div style={{ display: "flex", gap: 8 }}>
+            <button type="button" style={btnMain} onClick={() => onGo("board")}>Apri la lavagna →</button>
+            <button type="button" style={btn} onClick={loadBoard}>↻</button>
+          </div>
         </div>
 
+        {/* mappa */}
+        <div style={{ ...card, ...cardC }}>
+          <h3 style={title}>🧭 Dove sono i PG (circa 1000 km)</h3>
+          {map === undefined && <div style={sub}>Carico…</div>}
+          {map && !map.here && <div style={sub}>Sulla mappa non è ancora segnato «Siamo qui»: segnalo dalla Mappa e comparirà qui.</div>}
+          {map && map.here && <MapNear map={map} />}
+          {map && map.here && <div style={sub}>Cerchio tratteggiato = 1000 km, con «Siamo qui» al centro.</div>}
+          <div>
+            <button type="button" style={btnMain} onClick={() => onGo("map")}>Apri la mappa →</button>
+          </div>
+        </div>
+
+        {/* spartizione agli NPC: solo se c'è qualcosa da spartire a un suo NPC */}
+        {((cassa.length > 0 && npcPeople.length > 0) || cs.results.length > 0) && (
+          <div style={{ ...card, ...cardC }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <h3 style={title}>🎲 Spartizione agli NPC</h3>
+              <button type="button" style={btn} onClick={() => { loadChest(); loadNpcs(); }}>↻</button>
+            </div>
+            {cassa.length > 0 && npcPeople.length > 0 && (
+              <>
+                <div style={sub}>Segna gli oggetti della cassa e chi li riceve: a ogni oggetto prende chi ha il punteggio più basso (a pari, d20); per gli NPC il valore conta doppio.</div>
+                <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+                  {npcPeople.map((p) => (
+                    <label key={p.id} style={{ fontSize: 12, border: "1px solid " + (cs.shareNpcs.indexOf(p.id) >= 0 ? "#f59e0b" : "#334155"), borderRadius: 999, padding: "2px 9px", cursor: "pointer", background: cs.shareNpcs.indexOf(p.id) >= 0 ? "rgba(245,158,11,.2)" : "transparent" }}>
+                      <input type="checkbox" checked={cs.shareNpcs.indexOf(p.id) >= 0} onChange={() => tick("shareNpcs", p.id)} style={{ marginRight: 4 }} />{p.name}
+                    </label>
+                  ))}
+                </div>
+                <div style={{ display: "grid", gap: 2, maxHeight: 150, overflowY: "auto" }}>
+                  {cassa.map((x) => (
+                    <label key={x.id} style={{ fontSize: 12, cursor: "pointer" }}>
+                      <input type="checkbox" checked={cs.shareItems.indexOf(x.id) >= 0} onChange={() => tick("shareItems", x.id)} style={{ marginRight: 5 }} />{x.name} <span style={sub}>(valore {x.value})</span>
+                    </label>
+                  ))}
+                </div>
+                <div>
+                  <button type="button" style={btnMain} onClick={npcShare}>🎲 Spartisci agli NPC</button>
+                </div>
+              </>
+            )}
+            {cs.msg && <div style={{ fontSize: 12, fontWeight: 700, color: "#fcd34d" }}>{cs.msg}</div>}
+            {cs.results.map((e) => (
+              <div key={e.id} style={sub}>→ {e.item}: {e.toName} ({e.how}{e.rolls && e.rolls.length ? ": " + e.rolls.map((x) => x.name + " " + x.r).join(", ") : ""})</div>
+            ))}
+          </div>
+        )}
+
         {/* dadi */}
-        <div style={card}>
+        <div style={{ ...card, ...cardC }}>
           <h3 style={title}>🎲 Dadi del master</h3>
           <div style={sub}>Su Discord compare solo «Il master ha lanciato 2d6». Il risultato lo vedi tu qui sotto (a meno che spunti la casella). Con «Silenzioso» non parte niente su Discord.</div>
           <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
@@ -549,7 +503,7 @@ export default function MmMaster({ React, room, lib, onGo, onOpenPg }) {
         </div>
 
         {/* data */}
-        <div style={card}>
+        <div style={{ ...card, ...cardC }}>
           <h3 style={title}>📅 Data di gioco</h3>
           <div style={{ fontSize: 13, fontWeight: 700 }}>{now ? dateTxt + (now.src === "discord" ? " (letta da Discord)" : " (impostata a mano)") : "Non ancora impostata"}</div>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
@@ -573,7 +527,7 @@ export default function MmMaster({ React, room, lib, onGo, onOpenPg }) {
         </div>
 
         {/* addestramenti */}
-        <div style={card}>
+        <div style={{ ...card, ...cardC }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
             <h3 style={title}>🎓 Addestramenti di tutti</h3>
             <button type="button" style={btn} onClick={loadPgs} disabled={loadingPg}>{loadingPg ? "…" : "↻"}</button>
