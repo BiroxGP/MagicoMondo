@@ -4,7 +4,7 @@
 // Mappa del Magico Mondo: zoom e trascinamento, «Siamo qui», punti condivisi (li mette il master)
 // e note personali (restano su questo dispositivo). Le coordinate sono da 0 a 1 sull'immagine.
 
-import { PLACES, PLACE_TYPES, LORE, searchPlaces, kmBetween, fmtKm } from "./mapPlaces.js";
+import { PLACES, PLACE_TYPES, defaultGeneral, searchPlaces, kmBetween, fmtKm } from "./mapPlaces.js";
 
 // React e i suoi elementi arrivano dal programma principale (una seconda copia di React non funzionerebbe).
 let ReactRef = null;
@@ -107,7 +107,9 @@ export default function MmMapPage({ api, room, React }) {
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [nat, setNat] = useState(null);
   const [view, setView] = useState({ x: 0, y: 0, k: 1 });
-  const [map, setMap] = useState({ here: null, points: [], notes: [], rev: -1 });
+  const [map, setMap] = useState({ here: null, points: [], notes: [], rev: -1, lore: { places: {}, general: null } });
+  const [lorEdit, setLorEdit] = useState(null); // il master scrive il lore di un luogo: { n, text }
+  const [gEdit, setGEdit] = useState(null); // il master scrive una voce del lore generale: { id, t, d }
   const [token, setToken] = useState("");
   const [master, setMaster] = useState(false);
   const [dev] = useState(getDev);
@@ -143,7 +145,7 @@ export default function MmMapPage({ api, room, React }) {
     return { k, x: Math.min(size.w - mx, Math.max(mx - iw, v.x)), y: Math.min(size.h - my, Math.max(my - ih, v.y)) };
   };
   const R = useRef({});
-  R.current = { size, nat, fitK, clampView, view, mode, master, dots, ptype };
+  R.current = { size, nat, fitK, clampView, view, mode, master, dots, ptype, token };
   const touched = useRef(false);
   const ptrs = useRef(new Map());
   const drag = useRef(null);
@@ -203,7 +205,11 @@ export default function MmMapPage({ api, room, React }) {
     flyTo(p, 3.5);
     if (narrow) setLug(false);
   };
-  const found = searchPlaces(pq, ptype);
+  // lore: quello cambiato dal master vince su quello di serie dell'app
+  const lorePlaces = (map.lore && map.lore.places) || {};
+  const loreOf = (p) => (p.n in lorePlaces ? lorePlaces[p.n] : p.d);
+  const general = map.lore && map.lore.general ? map.lore.general : defaultGeneral();
+  const found = searchPlaces(pq, ptype, loreOf);
   const typeCol = (t) => (PLACE_TYPES.find((x) => x[0] === t) || [0, 0, "#64748b"])[2];
 
   // ---- server ----
@@ -245,7 +251,7 @@ export default function MmMapPage({ api, room, React }) {
       }
     });
     const t = setInterval(() => {
-      if (!document.hidden) fetchMap(tk);
+      if (!document.hidden) fetchMap(R.current.token || tk); // il token di adesso: il master può essere entrato dopo
     }, 20000);
     return () => clearInterval(t);
   }, []);
@@ -276,6 +282,21 @@ export default function MmMapPage({ api, room, React }) {
       }
       setMsg(errText(r));
       return null;
+    });
+  };
+  // lore (solo master): un luogo alla volta, oppure l'elenco generale
+  const loreCall = (payload) => {
+    setBusy(true);
+    setMsg("");
+    return api("POST", "", { action: "mapLore", dev, token, ...payload }, room).then((r) => {
+      setBusy(false);
+      if (r.ok && r.data && r.data.map) {
+        setMap(r.data.map);
+        return true;
+      }
+      if (r.status === 403) setMaster(false);
+      setMsg(errText(r));
+      return false;
     });
   };
   const doLogin = () => {
@@ -687,8 +708,20 @@ export default function MmMapPage({ api, room, React }) {
               <span style={{ fontSize: 11, color: "#64748b" }}>{(PLACE_TYPES.find((x) => x[0] === focus.t) || [0, ""])[1]}</span>
             </div>
             {map.here && <div style={{ fontSize: 12, color: "#475569", marginTop: 2 }}>🚩 a circa {fmtKm(kmBetween(map.here, focus))} da «Siamo qui» (in linea d'aria)</div>}
-            <div style={{ fontSize: 13, lineHeight: 1.45, marginTop: 6, color: focus.d ? "#0f172a" : "#64748b" }}>{focus.d || "Ancora nessuna notizia su questo posto."}</div>
+            {lorEdit && lorEdit.n === focus.n ? (
+              <div style={{ marginTop: 6 }}>
+                <textarea value={lorEdit.text} onChange={(e) => setLorEdit({ n: focus.n, text: e.target.value })} rows={7} maxLength={4000} placeholder="Cosa si sa di questo posto…" style={{ ...field, resize: "vertical", lineHeight: 1.4 }} />
+                <div style={{ display: "flex", gap: 6, marginTop: 6, flexWrap: "wrap" }}>
+                  <button type="button" disabled={busy} style={{ ...btn, background: "#16a34a", color: "#fff", borderColor: "#16a34a" }} onClick={() => loreCall({ place: { name: focus.n, text: lorEdit.text } }).then((ok) => ok && setLorEdit(null))}>Salva</button>
+                  <button type="button" style={{ ...btn, background: "#e2e8f0", color: "#0f172a", borderColor: "#94a3b8" }} onClick={() => setLorEdit(null)}>Annulla</button>
+                  {focus.n in lorePlaces && <button type="button" disabled={busy} style={{ ...btn, background: "#fee2e2", color: "#991b1b", borderColor: "#fca5a5" }} onClick={() => confirm("Tornare al testo di serie di «" + focus.n + "»?") && loreCall({ place: { name: focus.n, reset: true } }).then((ok) => ok && setLorEdit(null))}>Testo di serie</button>}
+                </div>
+              </div>
+            ) : (
+              <div style={{ fontSize: 13, lineHeight: 1.45, marginTop: 6, color: loreOf(focus) ? "#0f172a" : "#64748b" }}>{loreOf(focus) || "Ancora nessuna notizia su questo posto."}</div>
+            )}
             <div style={{ display: "flex", gap: 6, marginTop: 8, flexWrap: "wrap" }}>
+              {master && !(lorEdit && lorEdit.n === focus.n) && <button type="button" style={{ ...btn, background: "#fef3c7", color: "#78350f", borderColor: "#f59e0b" }} onClick={() => setLorEdit({ n: focus.n, text: loreOf(focus) })}>✎ Lore</button>}
               <button type="button" style={{ ...btn, background: "#ede9fe", color: "#4c1d95", borderColor: "#a78bfa" }} onClick={() => { setRuler([{ x: focus.x, y: focus.y }]); setMode({ t: "measure" }); setFocus(null); }}>📏 Misura da qui</button>
               <button type="button" style={{ ...btn, background: "#e2e8f0", color: "#0f172a", borderColor: "#94a3b8" }} onClick={() => setFocus(null)}>Chiudi</button>
             </div>
@@ -740,12 +773,32 @@ export default function MmMapPage({ api, room, React }) {
               <input type="checkbox" checked={dots} onChange={(e) => setDots(e.target.checked)} />
               Puntini su tutti i luoghi: toccane uno per le notizie
             </label>
-            <button type="button" style={loreOpen ? { ...btnOn, padding: "4px 8px", fontSize: 11 } : { ...btn, padding: "4px 8px", fontSize: 11 }} onClick={() => setLoreOpen(!loreOpen)}>📜 Lore generale ({LORE.length}): lingue, culti, feudi…</button>
+            <button type="button" style={loreOpen ? { ...btnOn, padding: "4px 8px", fontSize: 11 } : { ...btn, padding: "4px 8px", fontSize: 11 }} onClick={() => { setLoreOpen(!loreOpen); setGEdit(null); }}>📜 Lore generale ({general.length}): lingue, culti, feudi…</button>
             <div style={{ flex: 1, overflowY: "auto", minHeight: 0 }}>
-              {loreOpen && LORE.filter(([t, d]) => { const q = pq.trim().toLowerCase(); return !q || (t + " " + d).toLowerCase().includes(q); }).map(([t, d]) => (
-                <div key={t} style={{ padding: "6px 2px", borderBottom: "1px solid #1e293b" }}>
-                  <div style={{ fontWeight: 800, color: "#fcd34d", marginBottom: 2 }}>{t}</div>
-                  <div style={{ lineHeight: 1.45, color: "#cbd5e1" }}>{d}</div>
+              {loreOpen && master && !gEdit && (
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 4 }}>
+                  <button type="button" style={btn} onClick={() => setGEdit({ id: "", t: "", d: "" })}>＋ Nuova voce</button>
+                  {map.lore && map.lore.general && <button type="button" style={btn} disabled={busy} onClick={() => confirm("Tornare a tutto il lore generale di serie? Si perdono le tue modifiche e le voci nuove.") && loreCall({ general: null })}>Ripristina di serie</button>}
+                </div>
+              )}
+              {loreOpen && gEdit && (
+                <div style={{ padding: "6px 2px", borderBottom: "1px solid #334155" }}>
+                  <input type="text" value={gEdit.t} onChange={(e) => setGEdit({ ...gEdit, t: e.target.value })} maxLength={80} placeholder="Titolo" style={{ ...field, marginBottom: 4 }} />
+                  <textarea value={gEdit.d} onChange={(e) => setGEdit({ ...gEdit, d: e.target.value })} rows={8} maxLength={4000} placeholder="Testo" style={{ ...field, resize: "vertical", lineHeight: 1.4 }} />
+                  <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
+                    <button type="button" disabled={busy || (!gEdit.t.trim() && !gEdit.d.trim())} style={{ ...btn, background: "#16a34a", color: "#fff", borderColor: "#16a34a" }} onClick={() => loreCall({ general: gEdit.id ? general.map((g) => (g.id === gEdit.id ? { ...g, t: gEdit.t, d: gEdit.d } : g)) : [...general, { id: "", t: gEdit.t, d: gEdit.d }] }).then((ok) => ok && setGEdit(null))}>Salva</button>
+                    <button type="button" style={btn} onClick={() => setGEdit(null)}>Annulla</button>
+                  </div>
+                </div>
+              )}
+              {loreOpen && !gEdit && general.filter((g) => { const q = pq.trim().toLowerCase(); return !q || (g.t + " " + g.d).toLowerCase().includes(q); }).map((g) => (
+                <div key={g.id} style={{ padding: "6px 2px", borderBottom: "1px solid #1e293b" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                    <div style={{ fontWeight: 800, color: "#fcd34d", marginBottom: 2, flex: 1 }}>{g.t}</div>
+                    {master && <button type="button" style={{ ...btn, padding: "2px 7px" }} title="Modifica" onClick={() => setGEdit({ id: g.id, t: g.t, d: g.d })}>✎</button>}
+                    {master && <button type="button" style={{ ...btn, padding: "2px 7px", color: "#fca5a5" }} title="Elimina" disabled={busy} onClick={() => confirm("Eliminare «" + g.t + "»?") && loreCall({ general: general.filter((x) => x.id !== g.id) })}>🗑</button>}
+                  </div>
+                  <div style={{ lineHeight: 1.45, color: "#cbd5e1" }}>{g.d}</div>
                 </div>
               ))}
               {!loreOpen && found.length === 0 && <div style={{ color: "#94a3b8", padding: 4 }}>Nessun luogo con questo nome.</div>}
@@ -757,7 +810,7 @@ export default function MmMapPage({ api, room, React }) {
                       <button key={p.n} type="button" onClick={() => goPlace(p)} style={{ display: "flex", alignItems: "center", gap: 6, width: "100%", textAlign: "left", background: focus && focus.n === p.n ? "rgba(245,158,11,.25)" : "transparent", border: "none", borderBottom: "1px solid #1e293b", color: "inherit", padding: "5px 2px", cursor: "pointer" }}>
                         <span style={{ width: 9, height: 9, borderRadius: "50%", background: typeCol(p.t), flexShrink: 0 }} />
                         <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.n}</span>
-                        {p.d && <span title="Ci sono notizie su questo posto" style={{ fontSize: 11 }}>📜</span>}
+                        {loreOf(p) && <span title="Ci sono notizie su questo posto" style={{ fontSize: 11 }}>📜</span>}
                         {(ptype || pq.trim()) && !ptype && <span style={{ marginLeft: "auto", color: "#94a3b8", fontSize: 10 }}>{(PLACE_TYPES.find((x) => x[0] === p.t) || [0, ""])[1]}</span>}
                       </button>
                     ))}

@@ -216,15 +216,21 @@ const flat = (s) =>
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "");
 
+export const defaultGeneral = () => LORE.map(([t, d], i) => ({ id: "lore_" + i, t, d }));
 export const PLACES = RAW.map(([n, t, x, y]) => ({ n, t, x: Math.round((x / 1415) * 10000) / 10000, y: Math.round((y / 2000) * 10000) / 10000, key: flat(n), d: INFO[n] || "", dkey: flat(INFO[n] || "") }));
 
 // cerca per parole (anche parziali, senza accenti né maiuscole)
-export function searchPlaces(q, type) {
+// loreOf(p) dà il testo attuale del luogo (può essere stato cambiato dal master)
+export function searchPlaces(q, type, loreOf) {
   const words = flat(q).split(/\s+/).filter(Boolean);
   const ok = (p) => !type || p.t === type;
   const byName = PLACES.filter((p) => ok(p) && words.every((w) => p.key.includes(w)));
   if (!words.length) return byName;
   // poi i luoghi che nominano la parola nel loro lore (prima quelli col nome)
-  const byLore = PLACES.filter((p) => ok(p) && byName.indexOf(p) < 0 && words.every((w) => p.key.includes(w) || p.dkey.includes(w)));
+  const byLore = PLACES.filter((p) => {
+    if (!ok(p) || byName.indexOf(p) >= 0) return false;
+    const dk = flat(loreOf ? loreOf(p) : p.d);
+    return words.every((w) => p.key.includes(w) || dk.includes(w));
+  });
   return byName.concat(byLore);
 }

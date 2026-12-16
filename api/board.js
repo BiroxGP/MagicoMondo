@@ -198,6 +198,28 @@ function creditOwner(st, person, m) {
 const MAX_MAP_POINTS = 80;
 const MAX_MAP_NOTES = 150;
 const MAX_NOTES_PER_DEVICE = 40;
+const MAX_LORE_PLACES = 250;
+const MAX_LORE_GENERAL = 60;
+// lore dei luoghi e lore generale, modificabili dal master (places: nome luogo -> testo, «» = nessuna notizia;
+// general: null = quella di serie nell'app, altrimenti l'elenco scritto dal master)
+function cleanLore(src) {
+  const s = src && typeof src === 'object' ? src : {};
+  const places = {};
+  if (s.places && typeof s.places === 'object') {
+    for (const k of Object.keys(s.places).slice(0, MAX_LORE_PLACES)) {
+      const name = text(k, 60).trim();
+      if (name) places[name] = text(s.places[k], 4000).trim();
+    }
+  }
+  let general = null;
+  if (Array.isArray(s.general)) {
+    general = s.general
+      .slice(0, MAX_LORE_GENERAL)
+      .map((g) => ({ id: ID_RE.test(String((g && g.id) || '')) ? String(g.id) : rid('l_'), t: text(g && g.t, 80).trim(), d: text(g && g.d, 4000).trim() }))
+      .filter((g) => g.t || g.d);
+  }
+  return { places, general };
+}
 function cleanMap(src) {
   const s = src && typeof src === 'object' ? src : {};
   const c01 = (v) => Math.round(Math.min(1, Math.max(0, Number(v) || 0)) * 10000) / 10000;
@@ -221,6 +243,7 @@ function cleanMap(src) {
     here: s.here && typeof s.here === 'object' ? pin(s.here) : null,
     points: (Array.isArray(s.points) ? s.points : []).slice(0, MAX_MAP_POINTS).map(pin),
     notes: (Array.isArray(s.notes) ? s.notes : []).slice(0, MAX_MAP_NOTES).map(note),
+    lore: cleanLore(s.lore),
   };
 }
 // a chi guarda non si mandano gli identificativi dei dispositivi: solo se la nota è sua (o se è il master)
@@ -704,16 +727,33 @@ async function main(req, res) {
     }
 
     // ---- mappa del mondo: la vedono tutti, la modifica solo il master ----
-    if (action === 'mapGet' || action === 'mapSet' || action === 'mapNote') {
+    if (action === 'mapGet' || action === 'mapSet' || action === 'mapNote' || action === 'mapLore') {
       const master = await isMaster(body.token);
       const dev = ID_RE.test(String(body.dev || '')) ? String(body.dev) : '';
       let map = await loadMap();
       if (action === 'mapSet') {
         if (!master) return res.status(403).json({ error: 'not_master' });
-        const next = cleanMap({ here: body.here, points: body.points, notes: map.notes });
+        const next = cleanMap({ here: body.here, points: body.points, notes: map.notes, lore: map.lore });
         next.rev = map.rev + 1;
         await kSet(K().MAP, JSON.stringify(next));
         map = next;
+      }
+      if (action === 'mapLore') {
+        // lore: solo il master. Un luogo alla volta (place + text; reset = torna a quella di serie) oppure l'elenco generale intero
+        if (!master) return res.status(403).json({ error: 'not_master' });
+        const lore = map.lore;
+        if (body.place && typeof body.place === 'object') {
+          const name = text(body.place.name, 60).trim();
+          if (!name) return res.status(400).json({ error: 'bad_request' });
+          if (body.place.reset) delete lore.places[name];
+          else if (Object.keys(lore.places).length < MAX_LORE_PLACES || name in lore.places) lore.places[name] = text(body.place.text, 4000).trim();
+          else return res.status(400).json({ error: 'too_many_notes' });
+        } else if (body.general === null || Array.isArray(body.general)) {
+          lore.general = body.general === null ? null : cleanLore({ general: body.general }).general;
+        } else return res.status(400).json({ error: 'bad_request' });
+        map.lore = cleanLore(lore);
+        map.rev += 1;
+        await kSet(K().MAP, JSON.stringify(map));
       }
       if (action === 'mapNote') {
         // note per tutti: le aggiunge chiunque, le cambia o toglie chi le ha scritte (o il master)
