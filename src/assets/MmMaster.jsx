@@ -124,7 +124,7 @@ export default function MmMaster({ React, room, lib, onGo, onOpenPg }) {
   const [log, setLog] = useState([]);
   const [pgs, setPgs] = useState(null);
   const [loadingPg, setLoadingPg] = useState(false);
-  const [dc, setDc] = useState({ n: 1, mod: 0, show: false });
+  const [dc, setDc] = useState({ n: 1, mod: 0, show: false, silent: false });
   const [rolls, setRolls] = useState([]);
   const [dMsg, setDMsg] = useState("");
   const [map, setMap] = useState(undefined);
@@ -248,6 +248,8 @@ export default function MmMaster({ React, room, lib, onGo, onOpenPg }) {
     const expr = n + "d" + sides + (mod ? (mod > 0 ? "+" : "") + mod : "");
     const content = "🎲 Il master ha lanciato " + expr + (dc.show ? " → " + total : "");
     setRolls([{ expr, dice, mod, total, at: Date.now() }, ...rolls].slice(0, 12));
+    // silenzioso: il tiro resta solo a schermo, niente su Discord (e quindi niente nel registro)
+    if (dc.silent) return setDMsg("Tiro silenzioso: non è stato mandato nulla su Discord.");
     setDMsg("Invio a Discord…");
     lib.send({ username: "Master", content }).then((r) => alive.current && setDMsg(r.ok ? "Su Discord: «Il master ha lanciato " + expr + "»" + (dc.show ? " con il risultato" : " (senza risultato)") : r.reason || "Non inviato a Discord."));
   };
@@ -508,7 +510,7 @@ export default function MmMaster({ React, room, lib, onGo, onOpenPg }) {
         {/* dadi */}
         <div style={card}>
           <h3 style={title}>🎲 Dadi del master</h3>
-          <div style={sub}>Su Discord compare solo «Il master ha lanciato 2d6». Il risultato lo vedi tu qui sotto (a meno che spunti la casella).</div>
+          <div style={sub}>Su Discord compare solo «Il master ha lanciato 2d6». Il risultato lo vedi tu qui sotto (a meno che spunti la casella). Con «Silenzioso» non parte niente su Discord.</div>
           <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
             <label style={{ fontSize: 12, display: "flex", alignItems: "center", gap: 5 }}>
               Dadi
@@ -523,7 +525,10 @@ export default function MmMaster({ React, room, lib, onGo, onOpenPg }) {
               </span>
             </label>
             <label style={{ fontSize: 12, display: "flex", alignItems: "center", gap: 5 }}>
-              <input type="checkbox" checked={dc.show} onChange={(e) => setDc({ ...dc, show: e.target.checked })} /> Mostra il risultato su Discord
+              <input type="checkbox" checked={dc.show && !dc.silent} disabled={dc.silent} onChange={(e) => setDc({ ...dc, show: e.target.checked })} /> Mostra il risultato su Discord
+            </label>
+            <label style={{ fontSize: 12, display: "flex", alignItems: "center", gap: 5 }}>
+              <input type="checkbox" checked={dc.silent} onChange={(e) => setDc({ ...dc, silent: e.target.checked })} /> 🤫 Silenzioso (niente su Discord)
             </label>
           </div>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
