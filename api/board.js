@@ -216,6 +216,16 @@ const SEED_POINTS = [
     size: 25,
     stato: 'aperta',
   },
+  {
+    id: 'm_isod',
+    x: 0.2085,
+    y: 0.895,
+    label: 'Missione personale: Yag e Anselmo Isod',
+    note: 'Analizzare i reperti dell’Eclisse Precedente, quella di 250 anni fa, in particolare alcune statue-stele disseminate nelle Pinete del Sud.',
+    color: '#f59e0b',
+    size: 25,
+    stato: 'aperta',
+  },
 ];
 const MAX_LORE_PLACES = 250;
 const MAX_LORE_GENERAL = 60;
