@@ -11,6 +11,7 @@ export const PLACE_TYPES = [
   ["luogo", "Luoghi di interesse", "#7c3aed"],
   ["natura", "Terre e acque", "#16a34a"],
   ["mare", "Mari e isole", "#0284c7"],
+  ["dungeon", "Dungeon", "#b45309"],
 ];
 
 const RAW = [
@@ -25,7 +26,7 @@ const RAW = [
   ["Alitana", "citta", 402, 1292],
   ["Vornia", "citta", 717, 1393],
   ["Rusicia", "citta", 1250, 1390],
-  ["Chiorgia", "citta", 322, 1518],
+  ["Chiorgia", "citta", 247, 1520],
   ["Vecchio Cambio", "citta", 660, 1712],
   ["Latislanta", "citta", 178, 1650],
   ["Rovovovia", "citta", 1080, 1530],
@@ -100,7 +101,7 @@ const RAW = [
   ["Rovine di Topazia", "luogo", 513, 557],
   ["Tomba dei Supplizi", "luogo", 551, 740],
   ["Palazzo Subacqueo", "luogo", 200, 575],
-  ["Rovine di Peristilia", "luogo", 83, 662],
+  ["Rovine di Peristilia", "dungeon", 83, 662],
   ["Grande Tempio della Luna", "luogo", 855, 410],
   ["Piccolo Tempio del Sole", "luogo", 455, 757],
   ["Piccolo Tempio della Luna", "luogo", 636, 932],
@@ -113,7 +114,7 @@ const RAW = [
   ["Tumuli della Contesa", "luogo", 728, 1058],
   ["Castello Dimenticato", "luogo", 788, 1108],
   ["Gran Ghianda", "luogo", 1025, 1050],
-  ["Fossa Rossa", "luogo", 537, 1232],
+  ["Fossa Rossa", "dungeon", 537, 1232],
   ["Castello Fiorito", "luogo", 670, 1302],
   ["Tana Idra", "luogo", 750, 1330],
   ["Passo Pacato", "luogo", 740, 1345],
@@ -241,7 +242,7 @@ const ICON_RULES = [
   [/isola/i, "🏝️"],
   [/^mar[e ]/i, "🌊"],
 ];
-const TYPE_ICON = { citta: "🏙️", villaggio: "🏠", luogo: "🏚️", natura: "🌿", mare: "🌊" };
+const TYPE_ICON = { citta: "🏙️", villaggio: "🏠", luogo: "🏚️", natura: "🌿", mare: "🌊", dungeon: "🕳️" };
 export const iconOf = (p) => {
   if (p.t === "citta" || p.t === "villaggio") return TYPE_ICON[p.t];
   const r = ICON_RULES.find(([re]) => re.test(p.n));
@@ -260,13 +261,14 @@ export const PLACES = RAW.map(([n, t, x, y]) => ({ n, t, x: Math.round((x / 1415
 
 // cerca per parole (anche parziali, senza accenti né maiuscole)
 // loreOf(p) dà il testo attuale del luogo (può essere stato cambiato dal master)
-export function searchPlaces(q, type, loreOf) {
+export function searchPlaces(q, type, loreOf, list) {
+  const all = list || PLACES;
   const words = flat(q).split(/\s+/).filter(Boolean);
   const ok = (p) => !type || p.t === type;
-  const byName = PLACES.filter((p) => ok(p) && words.every((w) => p.key.includes(w)));
+  const byName = all.filter((p) => ok(p) && words.every((w) => p.key.includes(w)));
   if (!words.length) return byName;
   // poi i luoghi che nominano la parola nel loro lore (prima quelli col nome)
-  const byLore = PLACES.filter((p) => {
+  const byLore = all.filter((p) => {
     if (!ok(p) || byName.indexOf(p) >= 0) return false;
     const dk = flat(loreOf ? loreOf(p) : p.d);
     return words.every((w) => p.key.includes(w) || dk.includes(w));

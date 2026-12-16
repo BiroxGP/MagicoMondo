@@ -197,7 +197,9 @@ function creditOwner(st, person, m) {
 // Mappa del mondo: dove siamo e i punti segnati dal master (coordinate da 0 a 1 sull'immagine)
 const MAX_MAP_POINTS = 150;
 const MAX_MAP_NOTES = 150;
-const MAX_NOTES_PER_DEVICE = 40;
+// i giocatori possono mettere UN solo punto di interesse (con la nota del loro personaggio); le note personali restano sul dispositivo
+const MAX_NOTES_PER_DEVICE = 1;
+const PLACE_TYPE_KEYS = ['citta', 'villaggio', 'luogo', 'natura', 'mare', 'dungeon'];
 // i punti del master possono essere missioni: stato aperta / incorso / completata / fallita («» = punto normale)
 const MIS_STATES = ['aperta', 'incorso', 'completata', 'fallita'];
 // ... oppure dungeon: inesplorato / esplorando / ripulito
@@ -228,6 +230,14 @@ function cleanLore(src) {
       if (name) places[name] = text(s.places[k], 4000).trim();
     }
   }
+  // tipo dei luoghi cambiato dal master (nome luogo -> tipo)
+  const types = {};
+  if (s.types && typeof s.types === 'object') {
+    for (const k of Object.keys(s.types).slice(0, MAX_LORE_PLACES)) {
+      const name = text(k, 60).trim();
+      if (name && PLACE_TYPE_KEYS.indexOf(String(s.types[k])) >= 0) types[name] = String(s.types[k]);
+    }
+  }
   let general = null;
   if (Array.isArray(s.general)) {
     general = s.general
@@ -235,7 +245,7 @@ function cleanLore(src) {
       .map((g) => ({ id: ID_RE.test(String((g && g.id) || '')) ? String(g.id) : rid('l_'), t: text(g && g.t, 80).trim(), d: text(g && g.d, 4000).trim() }))
       .filter((g) => g.t || g.d);
   }
-  return { places, general };
+  return { places, types, general };
 }
 function cleanMap(src) {
   const s = src && typeof src === 'object' ? src : {};
@@ -267,7 +277,7 @@ function cleanMap(src) {
 }
 // a chi guarda non si mandano gli identificativi dei dispositivi: solo se la nota è sua (o se è il master)
 function viewMap(map, dev, master) {
-  return { ...map, notes: map.notes.map(({ dev: d, ...n }) => ({ ...n, mine: !!master || (!!dev && d === dev) })) };
+  return { ...map, notes: map.notes.map(({ dev: d, ...n }) => ({ ...n, mine: !!master || (!!dev && d === dev), own: !!dev && d === dev })) };
 }
 async function loadMap() {
   try {
@@ -781,6 +791,13 @@ async function main(req, res) {
           if (body.place.reset) delete lore.places[name];
           else if (Object.keys(lore.places).length < MAX_LORE_PLACES || name in lore.places) lore.places[name] = text(body.place.text, 4000).trim();
           else return res.status(400).json({ error: 'too_many_notes' });
+        } else if (body.ptype && typeof body.ptype === 'object') {
+          const name = text(body.ptype.name, 60).trim();
+          const t = String(body.ptype.type || '');
+          if (!name) return res.status(400).json({ error: 'bad_request' });
+          if (!t) delete lore.types[name];
+          else if (PLACE_TYPE_KEYS.indexOf(t) >= 0) lore.types[name] = t;
+          else return res.status(400).json({ error: 'bad_request' });
         } else if (body.general === null || Array.isArray(body.general)) {
           lore.general = body.general === null ? null : cleanLore({ general: body.general }).general;
         } else return res.status(400).json({ error: 'bad_request' });

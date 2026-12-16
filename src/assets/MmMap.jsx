@@ -13,7 +13,8 @@ const Fragment = Symbol.for("react.fragment");
 
 const SRC = "/images/mappa_magico_mondo_v3.webp";
 const COLORS = ["#ef4444", "#f59e0b", "#22c55e", "#3b82f6", "#a855f7", "#ec4899", "#0f172a"];
-const NOTE_COLOR = "#0ea5e9";
+const NOTE_COLOR = "#0ea5e9"; // note personali
+const NOTE_PT_COLOR = "#a855f7"; // punto di interesse di un giocatore
 
 const rnd = () => Math.random().toString(36).slice(2, 8);
 const loadNotes = (key) => {
@@ -25,6 +26,13 @@ const loadNotes = (key) => {
   }
 };
 const BY_KEY = "mm_map_by";
+const savePriv = (key, a) => {
+  try {
+    localStorage.setItem(key, JSON.stringify(a));
+  } catch {
+    /* le note non verranno ricordate */
+  }
+};
 // dimensione dei segnaposto (in pixel): ognuno si può rimpicciolire o ingrandire
 const SIZE_MIN = 6;
 const SIZE_MAX = 48;
@@ -122,7 +130,7 @@ export default function MmMapPage({ api, room, React }) {
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [nat, setNat] = useState(null);
   const [view, setView] = useState({ x: 0, y: 0, k: 1 });
-  const [map, setMap] = useState({ here: null, points: [], notes: [], rev: -1, lore: { places: {}, general: null } });
+  const [map, setMap] = useState({ here: null, points: [], notes: [], rev: -1, lore: { places: {}, types: {}, general: null } });
   const [lorEdit, setLorEdit] = useState(null); // il master scrive il lore di un luogo: { n, text }
   const [gEdit, setGEdit] = useState(null); // il master scrive una voce del lore generale: { id, t, d }
   const [token, setToken] = useState("");
@@ -139,7 +147,13 @@ export default function MmMapPage({ api, room, React }) {
   const [lug, setLug] = useState(false); // pannello «Luoghi»: legenda e ricerca
   const [pq, setPq] = useState("");
   const [ptype, setPtype] = useState("");
-  const [focus, setFocus] = useState(null); // luogo trovato con la ricerca
+  const [focusRaw, setFocus] = useState(null); // luogo trovato con la ricerca
+  // note personali: restano su questo dispositivo, non le vede nessun altro
+  const [priv, setPriv] = useState(() => loadNotes(noteKey));
+  const commitPriv = (next) => {
+    setPriv(next);
+    savePriv(noteKey, next);
+  };
   // puntini su tutti i luoghi: accesi di default, la scelta di ognuno si ricorda sul dispositivo
   const [dots, setDotsRaw] = useState(() => {
     try {
@@ -177,7 +191,7 @@ export default function MmMapPage({ api, room, React }) {
     return { k, x: Math.min(size.w - mx, Math.max(mx - iw, v.x)), y: Math.min(size.h - my, Math.max(my - ih, v.y)) };
   };
   const R = useRef({});
-  R.current = { size, nat, fitK, clampView, view, mode, master, dots, ptype, token };
+  R.current = { size, nat, fitK, clampView, view, mode, master, dots, ptype, token, places: PLACES.map((p) => (p.n in ((map.lore && map.lore.types) || {}) ? { ...p, t: map.lore.types[p.n] } : p)) };
   const touched = useRef(false);
   const ptrs = useRef(new Map());
   const drag = useRef(null);
@@ -241,7 +255,11 @@ export default function MmMapPage({ api, room, React }) {
   const lorePlaces = (map.lore && map.lore.places) || {};
   const loreOf = (p) => (p.n in lorePlaces ? lorePlaces[p.n] : p.d);
   const general = map.lore && map.lore.general ? map.lore.general : defaultGeneral();
-  const found = searchPlaces(pq, ptype, loreOf);
+  // tipo dei luoghi: quello cambiato dal master vince su quello di serie
+  const typesOv = (map.lore && map.lore.types) || {};
+  const places = PLACES.map((p) => (p.n in typesOv ? { ...p, t: typesOv[p.n] } : p));
+  const focus = focusRaw ? places.find((p) => p.n === focusRaw.n) || focusRaw : null;
+  const found = searchPlaces(pq, ptype, loreOf, places);
   const typeCol = (t) => (PLACE_TYPES.find((x) => x[0] === t) || [0, 0, "#64748b"])[2];
 
   // ---- server ----
@@ -251,8 +269,8 @@ export default function MmMapPage({ api, room, React }) {
     if (e === "bad_password") return "Password master non corretta.";
     if (e === "no_master") return "La password master non è impostata sul server.";
     if (e === "rate_limited") return "Troppe richieste, aspetta un attimo.";
-    if (e === "too_many_notes") return "Ci sono troppe note: elimina le tue vecchie prima di aggiungerne.";
-    if (e === "not_yours") return "Questa nota l'ha scritta un altro: la può cambiare solo chi l'ha messa o il master.";
+    if (e === "too_many_notes") return "Hai già il tuo punto di interesse: puoi averne uno solo. Spostalo o cambialo, oppure eliminalo per metterne un altro.";
+    if (e === "not_yours") return "Questo punto l'ha messo un altro giocatore: lo può cambiare solo lui o il master.";
     if (e === "network") return "Server non raggiungibile. Riprova.";
     return "Errore del server" + (r && r.status ? " (" + r.status + ")" : "") + ".";
   };
@@ -272,16 +290,7 @@ export default function MmMapPage({ api, room, React }) {
       tk = "";
     }
     setToken(tk);
-    fetchMap(tk).then(async () => {
-      const old = loadNotes(noteKey);
-      if (!old.length) return;
-      for (const n of old) await noteCall("add", { ...n, id: "", by: getBy() }, "");
-      try {
-        localStorage.removeItem(noteKey);
-      } catch {
-        /* resta dov'è */
-      }
-    });
+    fetchMap(tk);
     const t = setInterval(() => {
       if (!document.hidden) fetchMap(R.current.token || tk); // il token di adesso: il master può essere entrato dopo
     }, 20000);
@@ -359,10 +368,14 @@ export default function MmMapPage({ api, room, React }) {
       const p = map.points.find((x) => x.id === s.id);
       return p ? { ...p, kind: "pt" } : null;
     }
+    if (s.kind === "priv") {
+      const q = priv.find((x) => x.id === s.id);
+      return q ? { ...q, kind: "priv" } : null;
+    }
     const n = notes.find((x) => x.id === s.id);
     return n ? { ...n, kind: "note" } : null;
   };
-  const canEdit = (kind, p) => (kind === "note" ? !!(p && p.mine) : master);
+  const canEdit = (kind, p) => (kind === "priv" ? true : kind === "note" ? !!(p && p.mine) : master);
 
   const onTap = (px, py) => {
     const { nat: n, view: v, mode: m } = R.current;
@@ -373,11 +386,11 @@ export default function MmMapPage({ api, room, React }) {
     const pos = { x: Math.round(x * 10000) / 10000, y: Math.round(y * 10000) / 10000 };
     if (!m) {
       // con i puntini dei luoghi accesi, toccarne uno apre la sua scheda (con il lore)
-      const { dots: dOn, ptype: pt } = R.current;
+      const { dots: dOn, ptype: pt, places: pl } = R.current;
       if (dOn) {
         let best = null;
         let bd = 18;
-        PLACES.forEach((p) => {
+        pl.forEach((p) => {
           if (pt && p.t !== pt) return;
           const d = Math.hypot(v.x + p.x * n.w * v.k - px, v.y + p.y * n.h * v.k - py);
           if (d < bd) {
@@ -405,9 +418,9 @@ export default function MmMapPage({ api, room, React }) {
     if (m.t === "here") {
       const here = { id: map.here ? map.here.id : "m_" + rnd(), label: map.here ? map.here.label : "", note: map.here ? map.here.note : "", color: "#ef4444", size: map.here ? map.here.size : 0, ...pos };
       saveMap({ here, points: map.points }).then((ok) => ok && setSel({ kind: "here", id: here.id }));
-    } else if (m.t === "pt" || m.t === "note") {
+    } else if (m.t === "pt" || m.t === "note" || m.t === "priv") {
       setSel(null);
-      setEdit({ kind: m.t, isNew: true, id: "", label: "", note: "", by: getBy(), size: defSize(m.t), color: m.t === "note" ? NOTE_COLOR : "#f59e0b", stato: m.mis ? "aperta" : m.dun ? "inesplorato" : "", ...pos });
+      setEdit({ kind: m.t, isNew: true, id: "", label: "", note: "", by: getBy(), size: defSize(m.t), color: m.t === "priv" ? NOTE_COLOR : m.t === "note" ? NOTE_PT_COLOR : "#f59e0b", stato: m.mis ? "aperta" : m.dun ? "inesplorato" : "", ...pos });
     } else if (m.t === "move") {
       moveTo(m.kind, m.id, pos);
     }
@@ -417,6 +430,8 @@ export default function MmMapPage({ api, room, React }) {
       if (map.here) saveMap({ here: { ...map.here, ...pos }, points: map.points });
     } else if (kind === "pt") {
       saveMap({ here: map.here, points: map.points.map((p) => (p.id === id ? { ...p, ...pos } : p)) });
+    } else if (kind === "priv") {
+      commitPriv(priv.map((p) => (p.id === id ? { ...p, ...pos } : p)));
     } else {
       const n = notes.find((p) => p.id === id);
       if (n) noteCall("update", { id, ...pos });
@@ -433,7 +448,7 @@ export default function MmMapPage({ api, room, React }) {
       return;
     }
     const stato = e.kind === "pt" ? e.stato || "" : "";
-    const pin = { id: e.id || (e.kind === "note" ? "n_" : "m_") + rnd(), x: e.x, y: e.y, label, note, color: stato ? misOf(stato)[2] : e.color, size: e.size === defSize(e.kind) ? 0 : e.size, stato };
+    const pin = { id: e.id || (e.kind === "note" ? "n_" : e.kind === "priv" ? "p_" : "m_") + rnd(), x: e.x, y: e.y, label, note, color: stato ? misOf(stato)[2] : e.color, size: e.size === defSize(e.kind) ? 0 : e.size, stato };
     if (e.kind === "here") {
       saveMap({ here: pin, points: map.points }).then((ok) => {
         if (ok) {
@@ -449,6 +464,10 @@ export default function MmMapPage({ api, room, React }) {
           setSel({ kind: "pt", id: pin.id });
         }
       });
+    } else if (e.kind === "priv") {
+      commitPriv(e.isNew ? [...priv, pin] : priv.map((p) => (p.id === pin.id ? pin : p)));
+      setEdit(null);
+      setSel({ kind: "priv", id: pin.id });
     } else {
       const by = (e.by || "").trim().slice(0, 24);
       try {
@@ -473,6 +492,7 @@ export default function MmMapPage({ api, room, React }) {
     setSel(null);
     if (p.kind === "here") saveMap({ here: null, points: map.points });
     else if (p.kind === "pt") saveMap({ here: map.here, points: map.points.filter((x) => x.id !== p.id) });
+    else if (p.kind === "priv") commitPriv(priv.filter((x) => x.id !== p.id));
     else noteCall("del", { id: p.id });
   };
 
@@ -546,8 +566,11 @@ export default function MmMapPage({ api, room, React }) {
   const okPt = (p) => (fk === "all" || (fk === "pt" ? !p.stato : fk === "dun" ? isDun(p.stato) : !!p.stato && !isDun(p.stato))) && (!fs || p.stato === fs);
   const shownPts = map.points.filter(okPt);
   const shownNotes = fk === "mis" || fk === "dun" || fs ? [] : notes;
+  const shownPriv = fk === "mis" || fk === "dun" || fs ? [] : priv;
   if (showPts) shownPts.forEach((p) => pins.push({ ...p, kind: "pt" }));
   if (showNotes) shownNotes.forEach((p) => pins.push({ ...p, kind: "note" }));
+  if (showNotes) shownPriv.forEach((p) => pins.push({ ...p, kind: "priv" }));
+  const myPoint = notes.find((n) => n.own);
   const nMis = map.points.filter((p) => p.stato && !isDun(p.stato)).length;
   const nDun = map.points.filter((p) => isDun(p.stato)).length;
   const labelsOn = view.k >= fitK * 1.5;
@@ -565,9 +588,11 @@ export default function MmMapPage({ api, room, React }) {
             ? "Tocca la mappa dove mettere il dungeon"
             : "Tocca la mappa dove mettere il punto"
         : mode.t === "note"
-          ? "Tocca la mappa dove mettere la nota"
+          ? "Tocca la mappa dove mettere il tuo punto di interesse (ne hai uno solo, lo vedono tutti)"
+          : mode.t === "priv"
+          ? "Tocca la mappa dove mettere la tua nota (la vedi solo tu)"
           : "Tocca la mappa dove spostarlo");
-  const kindName = (k, st) => (k === "here" ? "Siamo qui" : k === "pt" ? (st ? (isDun(st) ? "Dungeon" : "Missione") : "Punto della mappa") : "Nota");
+  const kindName = (k, st) => (k === "priv" ? "Nota personale" : k === "note" ? "Punto di interesse" : k === "here" ? "Siamo qui" : k === "pt" ? (st ? (isDun(st) ? "Dungeon" : "Missione") : "Punto della mappa") : "Nota");
 
   const pinEl = (p) => {
     const sx = view.x + p.x * (nat ? nat.w : 0) * view.k;
@@ -586,7 +611,9 @@ export default function MmMapPage({ api, room, React }) {
           ? { width: sz, height: sz, borderRadius: isDun(p.stato) ? 2 : Math.max(3, Math.round(sz * 0.3)), background: misOf(p.stato)[2], border: bw + "px solid #fff", color: "#fff", fontSize: Math.round(sz * 0.6) }
           : p.kind === "pt"
           ? { width: sz, height: sz, borderRadius: "50%", background: p.color, border: bw + "px solid #fff", color: "#fff", fontSize: Math.round(sz * 0.5) }
-          : { width: sz, height: sz, borderRadius: Math.max(2, Math.round(sz / 4)), background: p.color || NOTE_COLOR, border: bw + "px dashed #fff", color: "#fff", fontSize: Math.round(sz * 0.55) };
+          : p.kind === "note"
+            ? { width: sz, height: sz, borderRadius: "50%", background: p.color || NOTE_PT_COLOR, border: bw + "px solid #fff", color: "#fff", fontSize: Math.round(sz * 0.55) }
+            : { width: sz, height: sz, borderRadius: Math.max(2, Math.round(sz / 4)), background: p.color || NOTE_COLOR, border: bw + "px dashed #fff", color: "#fff", fontSize: Math.round(sz * 0.55) };
     return (
       <div key={p.kind + p.id} style={{ position: "absolute", left: sx, top: sy, transform: "translate(-50%,-50%)", zIndex: on ? 6 : p.kind === "here" ? 5 : 4 }}>
         <button
@@ -612,7 +639,7 @@ export default function MmMapPage({ api, room, React }) {
               lineHeight: 1,
             }}
           >
-            {p.kind === "here" ? (sz >= 14 ? "★" : "") : p.kind === "pt" ? (p.stato && sz >= 12 ? misOf(p.stato)[3] : "") : sz >= 14 ? "✎" : ""}
+            {p.kind === "here" ? (sz >= 14 ? "★" : "") : p.kind === "pt" ? (p.stato && sz >= 12 ? misOf(p.stato)[3] : "") : p.kind === "note" ? (sz >= 14 ? "👤" : "") : sz >= 14 ? "✎" : ""}
           </span>
         </button>
         {showLabel && text && (
@@ -660,9 +687,10 @@ export default function MmMapPage({ api, room, React }) {
         <button type="button" style={showPts ? btnOn : btn} onClick={() => setShowPts(!showPts)} title="Mostra o nascondi i punti del master">{L("📍", "Punti")}</button>
         <button type="button" style={list && fk === "mis" ? btnOn : btn} onClick={() => { setShowPts(true); setFk("mis"); setFs(""); setLug(false); setList(true); }} title="Le missioni: elenco e filtri">{L("🎯", "Missioni")}{nMis ? " " + nMis : ""}</button>
         <button type="button" style={list && fk === "dun" ? btnOn : btn} onClick={() => { setShowPts(true); setFk("dun"); setFs(""); setLug(false); setList(true); }} title="I dungeon: elenco e filtri">{L("🏰", "Dungeon")}{nDun ? " " + nDun : ""}</button>
-        <button type="button" style={showNotes ? btnOn : btn} onClick={() => setShowNotes(!showNotes)} title="Mostra o nascondi le note">{L("✎", "Note")}</button>
+        <button type="button" style={showNotes ? btnOn : btn} onClick={() => setShowNotes(!showNotes)} title="Mostra o nascondi le note personali e i punti dei giocatori">{L("✎", "Note")}</button>
         <span style={{ flex: 1 }} />
-        <button type="button" style={mode && mode.t === "note" ? btnOn : btn} onClick={() => { setEdit(null); setMode(mode && mode.t === "note" ? null : { t: "note" }); }} title="Una nota sulla mappa: la vedono tutti">＋ Nota</button>
+        <button type="button" style={mode && mode.t === "priv" ? btnOn : btn} onClick={() => { setEdit(null); setMode(mode && mode.t === "priv" ? null : { t: "priv" }); }} title="Una nota tua sulla mappa: la vedi solo tu, resta su questo dispositivo">{narrow ? "＋ Nota" : "＋ Nota mia"}</button>
+        <button type="button" style={mode && mode.t === "note" ? btnOn : btn} onClick={() => { setEdit(null); if (myPoint) { setMode(null); setFocus(null); flyTo(myPoint, 2.5); setSel({ kind: "note", id: myPoint.id }); } else setMode(mode && mode.t === "note" ? null : { t: "note" }); }} title="Il tuo punto di interesse con la nota del tuo personaggio: ne hai uno solo e lo vedono tutti">{myPoint ? (narrow ? "📌" : "📌 Il mio punto") : narrow ? "＋ Punto" : "＋ Il mio punto"}</button>
         {master ? (
           <>
             <button type="button" style={mode && mode.t === "here" ? btnOn : btn} onClick={() => { setEdit(null); setMode(mode && mode.t === "here" ? null : { t: "here" }); }}>{narrow ? "🚩 Siamo qui" : "🚩 Metti «Siamo qui»"}</button>
@@ -703,7 +731,7 @@ export default function MmMapPage({ api, room, React }) {
           style={{ position: "absolute", left: 0, top: 0, width: nat ? nat.w : "auto", height: nat ? nat.h : "auto", maxWidth: "none", transformOrigin: "0 0", transform: `translate(${view.x}px,${view.y}px) scale(${view.k})`, pointerEvents: "none", willChange: "transform", opacity: nat ? 1 : 0 }}
         />
         {!nat && <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", color: "#94a3b8", fontSize: 13 }}>Carico la mappa…</div>}
-        {nat && dots && PLACES.filter((p) => !ptype || p.t === ptype).map((p) => {
+        {nat && dots && places.filter((p) => !ptype || p.t === ptype).map((p) => {
           const sx = view.x + p.x * nat.w * view.k;
           const sy = view.y + p.y * nat.h * view.k;
           if (sx < -10 || sy < -10 || sx > size.w + 10 || sy > size.h + 10) return null;
@@ -757,6 +785,15 @@ export default function MmMapPage({ api, room, React }) {
               <strong style={{ flex: 1, fontSize: 15 }}>{focus.n}</strong>
               <span style={{ fontSize: 11, color: "#64748b" }}>{(PLACE_TYPES.find((x) => x[0] === focus.t) || [0, ""])[1]}</span>
             </div>
+            {master && (
+              <div style={{ display: "flex", gap: 4, flexWrap: "wrap", marginTop: 6, alignItems: "center" }}>
+                <span style={{ fontSize: 11, fontWeight: 700, color: "#475569" }}>Tipo:</span>
+                {PLACE_TYPES.map(([k, name, col]) => (
+                  <button key={k} type="button" disabled={busy || focus.t === k} onClick={() => loreCall({ ptype: { name: focus.n, type: k } })} style={{ ...btn, padding: "2px 7px", fontSize: 11, background: focus.t === k ? col : "#e2e8f0", color: focus.t === k ? "#fff" : "#0f172a", borderColor: col }}>{name}</button>
+                ))}
+                {focus.n in typesOv && <button type="button" disabled={busy} onClick={() => loreCall({ ptype: { name: focus.n, type: "" } })} style={{ ...btn, padding: "2px 7px", fontSize: 11, background: "#fee2e2", color: "#991b1b", borderColor: "#fca5a5" }}>Tipo di serie</button>}
+              </div>
+            )}
             {map.here && <div style={{ fontSize: 12, color: "#475569", marginTop: 2 }}>🚩 a circa {fmtKm(kmBetween(map.here, focus))} da «Siamo qui» (in linea d'aria)</div>}
             {lorEdit && lorEdit.n === focus.n ? (
               <div style={{ marginTop: 6 }}>
@@ -802,20 +839,22 @@ export default function MmMapPage({ api, room, React }) {
                 ))}
               </div>
             )}
-            {!map.here && map.points.length === 0 && notes.length === 0 && <div style={{ color: "#94a3b8" }}>Ancora niente: il master segna dove siete, le missioni e i punti; chiunque può aggiungere note.</div>}
+            {!map.here && map.points.length === 0 && notes.length === 0 && priv.length === 0 && <div style={{ color: "#94a3b8" }}>Ancora niente: il master segna dove siete, le missioni e i dungeon; ognuno può avere note sue e un punto di interesse.</div>}
             {map.points.length > 0 && shownPts.length === 0 && fk !== "all" && <div style={{ color: "#94a3b8" }}>Nessuna corrispondenza con il filtro.</div>}
             {pins.length > 0 &&
-              [...(map.here && fk === "all" ? [{ ...map.here, kind: "here" }] : []), ...shownPts.map((p) => ({ ...p, kind: "pt" })), ...shownNotes.map((p) => ({ ...p, kind: "note" }))].map((p) => (
+              [...(map.here && fk === "all" ? [{ ...map.here, kind: "here" }] : []), ...shownPts.map((p) => ({ ...p, kind: "pt" })), ...shownNotes.map((p) => ({ ...p, kind: "note" })), ...shownPriv.map((p) => ({ ...p, kind: "priv" }))].map((p) => (
                 <button
                   key={p.kind + p.id}
                   type="button"
                   onClick={() => { flyTo(p, 2.5); setEdit(null); setSel({ kind: p.kind, id: p.id }); }}
                   style={{ display: "flex", alignItems: "center", gap: 6, width: "100%", textAlign: "left", background: "transparent", border: "none", borderBottom: "1px solid #334155", color: "inherit", padding: "5px 2px", cursor: "pointer" }}
                 >
-                  <span style={{ width: 12, height: 12, borderRadius: p.kind === "note" || p.stato ? 3 : "50%", background: p.kind === "here" ? "#ef4444" : p.stato ? misOf(p.stato)[2] : p.color, flexShrink: 0 }} />
+                  <span style={{ width: 12, height: 12, borderRadius: p.kind === "priv" || p.stato ? 3 : "50%", background: p.kind === "here" ? "#ef4444" : p.stato ? misOf(p.stato)[2] : p.color || (p.kind === "priv" ? NOTE_COLOR : NOTE_PT_COLOR), flexShrink: 0 }} />
                   <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.label || (p.kind === "here" ? "Siamo qui" : p.note || "Senza titolo")}</span>
                   {p.stato && <span style={{ marginLeft: "auto", color: misOf(p.stato)[2], fontSize: 10, fontWeight: 800 }}>{misOf(p.stato)[1]}</span>}
-                  {p.kind === "note" && p.mine && <span style={{ marginLeft: "auto", color: "#7dd3fc", fontSize: 10 }}>mia</span>}
+                  {p.kind === "note" && p.own && <span style={{ marginLeft: "auto", color: "#c4b5fd", fontSize: 10 }}>mio</span>}
+                  {p.kind === "note" && !p.own && p.by && <span style={{ marginLeft: "auto", color: "#94a3b8", fontSize: 10 }}>{p.by}</span>}
+                  {p.kind === "priv" && <span style={{ marginLeft: "auto", color: "#7dd3fc", fontSize: 10 }}>mia</span>}
                 </button>
               ))}
           </div>
@@ -915,15 +954,15 @@ export default function MmMapPage({ api, room, React }) {
             </label>
             {edit.kind === "note" && (
               <label style={{ display: "block", fontSize: 11, fontWeight: 700, marginBottom: 6 }}>
-                Firma (facoltativa)
-                <input type="text" value={edit.by || ""} maxLength={24} placeholder="Il tuo nome o quello del PG" onChange={(e) => setEdit({ ...edit, by: e.target.value })} style={field} />
+                Personaggio
+                <input type="text" value={edit.by || ""} maxLength={24} placeholder="Il nome del tuo PG" onChange={(e) => setEdit({ ...edit, by: e.target.value })} style={field} />
               </label>
             )}
             <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 11, fontWeight: 700, marginBottom: 8 }}>
               Dimensione
               <input type="range" min={SIZE_MIN} max={SIZE_MAX} value={edit.size || defSize(edit.kind)} onChange={(e) => setEdit({ ...edit, size: Number(e.target.value) })} style={{ flex: 1 }} />
               <span style={{ width: SIZE_MAX, height: SIZE_MAX, display: "flex", alignItems: "center", justifyContent: "center" }}>
-                <span style={{ width: edit.size || defSize(edit.kind), height: edit.size || defSize(edit.kind), borderRadius: edit.kind === "note" || edit.stato ? 4 : "50%", background: edit.kind === "here" ? "#ef4444" : edit.stato ? misOf(edit.stato)[2] : edit.color, border: "2px solid #fff", boxShadow: "0 0 0 1px #64748b" }} />
+                <span style={{ width: edit.size || defSize(edit.kind), height: edit.size || defSize(edit.kind), borderRadius: edit.kind === "priv" || edit.stato ? 4 : "50%", background: edit.kind === "here" ? "#ef4444" : edit.stato ? misOf(edit.stato)[2] : edit.color, border: "2px solid #fff", boxShadow: "0 0 0 1px #64748b" }} />
               </span>
             </label>
             {edit.kind !== "here" && !(edit.kind === "pt" && edit.stato) && (
@@ -942,7 +981,7 @@ export default function MmMapPage({ api, room, React }) {
         {!edit && selPin && (
           <div data-ui="1" style={panel}>
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <span style={{ width: 14, height: 14, borderRadius: selPin.kind === "note" || selPin.stato ? 3 : "50%", background: selPin.kind === "here" ? "#ef4444" : selPin.stato ? misOf(selPin.stato)[2] : selPin.color, flexShrink: 0 }} />
+              <span style={{ width: 14, height: 14, borderRadius: selPin.kind === "priv" || selPin.stato ? 3 : "50%", background: selPin.kind === "here" ? "#ef4444" : selPin.stato ? misOf(selPin.stato)[2] : selPin.color || (selPin.kind === "priv" ? NOTE_COLOR : NOTE_PT_COLOR), flexShrink: 0 }} />
               <strong style={{ fontSize: 14 }}>{selPin.label || (selPin.kind === "here" ? "Siamo qui" : "Senza titolo")}</strong>
               <span style={{ marginLeft: "auto", fontSize: 10, color: "#64748b", textTransform: "uppercase", fontWeight: 700 }}>{kindName(selPin.kind, selPin.stato)}{selPin.stato ? " · " + misOf(selPin.stato)[1] : ""}</span>
             </div>
@@ -956,10 +995,23 @@ export default function MmMapPage({ api, room, React }) {
             {selPin.note && <div style={{ fontSize: 13, marginTop: 6, whiteSpace: "pre-wrap" }}>{selPin.note}</div>}
             {!selPin.note && <div style={{ fontSize: 12, marginTop: 6, color: "#64748b" }}>Nessuna nota.</div>}
             {selPin.kind === "note" && selPin.by && <div style={{ fontSize: 11, marginTop: 4, color: "#64748b" }}>— {selPin.by}</div>}
+            {selPin.kind === "priv" && <div style={{ fontSize: 11, marginTop: 4, color: "#64748b" }}>Solo tu la vedi: resta su questo dispositivo.</div>}
+            {selPin.kind === "pt" && master && (
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6, alignItems: "center" }}>
+                <span style={{ fontSize: 11, fontWeight: 700, color: "#475569" }}>Tipo:</span>
+                {[["", "📍 Punto", ""], ["m", "🎯 Missione", "aperta"], ["d", "🏰 Dungeon", "inesplorato"]].map(([k, name, st]) => {
+                  const cur = !selPin.stato ? "" : isDun(selPin.stato) ? "d" : "m";
+                  return (
+                    <button key={k} type="button" disabled={busy || cur === k} onClick={() => saveMap({ here: map.here, points: map.points.map((p) => (p.id === selPin.id ? { ...p, stato: st, color: st ? misOf(st)[2] : "#f59e0b" } : p)) })} style={{ ...btn, padding: "3px 8px", fontSize: 11, background: cur === k ? "#f59e0b" : "#e2e8f0", color: "#0f172a", borderColor: "#f59e0b" }}>{name}</button>
+                  );
+                })}
+              </div>
+            )}
             <div style={{ display: "flex", gap: 6, marginTop: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
               {canEdit(selPin.kind, selPin) && (
                 <>
                   <button type="button" style={{ ...btn, background: "#e2e8f0", color: "#0f172a", borderColor: "#94a3b8" }} onClick={() => setEdit({ kind: selPin.kind, isNew: false, id: selPin.id, x: selPin.x, y: selPin.y, label: selPin.label || "", note: selPin.note || "", by: selPin.by || "", size: sizeOf(selPin), color: selPin.color || "#f59e0b", stato: selPin.stato || "" })}>✎ Modifica</button>
+                  {selPin.kind === "note" && <button type="button" style={{ ...btn, background: "#e0f2fe", color: "#075985", borderColor: "#7dd3fc" }} onClick={() => { commitPriv([...priv, { id: "p_" + rnd(), x: selPin.x, y: selPin.y, label: selPin.label || "", note: selPin.note || "", color: NOTE_COLOR, size: 0 }]); noteCall("del", { id: selPin.id }); setSel(null); }}>🔒 Rendila personale</button>}
                   <button type="button" style={{ ...btn, background: "#e2e8f0", color: "#0f172a", borderColor: "#94a3b8" }} onClick={() => setMode({ t: "move", kind: selPin.kind, id: selPin.id })}>↔ Sposta</button>
                   <button type="button" style={{ ...btn, background: "#fee2e2", color: "#b91c1c", borderColor: "#fca5a5" }} onClick={() => remove(selPin)}>✕ Elimina</button>
                 </>
@@ -970,7 +1022,7 @@ export default function MmMapPage({ api, room, React }) {
         )}
       </div>
       {!narrow && <div style={{ fontSize: 11, color: "#64748b", marginTop: 6 }}>
-        Trascina per spostarti, rotella o due dita per ingrandire. «Siamo qui» e i punti li mette il master; le note le può aggiungere chiunque. Tutti vedono tutto; ognuno cambia solo le sue note, il master tutte.
+        Trascina per spostarti, rotella o due dita per ingrandire. «Siamo qui», i punti, le missioni e i dungeon li mette il master. Ognuno ha le sue note personali (solo sue, restano su questo dispositivo) e può mettere un solo punto di interesse con la nota del suo PG, che vedono tutti.
       </div>}
     </div>
   );
