@@ -111,7 +111,7 @@ Error generating stack: `+l.message+`
 • Combattimento arrogante: roll Intimidire con frase -> +1 OCV, Dmg, Crits
 • Colpire alla distanza: +1 ranged, +1 Crit ranged`},{level:6,title:"Abilità del 6° Livello",description:`• Colpire alle spalle: +1d6 da dietro se non visto o avversario ingaggiato
 • Fuga: +100% MOV per fuggire dal combattimento
-• Sette vite come i gatti: reroll usabile in gioco`},{level:9,title:"Abilità del 9° Livello",description:`• Finta del bandito: roll Recitare -> +1 OCV e +1 DCV, usabile in schivata. Annulla attacco di opportunità
+• Sette vite come i gatti: □□□□ reroll`},{level:9,title:"Abilità del 9° Livello",description:`• Finta del bandito: roll Recitare -> +1 OCV e +1 DCV, usabile in schivata. Annulla attacco di opportunità
 • Imboscata superiore: +12 INI in imboscate, conferisce Eludere
 • Colpire alle spalle II: +2d6 Dmg
 • Tanti contro uno II: ulteriore +2 OCV e +2d6 Dmg se c’è bonus numero
@@ -121,11 +121,11 @@ Error generating stack: `+l.message+`
 • Combattimento arrogante II: i bonus sono triplicati
 • Appostamento brigantesco: +4 ranged vs malus distanza o mirati, 3 round mira per +3d6`}]},{id:"saltimbanco",name:"Saltimbanco",requirement2nd:"EMP 7",advancementCategory:"B",encumbranceCategory:"C",viteDescription:"5 L",letters:"1.5 p.av. cac e ranged",baseSkills:{Danzare:3,"Resistenza fisica":3,Countrywise:2,Atletica:1,Leggende:1,Contorsionista:1,"Gioco d'azzardo":1,Recitare:1,Nuotare:1,Conversare:1,Raggirare:1,"Armi bianche":0,Sedurre:0,Cercare:0,Correre:0,Consapevolezza:0},baseProskills:["Giocoliere"],baseLanguages:["2 lingue oltre al comune"],specialAbilities:[{level:1,title:"Abilità del 1° Livello",description:`• RG Gioco d’azzardo, Giocoliere, Danzare
 • Magnacandele: può nutrirsi di cibo marcito, cera o terriccio
-• Irresistibile mascalzone: se negli eventi della vita viene "nemico" si rerolla, se "amico" o "amore e sesso" +5 PX e reroll`},{level:3,title:"Abilità del 3° Livello",description:`• Sette vite come i gatti: reroll usabile in gioco
+• Irresistibile mascalzone: se negli eventi della vita viene "nemico" si rerolla, se "amico" o "amore e sesso" +5 PX e reroll`},{level:3,title:"Abilità del 3° Livello",description:`• Sette vite come i gatti: □□□□ reroll
 • Esercizio preferito 80%
-• Combattimento a due mani migliorato: +1/+1 negli attacchi con due armi`},{level:6,title:"Abilità del 6° Livello",description:`• Sette vite come i gatti II: ulteriore reroll
+• Combattimento a due mani migliorato: +1/+1 negli attacchi con due armi`},{level:6,title:"Abilità del 6° Livello",description:`• Sette vite come i gatti II: □□□□ reroll
 • Imparare dall'esperienza: +25% tutti i PX
-• Arma impropria: con vanghe/attrezzi/sedie/bottiglie +1d6 Dmg e annulla fino a -2 bil`},{level:9,title:"Abilità del 9° Livello",description:`• Sette vite come i gatti III: ulteriore reroll
+• Arma impropria: con vanghe/attrezzi/sedie/bottiglie +1d6 Dmg e annulla fino a -2 bil`},{level:9,title:"Abilità del 9° Livello",description:`• Sette vite come i gatti III: □□□□ reroll
 • Più grossi sono, più rumore fanno: +1 OCV, DCV e 1d6 Dmg contro nemici di scala superiore
 • Sintonia 25%
 • Combattimento a due mani superiore: no penalità ad attacchi a due armi
@@ -1049,7 +1049,8 @@ if(add("critici"))n.critici=Math.max(1,mmR2((Number(r.critici)||0)+add("critici"
 return n
 }
 // ---- Reroll: tiri andati male da rifare. Caselle da abilità di classe (Sette vite come i gatti, Prescienza), da poteri o da effetti; quelle usate stanno in o.rerollUsed ----
-const MM_REROLL_CLS={brigante:[[6,1],[12,4]],saltimbanco:[[3,1],[6,2],[9,3],[12,4]],veggente:[[12,3]]};
+// Sette vite come i gatti: ogni versione (I, II, III, IV) dà 4 reroll e si sommano.
+const MM_REROLL_CLS={brigante:[[6,4],[12,8]],saltimbanco:[[3,4],[6,8],[9,12],[12,16]],veggente:[[12,3]]};
 function mmRerollInfo(o){
 const parts=[],notes=[];
 for(const which of["p","s"]){const cid=which==="s"?o.secondaryClassId:o.primaryClassId;if(cid==="cavaliere"&&mmCL(o,which)>=9)notes.push("Arte a cavallo (Cavaliere): reroll su attacchi, critici e TS solo se sei a cavallo (a mano, non ha caselle).");const t=cid&&MM_REROLL_CLS[cid];if(!t)continue;const lv=mmCL(o,which);let n=0;for(const[l,c]of t)if(lv>=l)n=c;if(n>0){const cls=ge.find(z=>z.id===cid);parts.push({label:(cls?mmFC(cls.name,o):cid)+" "+lv+"°",n})}}
