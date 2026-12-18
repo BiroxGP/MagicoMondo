@@ -119,6 +119,27 @@ export default function MmMapPage({ api, room, React }) {
   const box = useRef(null);
   const root = useRef(null);
   const [pageH, setPageH] = useState(0); // altezza esatta che resta sotto la testata (0 = non ancora misurata)
+  const [full, setFull] = useState(false); // schermo intero: la mappa copre tutta la finestra (e, dove si può, anche lo schermo del browser)
+  const toggleFull = () => {
+    const d = document;
+    if (!full) {
+      setFull(true);
+      try { const el = d.documentElement; if (el.requestFullscreen) el.requestFullscreen().catch(() => {}); } catch (e) { /* il tutto-finestra resta */ }
+    } else {
+      setFull(false);
+      try { if (d.fullscreenElement && d.exitFullscreen) d.exitFullscreen().catch(() => {}); } catch (e) { /* niente */ }
+    }
+  };
+  useEffect(() => {
+    if (!full) return undefined;
+    const onFs = () => { if (!document.fullscreenElement) setFull(false); };
+    const onKey = (e) => { if (e.key === "Escape") setFull(false); };
+    document.addEventListener("fullscreenchange", onFs);
+    window.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("fullscreenchange", onFs); window.removeEventListener("keydown", onKey); };
+  }, [full]);
+  useEffect(() => { const t = setTimeout(() => window.dispatchEvent(new Event("resize")), 60); return () => clearTimeout(t); }, [full]);
+  useEffect(() => () => { try { if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {}); } catch (e) { /* niente */ } }, []);
   // La pagina riempie esattamente lo schermo sotto la testata: niente scorrimento, così la barra
   // dei pulsanti non finisce mai sotto la testata fissa (succede nell'app, dove cambiano barre e margini).
   useEffect(() => {
@@ -693,7 +714,7 @@ export default function MmMapPage({ api, room, React }) {
   const panel = { position: "absolute", left: 8, right: 8, bottom: 8, zIndex: 20, background: "#fff", color: "#0f172a", borderRadius: 12, padding: 12, boxShadow: "0 4px 18px rgba(0,0,0,.5)", maxWidth: 520, margin: "0 auto", maxHeight: "60%", overflowY: "auto" };
 
   return (
-    <div ref={root} style={{ maxWidth: 1100, margin: "0 auto", height: pageH ? pageH : "calc(100dvh - 120px)", minHeight: 420, display: "flex", flexDirection: "column" }}>
+    <div ref={root} style={full ? { position: "fixed", top: 0, left: 0, right: 0, bottom: 0, zIndex: 80, background: "#020617", padding: 6, display: "flex", flexDirection: "column" } : { margin: "0 auto", height: pageH ? pageH : "calc(100dvh - 120px)", minHeight: 420, display: "flex", flexDirection: "column" }}>
       <style>{"@keyframes mmPulse{0%{box-shadow:0 0 0 0 rgba(239,68,68,.8),0 2px 6px rgba(0,0,0,.6)}70%{box-shadow:0 0 0 14px rgba(239,68,68,0),0 2px 6px rgba(0,0,0,.6)}100%{box-shadow:0 0 0 0 rgba(239,68,68,0),0 2px 6px rgba(0,0,0,.6)}}"}</style>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", marginBottom: 6 }}>
         <button type="button" style={btn} onClick={() => zoomBtn(1.5)} title="Ingrandisci">＋</button>
@@ -710,6 +731,7 @@ export default function MmMapPage({ api, room, React }) {
         <button type="button" style={list && fk === "dun" ? btnOn : btn} onClick={() => { setShowPts(true); setFk("dun"); setFs(""); setLug(false); setList(true); }} title="I dungeon: elenco e filtri">{L("🏰", "Dungeon")}{nDun ? " " + nDun : ""}</button>
         <button type="button" style={showNotes ? btnOn : btn} onClick={() => setShowNotes(!showNotes)} title="Mostra o nascondi le note personali e i punti dei giocatori">{L("✎", "Note")}</button>
         <span style={{ flex: 1 }} />
+        <button type="button" style={full ? btnOn : btn} onClick={toggleFull} title={full ? "Esci dallo schermo intero (Esc)" : "Mappa a schermo intero: usa tutta la finestra e, dove si può, tutto lo schermo"}>{full ? "✕ Esci" : L("⛶", "Schermo intero")}</button>
         <button type="button" style={mode && mode.t === "priv" ? btnOn : btn} onClick={() => { setEdit(null); setMode(mode && mode.t === "priv" ? null : { t: "priv" }); }} title="Una nota tua sulla mappa: la vedi solo tu, resta su questo dispositivo">{narrow ? "＋ Nota" : "＋ Nota mia"}</button>
         <button type="button" style={mode && mode.t === "note" ? btnOn : btn} onClick={() => { setEdit(null); if (myPoint) { setMode(null); setFocus(null); flyTo(myPoint, 2.5); setSel({ kind: "note", id: myPoint.id }); } else setMode(mode && mode.t === "note" ? null : { t: "note" }); }} title="Il tuo punto di interesse con la nota del tuo personaggio: ne hai uno solo e lo vedono tutti">{myPoint ? (narrow ? "📌" : "📌 Il mio punto") : narrow ? "＋ Punto" : "＋ Il mio punto"}</button>
         {master ? (
