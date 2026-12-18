@@ -65,6 +65,7 @@ function summary(id, rec) {
     primaryClassId: c.primaryClassId || '',
     secondaryClassId: c.secondaryClassId || '',
     archetypeRace: c.archetypeRace || '',
+    gender: c.gender === 'female' || c.gender === 'male' ? c.gender : 'any',
     updatedAt: rec.updatedAt || 0,
   };
 }

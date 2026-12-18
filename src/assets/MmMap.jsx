@@ -157,6 +157,7 @@ export default function MmMapPage({ api, room, React }) {
   const [fk, setFk] = useState("all"); // filtro: all = tutto, pt = solo punti, mis = solo missioni
   const [fs, setFs] = useState(""); // filtro sullo stato delle missioni
   const [showNotes, setShowNotes] = useState(true);
+  const [measAlt, setMeasAlt] = useState(false); // il riquadro «Misura» sta a destra (su telefono in basso); «⇄» lo sposta dall'altra parte
   const [list, setList] = useState(false);
   const [lug, setLug] = useState(false); // pannello «Luoghi»: legenda e ricerca
   const [pq, setPq] = useState("");
@@ -701,6 +702,8 @@ export default function MmMapPage({ api, room, React }) {
         <button type="button" style={btn} disabled={!map.here} onClick={() => map.here && (flyTo(map.here, 2.5), setSel({ kind: "here", id: map.here.id }))} title="Vai a dove siete">{L("🚩", "Dove siamo")}</button>
         <button type="button" style={list ? btnOn : btn} onClick={() => { setList(!list); setLug(false); }} title="Elenco dei punti">{L("📋", "Elenco")}</button>
         <button type="button" style={lug ? btnOn : btn} onClick={() => { setLug(!lug); setList(false); }} title="Legenda dei luoghi e ricerca">{L("🔎", "Luoghi")}</button>
+        <button type="button" style={dots ? btnOn : btn} onClick={() => setDots(!dots)} title="Mostra o nascondi i cerchietti su tutti i luoghi della mappa">{L("⚪", "Cerchietti")}</button>
+        <button type="button" style={!showPts && !showNotes && !dots ? btnOn : btn} onClick={() => { const clean = showPts || showNotes || dots; setShowPts(!clean); setShowNotes(!clean); setDots(!clean); }} title="Nasconde cerchietti, punti, missioni e note per vedere la mappa pulita; premi di nuovo per rimettere tutto">{L("🧹", "Mappa pulita")}</button>
         <button type="button" style={mode && mode.t === "measure" ? btnOn : btn} onClick={() => { setEdit(null); setSel(null); setFocus(null); if (mode && mode.t === "measure") { setMode(null); setRuler([]); } else { setRuler([]); setMode({ t: "measure" }); } }} title="Misura le distanze in km (la scala è la barra viola dei 100 km)">{L("📏", "Misura")}</button>
         <button type="button" style={showPts ? btnOn : btn} onClick={() => setShowPts(!showPts)} title="Mostra o nascondi i punti del master">{L("📍", "Punti")}</button>
         <button type="button" style={list && fk === "mis" ? btnOn : btn} onClick={() => { setShowPts(true); setFk("mis"); setFs(""); setLug(false); setList(true); }} title="Le missioni: elenco e filtri">{L("🎯", "Missioni")}{nMis ? " " + nMis : ""}</button>
@@ -783,17 +786,23 @@ export default function MmMapPage({ api, room, React }) {
         )}
         {nat && pins.map(pinEl)}
         {mode && mode.t === "measure" && (
-          <div data-ui="1" style={{ position: "absolute", top: 8, left: "50%", transform: "translateX(-50%)", zIndex: 30, background: "#0f172a", color: "#e9d5ff", border: "1px solid #a78bfa", borderRadius: 10, padding: "6px 10px", fontSize: 12, display: "flex", flexDirection: "column", gap: 6, alignItems: "center", maxWidth: "94%" }}>
-            <div style={{ fontWeight: 800 }}>
-              {ruler.length < 2 ? "📏 Tocca la mappa per segnare i punti da misurare" : "📏 " + fmtKm(rulerKm) + " in " + (ruler.length - 1) + (ruler.length === 2 ? " tratto" : " tratti")}
+          <div
+            data-ui="1"
+            style={{ position: "absolute", zIndex: 30, background: "rgba(15,23,42,.93)", color: "#e9d5ff", border: "1px solid #a78bfa", borderRadius: 10, padding: "6px 8px", fontSize: 12, display: "flex", flexDirection: "column", gap: 5, ...(narrow ? { left: 8, right: 8, [measAlt ? "top" : "bottom"]: 8 } : { width: 200, top: 8, [measAlt ? "left" : "right"]: 8 }) }}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 6 }}>
+              <div style={{ fontWeight: 800, lineHeight: 1.3 }}>
+                {ruler.length < 2 ? "📏 Tocca la mappa per segnare i punti" : "📏 " + fmtKm(rulerKm) + " in " + (ruler.length - 1) + (ruler.length === 2 ? " tratto" : " tratti")}
+              </div>
+              <button type="button" style={{ ...btn, padding: "1px 7px", fontSize: 11, flexShrink: 0 }} onClick={() => setMeasAlt(!measAlt)} title="Sposta questo riquadro dall'altra parte">⇄</button>
             </div>
-            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "center" }}>
-              {map.here && ruler.length === 0 && <button type="button" style={btn} onClick={() => setRuler([{ x: map.here.x, y: map.here.y }])}>🚩 Parti da «Siamo qui»</button>}
-              <button type="button" style={btn} disabled={!ruler.length} onClick={() => setRuler((r) => r.slice(0, -1))}>↶ Annulla ultimo</button>
-              <button type="button" style={btn} disabled={!ruler.length} onClick={() => setRuler([])}>Azzera</button>
-              <button type="button" style={btn} onClick={() => { setMode(null); setRuler([]); }}>Fine</button>
+            <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+              {map.here && ruler.length === 0 && <button type="button" style={{ ...btn, padding: "3px 8px", fontSize: 11 }} onClick={() => setRuler([{ x: map.here.x, y: map.here.y }])}>🚩 Da «Siamo qui»</button>}
+              <button type="button" style={{ ...btn, padding: "3px 8px", fontSize: 11 }} disabled={!ruler.length} onClick={() => setRuler((r) => r.slice(0, -1))}>↶ Annulla</button>
+              <button type="button" style={{ ...btn, padding: "3px 8px", fontSize: 11 }} disabled={!ruler.length} onClick={() => setRuler([])}>Azzera</button>
+              <button type="button" style={{ ...btn, padding: "3px 8px", fontSize: 11 }} onClick={() => { setMode(null); setRuler([]); }}>Fine</button>
             </div>
-            <div style={{ fontSize: 10, color: "#a5b4fc" }}>Scala: la barra viola in mappa = 100 km. Distanze in linea d'aria.</div>
+            <div style={{ fontSize: 10, color: "#a5b4fc" }}>Barra viola = 100 km. Linea d'aria.</div>
           </div>
         )}
         {focus && !edit && !selPin && !(mode && mode.t === "measure") && (
@@ -812,6 +821,7 @@ export default function MmMapPage({ api, room, React }) {
                 {focus.n in typesOv && <button type="button" disabled={busy} onClick={() => loreCall({ ptype: { name: focus.n, type: "" } })} style={{ ...btn, padding: "2px 7px", fontSize: 11, background: "#fee2e2", color: "#991b1b", borderColor: "#fca5a5" }}>Tipo di serie</button>}
               </div>
             )}
+            {focus.t === "dungeon" && !(starsOf(focus.n).d > 0 || starsOf(focus.n).r > 0) && <div style={{ fontSize: 12, marginTop: 6, color: "#64748b", fontStyle: "italic" }}>☆ Non ancora valutato da Dungeons Advisor</div>}
             {focus.t === "dungeon" && (master || starsOf(focus.n).d > 0 || starsOf(focus.n).r > 0) && (
               <div style={{ display: "flex", gap: 14, flexWrap: "wrap", marginTop: 6 }}>
                 <Stars label="Difficoltà" value={starsOf(focus.n).d} color="#dc2626" onChange={master && !busy ? (n) => loreCall({ stars: { name: focus.n, d: n, r: starsOf(focus.n).r } }) : undefined} />
@@ -876,7 +886,8 @@ export default function MmMapPage({ api, room, React }) {
                   <span style={{ width: 12, height: 12, borderRadius: p.kind === "priv" || p.stato ? 3 : "50%", background: p.kind === "here" ? "#ef4444" : p.stato ? misOf(p.stato)[2] : p.color || (p.kind === "priv" ? NOTE_COLOR : NOTE_PT_COLOR), flexShrink: 0 }} />
                   <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.label || (p.kind === "here" ? "Siamo qui" : p.note || "Senza titolo")}</span>
                   {p.stato && isDun(p.stato) && (p.diff > 0 || p.rew > 0) && <span style={{ marginLeft: "auto", fontSize: 10, color: "#fbbf24", whiteSpace: "nowrap" }}>⚔{p.diff || 0} 💰{p.rew || 0}</span>}
-                  {p.stato && <span style={{ marginLeft: p.stato && isDun(p.stato) && (p.diff > 0 || p.rew > 0) ? 6 : "auto", color: misOf(p.stato)[2], fontSize: 10, fontWeight: 800 }}>{misOf(p.stato)[1]}</span>}
+                  {p.stato && isDun(p.stato) && !(p.diff > 0 || p.rew > 0) && <span style={{ marginLeft: "auto", fontSize: 10, color: "#94a3b8", whiteSpace: "nowrap" }}>☆ non valutato</span>}
+                  {p.stato && <span style={{ marginLeft: p.stato && isDun(p.stato) ? 6 : "auto", color: misOf(p.stato)[2], fontSize: 10, fontWeight: 800 }}>{misOf(p.stato)[1]}</span>}
                   {p.kind === "note" && p.own && <span style={{ marginLeft: "auto", color: "#c4b5fd", fontSize: 10 }}>mio</span>}
                   {p.kind === "note" && !p.own && p.by && <span style={{ marginLeft: "auto", color: "#94a3b8", fontSize: 10 }}>{p.by}</span>}
                   {p.kind === "priv" && <span style={{ marginLeft: "auto", color: "#7dd3fc", fontSize: 10 }}>mia</span>}
@@ -894,8 +905,8 @@ export default function MmMapPage({ api, room, React }) {
                   >
                     <span style={{ width: 12, textAlign: "center", flexShrink: 0 }}>🕳️</span>
                     <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.n}</span>
-                    {(starsOf(p.n).d > 0 || starsOf(p.n).r > 0) && <span style={{ marginLeft: "auto", fontSize: 10, color: "#fbbf24", whiteSpace: "nowrap" }}>⚔{starsOf(p.n).d} 💰{starsOf(p.n).r}</span>}
-                    <span style={{ marginLeft: starsOf(p.n).d > 0 || starsOf(p.n).r > 0 ? 6 : "auto", color: "#b45309", fontSize: 10, fontWeight: 800 }}>luogo</span>
+                    {(starsOf(p.n).d > 0 || starsOf(p.n).r > 0) ? <span style={{ marginLeft: "auto", fontSize: 10, color: "#fbbf24", whiteSpace: "nowrap" }}>⚔{starsOf(p.n).d} 💰{starsOf(p.n).r}</span> : <span style={{ marginLeft: "auto", fontSize: 10, color: "#94a3b8", whiteSpace: "nowrap" }}>☆ non valutato</span>}
+                    <span style={{ marginLeft: 6, color: "#b45309", fontSize: 10, fontWeight: 800 }}>luogo</span>
                   </button>
                 ))}
               </>
@@ -1041,6 +1052,7 @@ export default function MmMapPage({ api, room, React }) {
                 ))}
               </div>
             )}
+            {selPin.kind === "pt" && isDun(selPin.stato) && !(selPin.diff > 0 || selPin.rew > 0) && <div style={{ fontSize: 12, marginTop: 6, color: "#64748b", fontStyle: "italic" }}>☆ Non ancora valutato da Dungeons Advisor</div>}
             {selPin.kind === "pt" && isDun(selPin.stato) && (master || selPin.diff > 0 || selPin.rew > 0) && (
               <div style={{ display: "flex", gap: 14, flexWrap: "wrap", marginTop: 6 }}>
                 <Stars label="Difficoltà" value={selPin.diff} color="#dc2626" onChange={master && !busy ? (n) => saveMap({ here: map.here, points: map.points.map((p) => (p.id === selPin.id ? { ...p, diff: n } : p)) }) : undefined} />
