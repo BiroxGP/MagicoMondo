@@ -2744,7 +2744,12 @@ i.jsxs("div",{className:"flex gap-2 justify-end pt-1",children:[i.jsx("button",{
 // PG creato in Crea a un livello > 1: i punti avanzamento e magici dei livelli sono già nel totale, ma i premi di passaggio
 // (punti personaggio, connessa, skill a 0, proskill, +4% alle percentuali) si scelgono qui, un livello alla volta, come in Gioca.
 function MmCatchUp({o,d,canEdit}){
-const c=o.lvlCatch,[open,setOpen]=Se.useState(!1);
+const c=o.lvlCatch,[open,setOpen]=Se.useState(!1),topL=Math.min(mmCL(o,"p"),10);
+// PG già ufficiale, nato in Crea a livello > 1 e mai salito in Gioca: si chiede una volta se fare i passaggi dei premi
+if(!c&&canEdit&&!o.lvlCatchAsked&&o.lvlGranted==null&&topL>1)return i.jsxs("div",{className:"bg-amber-950/40 border border-amber-500/50 rounded-2xl p-3 text-xs text-amber-100 flex flex-wrap items-center justify-between gap-2",children:[
+i.jsxs("span",{className:"min-w-0",children:[i.jsx("strong",{className:"text-amber-300",children:"⬆ Questo PG è nato in Crea a livello "+topL+"? "}),"I premi dei passaggi dal livello 2 al "+topL+" (punti personaggio, connessa, skill a 0, proskill…) non sono ancora stati scelti. I punti avanzamento e magici sono già nel totale."]}),
+i.jsxs("span",{className:"shrink-0 flex gap-2",children:[i.jsx("button",{type:"button",onClick:()=>d({...o,lvlCatch:{to:topL,done:1},lvlCatchAsked:1,...(!(Number(o.experiencePoints)>0)&&MM_LVL[topL]?{experiencePoints:MM_LVL[topL].px}:{}),updatedAt:Date.now()}),className:"px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold cursor-pointer",children:"Sì, fai i passaggi"}),
+i.jsx("button",{type:"button",onClick:()=>d({...o,lvlCatchAsked:1,updatedAt:Date.now()}),className:"px-3 py-1.5 rounded-xl border border-amber-500/50 text-amber-200 font-bold cursor-pointer",children:"No, nascondi"})]})]});
 if(!c||!(c.done<c.to))return null;
 const L=c.done+1;
 return i.jsxs("div",{className:"bg-amber-950/40 border border-amber-500/50 rounded-2xl p-3 text-xs text-amber-100 flex flex-wrap items-center justify-between gap-2",children:[
