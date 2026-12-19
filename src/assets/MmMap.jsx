@@ -4,7 +4,7 @@
 // Mappa del Magico Mondo: zoom e trascinamento, «Siamo qui», punti condivisi (li mette il master)
 // e note personali (restano su questo dispositivo). Le coordinate sono da 0 a 1 sull'immagine.
 
-import { PLACES, PLACE_TYPES, defaultGeneral, searchPlaces, kmBetween, fmtKm, iconOf, ROUTE, ROUTE_KM } from "./mapPlaces.js";
+import { PLACES, PLACE_TYPES, defaultGeneral, searchPlaces, kmBetween, fmtKm, iconOf, ROUTE, ROUTE_KM, LORE_IMG, PLACE_IMG } from "./mapPlaces.js";
 
 // React e i suoi elementi arrivano dal programma principale (una seconda copia di React non funzionerebbe).
 let ReactRef = null;
@@ -12,6 +12,16 @@ const h = (...a) => ReactRef.createElement(...a);
 const Fragment = Symbol.for("react.fragment");
 
 const SRC = "/images/mappa_magico_mondo_v3.webp";
+// figure (stemmi) sotto un testo di lore: si toccano per vederle grandi
+const Pics = ({ list }) => (list && list.length ? (
+  <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 8 }}>
+    {list.map(([src, cap]) => (
+      <a key={src} href={src} target="_blank" rel="noreferrer" title={cap} style={{ display: "block", textDecoration: "none" }}>
+        <img src={src} alt={cap} loading="lazy" style={{ display: "block", height: 150, width: "auto", maxWidth: "100%", borderRadius: 6, border: "1px solid #475569", background: "#0f172a" }} />
+      </a>
+    ))}
+  </div>
+) : null);
 const COLORS = ["#ef4444", "#f59e0b", "#22c55e", "#3b82f6", "#a855f7", "#ec4899", "#0f172a"];
 const NOTE_COLOR = "#0ea5e9"; // note personali
 const NOTE_PT_COLOR = "#a855f7"; // punto di interesse di un giocatore
@@ -931,6 +941,7 @@ export default function MmMapPage({ api, room, React }) {
             ) : (
               <div style={{ fontSize: 13, lineHeight: 1.45, marginTop: 6, color: loreOf(focus) ? "#0f172a" : "#64748b" }}>{loreOf(focus) || "Ancora nessuna notizia su questo posto."}</div>
             )}
+            {!(lorEdit && lorEdit.n === focus.n) && <Pics list={PLACE_IMG[focus.n]} />}
             <div style={{ display: "flex", gap: 6, marginTop: 8, flexWrap: "wrap" }}>
               {master && !(lorEdit && lorEdit.n === focus.n) && <button type="button" style={{ ...btn, background: "#fef3c7", color: "#78350f", borderColor: "#f59e0b" }} onClick={() => setLorEdit({ n: focus.n, text: loreOf(focus) })}>✎ Lore</button>}
               <button type="button" style={{ ...btn, background: "#ede9fe", color: "#4c1d95", borderColor: "#a78bfa" }} onClick={() => { setRuler([{ x: focus.x, y: focus.y }]); setMode({ t: "measure" }); setFocus(null); }}>📏 Misura da qui</button>
@@ -1050,6 +1061,7 @@ export default function MmMapPage({ api, room, React }) {
                     {master && <button type="button" style={{ ...btn, padding: "2px 7px", color: "#fca5a5" }} title="Elimina" disabled={busy} onClick={() => confirm("Eliminare «" + g.t + "»?") && loreCall({ general: general.filter((x) => x.id !== g.id) })}>🗑</button>}
                   </div>
                   <div style={{ lineHeight: 1.45, color: "#cbd5e1" }}>{g.d}</div>
+                  <Pics list={LORE_IMG[g.t]} />
                 </div>
               ))}
               {!loreOpen && found.length === 0 && <div style={{ color: "#94a3b8", padding: 4 }}>Nessun luogo con questo nome.</div>}

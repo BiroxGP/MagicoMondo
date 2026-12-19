@@ -221,7 +221,21 @@ const VISSUTO = {
 for (const k in VISSUTO) INFO[k] = (INFO[k] ? INFO[k] + " " : "") + "Dal vissuto del gruppo: " + VISSUTO[k];
 
 // Lore che non sta in un luogo preciso.
+// Gli stemmi (immagini in public/images/stemmi). Si vedono sotto la voce di lore generale con quel titolo e nella scheda del luogo con quel nome,
+// anche se il master ha riscritto il testo: le figure non dipendono dal testo salvato.
+const ST = "/images/stemmi/";
+const STEMMA_TRISTO = [ST + "tristo_signore.jpg", "Stemma del Tristo Signore: calderone che fuma su un lastricato, sotto un cielo con luna, sole e stelle"];
+const STEMMA_APRILE = [ST + "re_aprile.jpg", "Stemma di Andrij, Re di Aprile: un grappolo di glicine dal ramo spezzato che gocciola sangue"];
+const STEMMA_FEBBRAIO = [ST + "re_febbraio.jpg", "Stemma del Re di Febbraio: maschera da carnevale con una candela accesa e nastri"];
+export const LORE_IMG = {
+  "Gli stemmi del Tristo Signore e dei Re": [STEMMA_TRISTO, STEMMA_FEBBRAIO, STEMMA_APRILE],
+};
+export const PLACE_IMG = {
+  "Chiorgia": [STEMMA_APRILE],
+  "Folat": [STEMMA_FEBBRAIO],
+};
 export const LORE = [
+  ["Gli stemmi del Tristo Signore e dei Re", "Tre stemmi noti. Tristo Signore: un calderone che fuma su un lastricato, sotto un cielo con luna, sole e stelle. Andrij, Re di Aprile: un grappolo di glicine dal ramo spezzato da cui cade una goccia di sangue (il gruppo l'ha visto sui labari montati nel porto di Chiorgia per il suo arrivo). Re di Febbraio: una maschera da carnevale a rombi colorati con una candela accesa e dei nastri (il suo passaggio fece chiudere in casa il villaggio di Folat). Gli stemmi degli altri Re del Calendario non sono ancora noti."],
   ["Lingue del Magico Mondo", "Rovovoviese (la più diffusa, lingua franca). Latislantese (colta, ecclesiastica e civile di alto profilo). Gutturale (barbari delle Steppe). Sussurrale (Isola delle Nebbie). Blurbubbale (Regni Sommersi). Scintillante (Piccolo Popolo). Miceliale (segreta del Ducato di Funghi). Notturnale (segreta delle Vestali di alto rango e di alcuni circoli druidici). Traslucente (Impero-Miraggio, fuori mappa). Abissale (demoniaca, del subinferno). Teurgico (segreta casta dei Teurgi). Draconico (draghi). Bëstiale (uomini-bëstia). Potrebbero esistere altre 3-4 lingue segrete legate a caste, classi o specie particolari, ma per ora non se ne ha nozione."],
   ["Gerarchia del culto del Sole", "Sommo Gerofante del Sole: capo del Grande Tempio e del culto. Alto Gerofante del Sole: capo del Piccolo Tempio, secondo in carica almeno nominalmente (i templi sono organizzati a rete). Alto Sacerdote: sacerdote a capo di un tempio di una città almeno media, con altri sacerdoti e diaconi sotto di sé. Capo Sacerdote: a capo di un tempio di villaggio o minore di città, spesso senza sottoposti a parte sacrestani e perpetue."],
   ["Biblioteche e punti avanzamento", "Il Piccolo Tempio del Sole ha una biblioteca metafisica che dà 1 p.av. mistico; il Grande Tempio qualcosa di simile ma sul pool di punti magia. Per Vestali e Druidi è plausibile al Grande Tempio della Luna e al Gran Cerchio Druidico. Per Essenza, le maggiori biblioteche magiche sono nell'Accademia Latislanta."],
