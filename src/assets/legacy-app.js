@@ -1135,6 +1135,7 @@ return[
 ["Combattimento",[["ocv","OCV"],["ranged","Tiro a distanza"],["dcv","DCV"],["dmg","Danni"],["ini","Iniziativa"],["critici","Critici"],["vita","Caselle vita extra (spammer)"]]],
 ["Reroll",[["reroll","Reroll (caselle da rifare)"]]],
 ["Recupero",[["recup","Recupero ferite al giorno (+½ = mezza ferita)"]]],
+["Addestramento",[["addestrX","Tempo di addestramento: moltiplicatore (0,5 = dimezzato)"],["addestrG","Addestramento: giorni in meno a punto"]]],
 ["Difesa",[["vdd","VDD"],["vp","VP (tutte le zone)"],...MM_PGROUPS.map(g=>["vp:"+g[0],"VP "+g[0]]),["headPct","% testa"],["ego","Ego"]]],
 ["Movimento",[["mov","Movimento"],["salto","Salto"],["solleva","Sollevare"],["sposta","Spostare"]]],
 ["Caratteristiche",[...MM_ATTRS,["primaImpressione","1ª Impressione"]]],
@@ -2073,6 +2074,7 @@ groups=[
 ["Combattimento",[["ocv","OCV"],["ranged","Tiro a distanza"],["dcv","DCV"],["dmg","Danni"],["ini","Iniziativa"],["critici","Critici"],["vita","Caselle vita extra (spammer)"]]],
 ["Reroll",[["reroll","Reroll (caselle da rifare)"]]],
 ["Recupero",[["recup","Recupero ferite al giorno (+½ = mezza ferita)"]]],
+["Addestramento",[["addestrX","Tempo di addestramento: moltiplicatore (0,5 = dimezzato)"],["addestrG","Addestramento: giorni in meno a punto"]]],
 ["Difesa",[["vdd","VDD"],["vp","VP (tutte le zone)"],...MM_PGROUPS.map(g=>["vp:"+g[0],"VP "+g[0]]),["headPct","% testa"],["ego","Ego"]]],
 ["Movimento",pairs(moves)],
 ["Caratteristiche",[...MM_ATTRS,["primaImpressione","1ª Impressione"]]],
@@ -2611,7 +2613,7 @@ return null
 }
 function mmCost(from,to){return Math.round((mmSpent(to)-mmSpent(from))*100)/100}
 // Le liste reali e i calcoli della scheda, per la pagina «Addestramento» (scritta a parte in MmTraining.jsx).
-function mmTrainLib(){return{ct,lf,ba,ge,mmBuy,mmCost,mmCap,mmSkillOwned,Ca,kp,Cn,mmSplitsMagic,MmDecimal,api:(m,q,b)=>mmBoardApi(m,q,b,mmRoom()),getPw:()=>mmGameCtx?mmGameCtx.getPw():"",officials:()=>mmApi("GET","").then(r=>r.ok&&Array.isArray(r.data.list)?r.data.list.map(x=>({id:x.id,name:x.name,player:x.player})):[])}}
+function mmTrainLib(){return{ct,lf,ba,ge,mmBuy,mmCost,mmCap,mmSkillOwned,Ca,kp,Cn,mmSplitsMagic,MmDecimal,api:(m,q,b)=>mmBoardApi(m,q,b,mmRoom()),getPw:()=>mmGameCtx?mmGameCtx.getPw():"",trainTime:mmTrainTime,officials:()=>mmApi("GET","").then(r=>r.ok&&Array.isArray(r.data.list)?r.data.list.map(x=>({id:x.id,name:x.name,player:x.player})):[])}}
 // Per la pagina del master: il colpo su un PG (3d6 sulla colonna HIT, d2 per il lato) con le protezioni che ha in quella zona,
 // e lo stato di ferite/penalità di una scheda.
 function mmMasterHit(ch){const o=mmFull(ch),items=mmProtItems(o).filter(it=>it.worn!==false),dice=[mmRoll(6),mmRoll(6),mmRoll(6)],sum=dice[0]+dice[1]+dice[2],locs=mmHitLocs(sum),side=locs.length>1?mmRoll(2):0,loc=locs[side?side-1:0],l=items.filter(it=>it.locs.indexOf(loc)>=0);return{dice,sum,side,loc,name:loc.slice(loc.indexOf(" ")+1),vp:mmR2(l.reduce((a,it)=>a+(Number(it.vp)||0),0)),items:l.map(it=>({name:it.name,vp:Number(it.vp)||0})),isHead:/Testa/.test(loc)}}
@@ -2792,6 +2794,19 @@ for(const q of mmPowersAll(o))if(q.active?q.on:!q.off){const n=(q.mods||[]).redu
 for(const e of(Array.isArray(o.tempFx)?o.tempFx:[]))if(!e.off){const n=(e.mods||[]).reduce((a,m)=>a+(m.k==="recup"?Number(m.v)||0:0),0);if(n)out.push({label:e.name||"Effetto",v:n})}
 const x=Number(o.recupExtra)||0;if(x)out.push({label:"Extra scritto a mano",v:x});
 return out
+}
+// ---- Tempo di addestramento: 10 giorni a punto (punti avanzamento spesi). Chi ha qualcosa che lo abbassa (potere o effetto con
+// «Tempo di addestramento: moltiplicatore» o «giorni in meno a punto», oppure il moltiplicatore scritto a mano) paga meno giorni.
+// Giorni a punto = (10 − giorni in meno) × moltiplicatori, mai meno di 1. ----
+const MM_TRAIN_BASE=10;
+function mmTrainTime(o){
+const src=[];let mult=1,flat=0;
+const scan=(label,mods)=>{for(const m of(mods||[])){const v=Number(m.v);if(!Number.isFinite(v))continue;if(m.k==="addestrX"&&v>0){mult*=v;src.push({label,text:"× "+mmFmt(v)})}else if(m.k==="addestrG"&&v!==0){flat+=v;src.push({label,text:(v>0?"−":"+")+mmFmt(Math.abs(v))+" gg a punto"})}}};
+for(const q of mmPowersAll(o))if(q.active?q.on:!q.off)scan(q.name,q.mods);
+for(const e of(Array.isArray(o.tempFx)?o.tempFx:[]))if(!e.off)scan(e.name||"Effetto",e.mods);
+const x=Number(o.trainMult);if(Number.isFinite(x)&&x>0&&x!==1){mult*=x;src.push({label:"Moltiplicatore scritto a mano",text:"× "+mmFmt(x)})}
+const per=Math.max(1,Math.round((MM_TRAIN_BASE-flat)*mult*4)/4);
+return{base:MM_TRAIN_BASE,per,mult,flat,src}
 }
 function mmPmMax(o){const m=cd(o);return[["pmCurrentPrimaryFlusso",m.primaryPamFlusso,"PM Flusso"+(mmIsDual(o)?" (1ª classe)":"")],["pmCurrentPrimaryEssenza",m.primaryPamEssenza,"PM Essenza"+(mmIsDual(o)?" (1ª classe)":"")],["pmCurrentSecondaryFlusso",m.secondaryPamFlusso,"PM Flusso (2ª classe)"],["pmCurrentSecondaryEssenza",m.secondaryPamEssenza,"PM Essenza (2ª classe)"]].filter(x=>Number(x[1])>0)}
 function mmPmCur(o,k,mx){const v=o[k];if(v===void 0||v===null||v==="")return mx;const n=Number(v);return Number.isFinite(n)?n:mx}

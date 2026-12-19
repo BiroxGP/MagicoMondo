@@ -145,7 +145,8 @@ export default function MmTraining({ React, o, onChange, canEdit, room, lib }) {
   const [pw, setPw] = useState("");
   const [askPw, setAskPw] = useState(false);
   const [msg, setMsg] = useState("");
-  const [f, setF] = useState({ kind: "skill", pick: "", text: "", cost: 1, days: 30, note: "" });
+  const [f, setF] = useState({ kind: "skill", pick: "", text: "", cost: 1, days: 10, note: "" });
+  const [daysManual, setDaysManual] = useState(false); // la durata è stata scritta a mano: non si ricalcola più da sola
   const [help, setHelp] = useState(false);
   const [ask, setAsk] = useState(false); // dopo «Inizia» si chiede quanti giorni dura
   const [showDone, setShowDone] = useState(false);
@@ -243,30 +244,44 @@ export default function MmTraining({ React, o, onChange, canEdit, room, lib }) {
   const days = Math.max(0, Math.floor(Number(f.days) || 0));
   const target = f.kind === "text" ? f.text.trim() : pick ? pick.name : "";
   const funds = isMagic ? price <= haveMagic + 1e-9 : price <= have + 1e-9;
+  // Durata di partenza: 10 giorni a punto speso (meno se hai qualcosa che li abbassa), arrotondata al giorno.
+  const tt = lib.trainTime(o);
+  const spentPts = isMagic ? price : price;
+  const autoDays = Math.max(1, Math.round(spentPts * tt.per));
+  useEffect(() => {
+    if (!daysManual && (pick || f.kind === "text") && Number(f.days) !== autoDays) setF((x) => ({ ...x, days: autoDays }));
+  }, [autoDays, daysManual, f.pick, f.kind]);
+  useEffect(() => { setDaysManual(false); }, [f.pick, f.kind]);
   const canStartBase = canEdit && !!now && !!target && funds && (!pick || !pick.bad || isMagic);
   const canStart = canStartBase && days >= 1;
   const magicName = (k) => (k === "advancementPointsMagicFlux" ? "Flusso" : k === "advancementPointsMagicEssence" ? "Essenza" : "");
 
   // Giorni di durata: di partenza 30, ma si cambiano a piacere (scorciatoie o numero scritto a mano).
+  const setDays = (v) => { setDaysManual(true); setF((x) => ({ ...x, days: v })); };
+  const edited = daysManual && days !== autoDays;
   const daysCtl = (big) => (
-    <div className="mmdaysbox" style={{ border: "2px solid " + (days === 30 ? "#f59e0b" : "#0d9488"), background: days === 30 ? "#fffbeb" : "#f0fdfa", borderRadius: 10, padding: big ? "10px 12px" : "8px 10px", display: "grid", gap: 6 }}>
+    <div className="mmdaysbox" style={{ border: "2px solid " + (edited ? "#0d9488" : "#f59e0b"), background: edited ? "#f0fdfa" : "#fffbeb", borderRadius: 10, padding: big ? "10px 12px" : "8px 10px", display: "grid", gap: 6 }}>
       <style>{".mmdays input{width:100%;box-sizing:border-box;text-align:center;font-weight:800;font-size:18px;border:2px solid #0d9488;border-radius:8px;background:#fff;color:#0f172a;padding:4px 2px}"}</style>
       <div style={{ fontSize: big ? 14 : 12, fontWeight: 800 }}>⏳ Durata: quanti giorni di gioco?</div>
       <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
-        <button type="button" style={{ ...btn, padding: "6px 11px", fontSize: 15 }} onClick={() => setF({ ...f, days: Math.max(1, days - 1) })} aria-label="Un giorno in meno">−</button>
+        <button type="button" style={{ ...btn, padding: "6px 11px", fontSize: 15 }} onClick={() => setDays(Math.max(1, days - 1))} aria-label="Un giorno in meno">−</button>
         <span className="mmdays" style={{ width: big ? 90 : 76 }}>
-          <MmDecimal decimals={0} value={Number(f.days) || 0} onChange={(v) => setF({ ...f, days: v })} className="" title="Giorni di gioco necessari (modificabile)" />
+          <MmDecimal decimals={0} value={Number(f.days) || 0} onChange={(v) => setDays(v)} className="" title="Giorni di gioco necessari (modificabile)" />
         </span>
-        <button type="button" style={{ ...btn, padding: "6px 11px", fontSize: 15 }} onClick={() => setF({ ...f, days: days + 1 })} aria-label="Un giorno in più">＋</button>
+        <button type="button" style={{ ...btn, padding: "6px 11px", fontSize: 15 }} onClick={() => setDays(days + 1)} aria-label="Un giorno in più">＋</button>
         <span style={{ fontSize: 12, fontWeight: 800 }}>giorni</span>
       </div>
       <div style={{ display: "flex", gap: 5, flexWrap: "wrap", alignItems: "center" }}>
         {DAY_PRESETS.map((n) => (
-          <button key={n} type="button" style={days === n ? { ...btnMain, padding: "4px 10px" } : { ...btn, padding: "4px 10px" }} onClick={() => setF({ ...f, days: n })}>{n}</button>
+          <button key={n} type="button" style={days === n ? { ...btnMain, padding: "4px 10px" } : { ...btn, padding: "4px 10px" }} onClick={() => setDays(n)}>{n}</button>
         ))}
       </div>
-      <div style={{ fontSize: 11, fontWeight: 700, color: days === 30 ? "#92400e" : "#0f766e" }}>
-        {days === 30 ? "Sono i 30 giorni di partenza: cambiali con la durata che vi siete detti (scrivi il numero o tocca una scorciatoia)." : "Durata scelta: " + days + (days === 1 ? " giorno" : " giorni") + " (di partenza 30)."}
+      <div style={{ fontSize: 11, fontWeight: 700, color: edited ? "#0f766e" : "#92400e" }}>
+        {edited ? "Durata scelta a mano: " + days + (days === 1 ? " giorno" : " giorni") + " (calcolati: " + autoDays + ")." : "Calcolati: " + fmt(spentPts) + (spentPts === 1 ? " punto" : " punti") + " × " + fmt(tt.per) + " giorni a punto = " + autoDays + (autoDays === 1 ? " giorno" : " giorni") + ". Cambiali pure se serve (numero, − e ＋, o scorciatoie)."}
+      </div>
+      {edited && <button type="button" style={{ ...btn, padding: "3px 10px", justifySelf: "start" }} onClick={() => setDaysManual(false)}>↺ Rimetti il calcolo ({autoDays} gg)</button>}
+      <div style={{ fontSize: 11, color: "#475569" }}>
+        Di base {tt.base} giorni a punto{tt.src.length ? ": " + tt.src.map((s) => s.label + " " + s.text).join(" · ") + " → " + fmt(tt.per) + " gg a punto" : ". Nessun bonus che li abbassa."}
       </div>
     </div>
   );
@@ -290,7 +305,8 @@ export default function MmTraining({ React, o, onChange, canEdit, room, lib }) {
     };
     const patch = isMagic ? { [magicKey]: r2(haveMagic - price) } : { advancementPoints: r2(have - price) };
     onChange({ ...o, ...patch, trainings: [...list, t], updatedAt: Date.now() });
-    setF({ ...f, pick: "", text: "", note: "", days: 30 });
+    setF({ ...f, pick: "", text: "", note: "", days: 10 });
+    setDaysManual(false);
     setAsk(false);
     setMsg("");
   };
@@ -379,7 +395,7 @@ export default function MmTraining({ React, o, onChange, canEdit, room, lib }) {
             </ul>
           </div>
           <div>
-            <strong>Come si avvia</strong>: scegli cosa, aggiungi una nota se vuoi (maestro, luogo) e premi «Inizia l'addestramento». Prima di avviare scegli quanti giorni di gioco serve: di partenza sono 30 ma li cambi tu (numero, − e ＋, o le scorciatoie 7, 15, 30, 60, 90). Premi «Avvia»: i punti si tolgono subito.
+            <strong>Come si avvia</strong>: scegli cosa, aggiungi una nota se vuoi (maestro, luogo) e premi «Inizia l'addestramento». Prima di avviare vedi quanti giorni di gioco servono: 10 a punto speso (meno se hai qualcosa che li abbassa: nella scheda dei poteri e degli effetti c'è «Tempo di addestramento»). Li puoi sempre cambiare (numero, − e ＋, o le scorciatoie 7, 15, 30, 60, 90) e rimettere il calcolo. Premi «Avvia»: i punti si tolgono subito.
           </div>
           <div>
             <strong>Recupero e assistenza</strong>: il master scrive la data con «recupero pieno», «mezzo recupero» o «nessun recupero». I giorni utili all'addestramento sono interi, la metà o zero di conseguenza. Se in quei giorni assistevi un altro PG (riquadro «Assisti un altro PG») non ti addestri: zero giorni, e lui recupera ½ ferita in più al giorno.
