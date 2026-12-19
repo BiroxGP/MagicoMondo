@@ -289,6 +289,60 @@ export const PLACES = RAW.map(([n, t, x, y]) => ({ n, t, x: Math.round((x / 1415
 
 // cerca per parole (anche parziali, senza accenti né maiuscole)
 // loreOf(p) dà il testo attuale del luogo (può essere stato cambiato dal master)
+// Il percorso fatto dal gruppo finora (dal «warp» del canale «Info & Regole»), tappa per tappa, con la cronologia di gioco.
+// Le date sono quelle in gioco (anno 250 DCRM) e, dove il master non le scrive, restano «circa» o non indicate.
+// Il tracciato è in linea d'aria tra un luogo e l'altro, non la strada vera. Da aggiornare a ogni nuovo warp: ultima tappa = dove sono ora.
+const ROUTE_RAW = [
+  ["Piana Vetrificata", "All'inizio (data non indicata)", [
+    ["Inizio", "Si svegliano senza memoria, nudi e feriti, con alcuni sconosciuti (il Cane Bianco resta lì). Ritrovano i carri di Ottavia e Snart ribaltati e perquisiti, ma mancano i buoi e l'asino di Balthasar."],
+    ["Inizio", "Gli uomini del Marchesato di Teschi, guidati dal Colonnello Ombra (Revenant), hanno preso la Porta del Tramonto. Accordo: il gruppo tiene un bue e l'asino."],
+  ]],
+  ["Folat", "Poco dopo (data non indicata)", [
+    ["~10 giorni dopo", "Arrivano a piedi, feriti e affamati. Il Tempio del Sole li ospita."],
+    ["22 giorni di sosta", "Guariscono e lavorano nel villaggio. Il 18° giorno coprifuoco: passa il Re di Febbraio. Parlano con l'alcalde, scartano l'idea di affrontarlo e fuggono verso il Passo Ardito."],
+  ]],
+  ["Vornia", "Dopo Folat (data non indicata)", [
+    ["Nelle valli", "Scartano il Passo Ardito (sandali di corda e carri poveri). Aspettano che passi la minaccia del Re di Febbraio in un luogo riparato: rito per ripristinare la memoria di Anselmo e Piranesi. I Quattro Monaci partono per Rovovovia."],
+    ["A Vorvia", "Al Tempio del Sole sentono di Zenustra e della Ziggurat dei sacrifici (Falthus li ospita e li manda a indagare). Al Tempio Segreto della Luna conoscono Agatuska; Piscitongo e Piranesi si battezzano alla Luna."],
+  ]],
+  ["Passo Pacato", "Dopo Vorvia (data non indicata)", [
+    ["Traversata", "Evitano i pericoli, una carica di cinghiali in fuga da un'idra (ne sentono solo i sospiri dalla tana) e proseguono."],
+  ]],
+  ["Castello Fiorito", "Circa 23 agosto – 7 settembre 250", [
+    ["Per due settimane", "Ospiti del Tempio del Sole (Tazio). Vedono i Redentori dell'Ora di Merenda tornare dalla Tomba dei 666 Tranelli. Si accordano con una carovana di mercanti di pollame e carne secca."],
+    ["7 settembre", "Partono con la carovana verso Blot, il Grande Tempio del Sole e Chiorgia."],
+  ]],
+  ["Blot", "Settembre 250 (circa)", [
+    ["Di passaggio", "Senty rivede la sua famiglia. Boschi interi abbattuti per i cantieri della Ziggurat."],
+  ]],
+  ["Grande Tempio del Sole", "Autunno 250 (data non indicata)", [
+    ["All'arrivo", "Sarulana li aspettava. I non fedeli restano fuori coi pellegrini, i 4 sacerdoti e Ottavia salgono da Zenustra."],
+    ["Sulla Ziggurat", "Scoprono che la costruzione servirà a decine di sacrifici umani al giorno. Si offrono come agenti del Tempio e ricevono il marchio del Sole. Zenustra prende la loro impronta spirituale."],
+    ["Dopo", "Partono per Chiorgia, via mare per arrivare al Grande Tempio della Luna. Per strada: il nano Orgolino ucciso da Aguzzo; due settimane di nebbia in più; sei draconiani blu; i Tremendi della Pianura."],
+  ]],
+  ["Chiorgia", "Arrivo prima del 9 novembre 250", [
+    ["Fino al 9 novembre", "Cercano Mondolini, il mentore di Piranesi: morto da circa tre mesi. Polengus conferma i sospetti. Una finta bambina d'alto livello li spia."],
+    ["Tra il 9 e il 13 novembre", "Entrano in Casa Mondolini (muffa letale ed esplosiva), trovano il fulcro e il messaggio per Piranesi. Primi riti dello Yagé."],
+    ["Entro il 17 novembre", "Altri riti dello Yagé: il Tristo Signore, la Porta, i gemelli. Walpurgo e Jacobi li cacciano da casa Mondolini."],
+    ["Circa 20 novembre", "Tre giorni di mercato e guai. Riferiscono al Tempio della Luna (missione Vestali fatta). Vasella fa lo Yagé sulla propria Stirpe."],
+  ]],
+  ["Isola Tamantina", "Fine novembre – inizio dicembre 250", [
+    ["~25 novembre", "Partono coi pescatori. Il villaggio è decimato da non-morti. Trappole e acqua santa fermano una trentina di ghoul."],
+    ["29 novembre", "Entrano nel Sepolcro di Sargagnano I°. Bonificano la stanza del funerale (funerale per i pescatori)."],
+    ["30 novembre", "Scontro nel tumulo. Compare Remsep. Uccidono il necromante Sargagnano X°. Yag si rivela la reincarnazione di Lilitha."],
+    ["Fino al ~3 dicembre", "Tre giorni per bonificare il sepolcro. Caramanus, nel sogno, chiede aiuto. Tornano a Chiorgia in barca a remi."],
+  ]],
+  ["Chiorgia", "Mattina dell'11 dicembre 250 · dove sono ora", [
+    ["Pochi giorni prima", "Arrivano mentre preparano l'accoglienza al Re di Aprile (Andrij). Portano il fulcretto al Tempio Segreto della Luna: ritrovano i resti di Mondolini e parlano con lo spirito."],
+    ["11 dicembre", "Recuperano il testamento: Casa Mondolini va a Piranesi, che la vende a Polengus per 10 Calendari d'Oro. Cercano un veliero con equipaggio."],
+  ]],
+];
+export const ROUTE = ROUTE_RAW.map(([n, when, ev], i) => {
+  const p = PLACES.find((q) => q.n === n);
+  return { i, n, when, ev, x: p ? p.x : 0, y: p ? p.y : 0 };
+});
+export const ROUTE_KM = ROUTE.reduce((a, s, i) => (i ? a + kmBetween(ROUTE[i - 1], s) : 0), 0);
+
 export function searchPlaces(q, type, loreOf, list) {
   const all = list || PLACES;
   const words = flat(q).split(/\s+/).filter(Boolean);

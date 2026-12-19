@@ -4,7 +4,7 @@
 // Mappa del Magico Mondo: zoom e trascinamento, «Siamo qui», punti condivisi (li mette il master)
 // e note personali (restano su questo dispositivo). Le coordinate sono da 0 a 1 sull'immagine.
 
-import { PLACES, PLACE_TYPES, defaultGeneral, searchPlaces, kmBetween, fmtKm, iconOf } from "./mapPlaces.js";
+import { PLACES, PLACE_TYPES, defaultGeneral, searchPlaces, kmBetween, fmtKm, iconOf, ROUTE, ROUTE_KM } from "./mapPlaces.js";
 
 // React e i suoi elementi arrivano dal programma principale (una seconda copia di React non funzionerebbe).
 let ReactRef = null;
@@ -180,6 +180,9 @@ export default function MmMapPage({ api, room, React }) {
   const [showNotes, setShowNotes] = useState(true);
   const [measAlt, setMeasAlt] = useState(false); // il riquadro «Misura» sta a destra (su telefono in basso); «⇄» lo sposta dall'altra parte
   const [list, setList] = useState(false);
+  const [route, setRoute] = useState(false); // percorso fatto dal gruppo finora (linea sulla mappa + cronologia in una legenda a parte)
+  const [routeLeg, setRouteLeg] = useState(false); // la legenda della cronologia è aperta
+  const [routeSel, setRouteSel] = useState(-1); // tappa evidenziata
   const [lug, setLug] = useState(false); // pannello «Luoghi»: legenda e ricerca
   const [pq, setPq] = useState("");
   const [ptype, setPtype] = useState("");
@@ -723,6 +726,7 @@ export default function MmMapPage({ api, room, React }) {
         <button type="button" style={btn} disabled={!map.here} onClick={() => map.here && (flyTo(map.here, 2.5), setSel({ kind: "here", id: map.here.id }))} title="Vai a dove siete">{L("🚩", "Dove siamo")}</button>
         <button type="button" style={list ? btnOn : btn} onClick={() => { setList(!list); setLug(false); }} title="Elenco dei punti">{L("📋", "Elenco")}</button>
         <button type="button" style={lug ? btnOn : btn} onClick={() => { setLug(!lug); setList(false); }} title="Legenda dei luoghi e ricerca">{L("🔎", "Luoghi")}</button>
+        <button type="button" style={route ? btnOn : btn} onClick={() => { const on = !route; setRoute(on); setRouteLeg(on); setRouteSel(-1); if (on) { setLug(false); setList(false); } }} title="Il percorso fatto dal gruppo finora, con la cronologia di gioco">{L("🥾", "Percorso")}</button>
         <button type="button" style={dots ? btnOn : btn} onClick={() => setDots(!dots)} title="Mostra o nascondi i cerchietti su tutti i luoghi della mappa">{L("⚪", "Cerchietti")}</button>
         <button type="button" style={!showPts && !showNotes && !dots ? btnOn : btn} onClick={() => { const clean = showPts || showNotes || dots; setShowPts(!clean); setShowNotes(!clean); setDots(!clean); }} title="Nasconde cerchietti, punti, missioni e note per vedere la mappa pulita; premi di nuovo per rimettere tutto">{L("🧹", "Mappa pulita")}</button>
         <button type="button" style={mode && mode.t === "measure" ? btnOn : btn} onClick={() => { setEdit(null); setSel(null); setFocus(null); if (mode && mode.t === "measure") { setMode(null); setRuler([]); } else { setRuler([]); setMode({ t: "measure" }); } }} title="Misura le distanze in km (la scala è la barra viola dei 100 km)">{L("📏", "Misura")}</button>
@@ -806,7 +810,71 @@ export default function MmMapPage({ api, room, React }) {
             })()}
           </svg>
         )}
+        {nat && route && (
+          <svg data-ui="1" width={size.w} height={size.h} style={{ position: "absolute", left: 0, top: 0, pointerEvents: "none", zIndex: 8 }}>
+            {(() => {
+              // chi torna in un luogo già visitato viene spostato un poco, così i numeri non si sovrappongono
+              const seen = {};
+              const sp = ROUTE.map((s) => {
+                const c = seen[s.n] || 0;
+                seen[s.n] = c + 1;
+                return { ...s, sx: view.x + s.x * nat.w * view.k + c * 20, sy: view.y + s.y * nat.h * view.k - c * 16 };
+              });
+              const pts = sp.map((p) => p.sx + "," + p.sy).join(" ");
+              return (
+                <g>
+                  <polyline points={pts} fill="none" stroke="#fff" strokeWidth="7" strokeLinecap="round" strokeLinejoin="round" opacity="0.9" />
+                  <polyline points={pts} fill="none" stroke="#0d9488" strokeWidth="3.5" strokeDasharray="10 6" strokeLinecap="round" strokeLinejoin="round" />
+                  {sp.map((p, i) => i === 0 ? null : (() => {
+                    // freccia a metà di ogni tratto: dove si andava
+                    const a = sp[i - 1], mx = (a.sx + p.sx) / 2, my = (a.sy + p.sy) / 2, ang = (Math.atan2(p.sy - a.sy, p.sx - a.sx) * 180) / Math.PI;
+                    return <polygon key={"a" + i} points="-6,-5 6,0 -6,5" fill="#0f766e" stroke="#fff" strokeWidth="1.5" transform={"translate(" + mx + "," + my + ") rotate(" + ang + ")"} />;
+                  })())}
+                  {sp.map((p, i) => {
+                    const last = i === sp.length - 1, on = routeSel === i;
+                    return (
+                      <g key={"s" + i} style={{ pointerEvents: "all", cursor: "pointer" }} onClick={() => { setRouteSel(i); setRouteLeg(true); }}>
+                        <circle cx={p.sx} cy={p.sy} r={on || last ? 13 : 11} fill={last ? "#ef4444" : on ? "#f59e0b" : "#0d9488"} stroke="#fff" strokeWidth="2.5" />
+                        <text x={p.sx} y={p.sy + 4.5} textAnchor="middle" fontSize="12" fontWeight="800" fill="#fff">{i + 1}</text>
+                      </g>
+                    );
+                  })}
+                </g>
+              );
+            })()}
+          </svg>
+        )}
         {nat && pins.map(pinEl)}
+        {route && routeLeg && (
+          <div data-ui="1" style={{ position: "absolute", zIndex: 25, background: "rgba(15,23,42,.97)", border: "1px solid #0d9488", borderRadius: 10, padding: 8, display: "flex", flexDirection: "column", gap: 6, color: "#e2e8f0", fontSize: 12, ...(narrow ? { left: 8, right: 8, bottom: 8, maxHeight: "48%" } : { top: 8, right: 8, bottom: 8, width: 310, maxWidth: "46%" }) }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <strong style={{ color: "#5eead4" }}>🥾 Percorso del gruppo</strong>
+              <span style={{ marginLeft: "auto", color: "#94a3b8", fontSize: 11 }}>{ROUTE.length} tappe · circa {Math.round(ROUTE_KM).toLocaleString("it-IT")} km in linea d'aria</span>
+              <button type="button" style={{ ...btn, padding: "2px 8px" }} onClick={() => setRouteLeg(false)} aria-label="Chiudi la legenda (la linea resta)">✕</button>
+            </div>
+            <div style={{ fontSize: 11, color: "#94a3b8" }}>Cronologia di gioco (anno 250): la linea è indicativa, non la strada vera. Tocca una tappa per vederla sulla mappa.</div>
+            <div style={{ flex: 1, overflowY: "auto", minHeight: 0, display: "flex", flexDirection: "column", gap: 6 }}>
+              {ROUTE.map((s, i) => (
+                <div key={i} onClick={() => { setRouteSel(i); flyTo(s, 2.2); }} style={{ cursor: "pointer", border: "1px solid " + (routeSel === i ? "#f59e0b" : "#334155"), background: routeSel === i ? "rgba(245,158,11,.12)" : "rgba(30,41,59,.7)", borderRadius: 8, padding: "5px 7px" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                    <span style={{ flexShrink: 0, width: 20, height: 20, borderRadius: "50%", background: i === ROUTE.length - 1 ? "#ef4444" : "#0d9488", color: "#fff", fontWeight: 800, fontSize: 11, display: "inline-flex", alignItems: "center", justifyContent: "center" }}>{i + 1}</span>
+                    <strong style={{ color: "#fcd34d" }}>{s.n}</strong>
+                    {i === ROUTE.length - 1 && <span style={{ color: "#fca5a5", fontWeight: 800 }}>· siamo qui</span>}
+                  </div>
+                  <div style={{ color: "#5eead4", fontSize: 11, margin: "2px 0 3px 26px" }}>{s.when}</div>
+                  <div style={{ margin: "0 0 0 26px", display: "flex", flexDirection: "column", gap: 3 }}>
+                    {s.ev.map(([d, t], k) => (
+                      <div key={k} style={{ lineHeight: 1.35 }}>
+                        <span style={{ color: "#a5b4fc", fontWeight: 700 }}>{d}: </span>
+                        {t}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
         {mode && mode.t === "measure" && (
           <div
             data-ui="1"
