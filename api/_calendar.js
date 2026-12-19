@@ -31,7 +31,8 @@ export function parseDate(raw, ref) {
   const t = String(raw || '')
     .replace(/[*_~`>|]/g, ' ')
     .replace(/\s+/g, ' ')
-    .toLowerCase();
+    .toLowerCase()
+    .replace(/1\s*\/\s*2\s+(?:del\s+|di\s+)?(?:recupero|riposo)/g, ' mezzo recupero ');
   let m = t.match(new RegExp('(?:^|[^0-9])(\\d{1,2})\\s*(?:°|º|\\u00ba)?\\s*(?:di\\s+)?(' + MONTHS.join('|') + ')(?:\\s*,?\\s*(?:del(?:l\')?\\s+|anno\\s+|a\\.?\\s*)?(\\d{1,4}))?(?![0-9])'));
   let d;
   let mo;
@@ -58,4 +59,17 @@ export function parseDate(raw, ref) {
     }
   }
   return validDate(y, mo, d) ? { y, m: mo, d } : null;
+}
+
+// Recupero dei giorni che passano. Il master lo scrive vicino alla data («recupero pieno», «nessun recupero», «mezzo recupero»…).
+// Ritorna 'full' | 'half' | 'none', oppure '' se non c'è scritto niente (allora vale il recupero pieno).
+export function parseRecovery(raw) {
+  const t = String(raw || '')
+    .replace(/[*_~`>|]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .toLowerCase();
+  if (/(nessun[oa]?|senza|zero|no|assenza di|niente)\s+(il\s+)?(recupero|riposo)|recupero\s+(nullo|assente|zero|0)\b|senza\s+dormire|non\s+(si\s+)?recupera/.test(t)) return 'none';
+  if (/(1\s*\/\s*2|½|mezzo|mezza|met[àa]|dimezzat[oa]|parziale)\s+(del\s+|di\s+)?(recupero|riposo)|(recupero|riposo)\s+(dimezzat[oa]|parziale|a\s+met[àa]|1\s*\/\s*2|½|mezzo|mezza)/.test(t)) return 'half';
+  if (/(recupero|riposo)\s+(pieno|piena|completo|completa|totale|intero|intera)|(pieno|piena|completo|completa|totale)\s+(recupero|riposo)|riposo\s+completo/.test(t)) return 'full';
+  return '';
 }

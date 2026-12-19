@@ -120,6 +120,7 @@ export default function MmMaster({ React, room, lib, onGo, onOpenPg }) {
   const [now, setNow] = useState(null);
   const [dInfo, setDInfo] = useState({ discord: false, syncError: "" });
   const [setDt, setSetDt] = useState({ d: "", m: 1, y: "" });
+  const [setRec, setSetRec] = useState("full"); // recupero dei giorni che passano quando imposti la data a mano
   const [board, setBoard] = useState(undefined);
   const [log, setLog] = useState([]);
   const [pgs, setPgs] = useState(null);
@@ -225,7 +226,7 @@ export default function MmMaster({ React, room, lib, onGo, onOpenPg }) {
     const y = Number(setDt.y);
     const d = Number(setDt.d);
     if (!validDate(y, Number(setDt.m), d)) return setErr("Data non valida.");
-    call({ action: "dateSet", y, m: Number(setDt.m), d }).then((r) => {
+    call({ action: "dateSet", y, m: Number(setDt.m), d, rec: setRec }).then((r) => {
       if (r.ok) {
         setNow(r.data.date);
         setErr("");
@@ -340,6 +341,8 @@ export default function MmMaster({ React, room, lib, onGo, onOpenPg }) {
                 {s.penalties.map((x, k) => (
                   <div key={k} style={sub}>• {x.d}{x.b ? " (" + x.b + ")" : ""}{x.t ? " — " + x.t : ""}</div>
                 ))}
+                {s.pm && <div style={{ fontSize: 12, fontWeight: 700, color: "#c4b5fd" }}>✨ PM: {[s.pm.f ? "Flusso " + s.pm.f[0] + "/" + s.pm.f[1] : "", s.pm.e ? "Essenza " + s.pm.e[0] + "/" + s.pm.e[1] : ""].filter(Boolean).join(" · ")}</div>}
+                {s.acc > 0 && s.label && <div style={sub}>🩹 contatore guarigione {String(Math.round(s.acc * 100) / 100).replace(".", ",")} su 1</div>}
                 {(s.corruption > 0 || (s.soul !== undefined && s.soul !== 10)) && <div style={sub}>{s.corruption > 0 ? "Corruzione " + s.corruption : ""}{s.corruption > 0 && s.soul !== undefined && s.soul !== 10 ? " · " : ""}{s.soul !== undefined && s.soul !== 10 ? "Anima " + s.soul + "/10" : ""}</div>}
               </div>
             ))}
@@ -497,7 +500,16 @@ export default function MmMaster({ React, room, lib, onGo, onOpenPg }) {
               {MONTHS.map((m, k) => <option key={m} value={k + 1}>{m}</option>)}
             </select>
             <input type="text" inputMode="numeric" maxLength={4} value={setDt.y} placeholder="anno" onChange={(e) => setSetDt({ ...setDt, y: e.target.value.replace(/\D/g, "") })} style={{ ...field, width: 70 }} />
+            <select value={setRec} onChange={(e) => setSetRec(e.target.value)} style={{ ...field, width: 150 }} title="Che recupero valgono i giorni che passano fino a questa data">
+              <option value="full">recupero pieno</option>
+              <option value="half">mezzo recupero</option>
+              <option value="none">nessun recupero</option>
+            </select>
             <button type="button" style={btnMain} onClick={saveDate}>Imposta</button>
+          </div>
+          <div style={sub}>
+            {now ? "Ultimo cambio di data: " + (now.rec === "half" ? "mezzo recupero" : now.rec === "none" ? "nessun recupero" : now.rec === "full" ? "recupero pieno" : "recupero non indicato (vale pieno)") + ". " : ""}
+            Il recupero vale per i giorni che passano fino alla data che imposti: ferite (½ al giorno), punti magia e addestramento. Su Discord basta scrivere vicino alla data «recupero pieno», «mezzo recupero» o «nessun recupero».
           </div>
           {dInfo.discord ? (
             <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>

@@ -7,6 +7,7 @@
 // il risultato finisce in scheda. I punti si tolgono subito e tornano indietro se si annulla.
 
 import { fmtDate, fromAbs } from "./mmCalendar.js";
+import { daysIn, trainDays, summarize } from "./mmRest.js";
 
 // React e le funzioni della scheda (liste reali di skill, talent e incantesimi, costi) arrivano dal programma principale.
 let ReactRef = null;
@@ -36,8 +37,6 @@ const rid = () => "t_" + Math.random().toString(36).slice(2, 9);
 // Gli addestramenti più vecchi avevano una data di fine fissa (`end`): per quelli si ricava dai giorni fino a oggi.
 const EPS = 1e-9;
 const leftOf = (t, now) => (t.left !== undefined && t.left !== null ? Number(t.left) : now ? Math.max(0, (t.end || 0) - now.abs) : null);
-// Giorni di calendario passati dall'ultima volta che il giocatore ha risposto.
-const pendingOf = (t, now) => (now && t.lastAbs !== undefined && t.lastAbs !== null ? Math.max(0, now.abs - t.lastAbs) : 0);
 const card = { background: "#fff", color: "#0f172a", border: "1px solid #cbd5e1", borderRadius: 12, boxShadow: "0 8px 20px rgba(0,0,0,.18)", padding: 16 };
 const sub = { fontSize: 11, color: "#64748b" };
 const btn = { padding: "6px 12px", borderRadius: 8, border: "1px solid #94a3b8", background: "#e2e8f0", color: "#0f172a", fontWeight: 700, fontSize: 12, cursor: "pointer" };
@@ -135,6 +134,11 @@ export default function MmTraining({ React, o, onChange, canEdit, room, lib }) {
   const { MmDecimal } = lib;
   const [now, setNow] = useState(null); // data di gioco: { y, m, d, abs, src, at }
   const [dInfo, setDInfo] = useState({ discord: false, syncError: "" });
+  const [rinfo, setRinfo] = useState({ log: [], assist: [] }); // recupero dei giorni passati e chi assiste chi
+  const [offs, setOffs] = useState(null); // PG ufficiali tra cui scegliere chi assistere
+  const [asSel, setAsSel] = useState("");
+  const [asBusy, setAsBusy] = useState(false);
+  const [asMsg, setAsMsg] = useState("");
   const [token, setToken] = useState(() => readToken(room));
   const [master, setMaster] = useState(false);
   const [pw, setPw] = useState("");
@@ -155,6 +159,7 @@ export default function MmTraining({ React, o, onChange, canEdit, room, lib }) {
       setNow(r.data.date || null);
       setMaster(!!r.data.master);
       setDInfo({ discord: !!r.data.discord, syncError: r.data.syncError || "" });
+      setRinfo({ log: r.data.log || [], assist: r.data.assist || [] });
       return r;
     });
   useEffect(() => {
@@ -269,11 +274,27 @@ export default function MmTraining({ React, o, onChange, canEdit, room, lib }) {
     const back = t.pam ? { [t.pamKey]: r2((Number(o[t.pamKey]) || 0) + t.pam) } : { advancementPoints: r2(have + (t.pa || 0)) };
     onChange({ ...o, ...back, trainings: list.filter((x) => x.id !== t.id), updatedAt: Date.now() });
   };
+  // Giorni utili all'addestramento da quando il giocatore ha risposto: recupero pieno 1, mezzo ½, nessuno 0, e 0 se assisteva un altro PG.
+  const pendingEff = (t) => (now && t.lastAbs !== undefined && t.lastAbs !== null ? r2(trainDays(rinfo, t.lastAbs, now.abs, o.id)) : 0);
+  const myAssist = (rinfo.assist || []).find((a) => a && a.by === o.id && (a.until === null || a.until === undefined));
+  const loadOffs = () => lib.officials().then((l) => setOffs((l || []).filter((x) => x.id !== o.id)));
+  const nameOf = (id) => ((offs || []).find((x) => x.id === id) || {}).name || "un altro PG";
+  const setAssist = (to) => {
+    setAsBusy(true);
+    setAsMsg("");
+    lib.api("POST", "", { action: "assistSet", pgId: o.id, password: lib.getPw(), to }).then((r) => {
+      setAsBusy(false);
+      if (r.ok) {
+        setRinfo((i) => ({ ...i, assist: r.data.assist || [] }));
+        setAsSel("");
+      } else setAsMsg(r.data && r.data.error === "no_date" ? "La data di gioco non è ancora impostata." : r.data && r.data.error === "bad_password" ? "Sblocca prima la scheda con la password del PG." : "Non sono riuscito a segnare l'assistenza.");
+    });
+  };
   const patchT = (id, p) => onChange({ ...o, trainings: list.map((x) => (x.id === id ? { ...x, ...p } : x)), updatedAt: Date.now() });
   // Risposta alla domanda «quanti giorni ti sei addestrato?»: si scala solo quella (al massimo i giorni passati).
   const [ans, setAns] = useState({}); // id addestramento → giorni risposti (assenza = non ancora risposto)
   const confirmDays = (t) => {
-    const pend = pendingOf(t, now);
+    const pend = pendingEff(t);
     const v = Math.min(pend, Math.max(0, r2(ans[t.id])));
     patchT(t.id, { left: Math.max(0, r2(leftOf(t, now) - v)), lastAbs: now.abs });
     setAns((a) => {
@@ -336,6 +357,9 @@ export default function MmTraining({ React, o, onChange, canEdit, room, lib }) {
             <strong>Come si avvia</strong>: scegli cosa, aggiungi una nota se vuoi (maestro, luogo) e premi «Inizia l'addestramento». Ti chiede quanti giorni di gioco servono (di partenza 30). Premi «Avvia»: i punti si tolgono subito.
           </div>
           <div>
+            <strong>Recupero e assistenza</strong>: il master scrive la data con «recupero pieno», «mezzo recupero» o «nessun recupero». I giorni utili all'addestramento sono interi, la metà o zero di conseguenza. Se in quei giorni assistevi un altro PG (riquadro «Assisti un altro PG») non ti addestri: zero giorni, e lui recupera ½ ferita in più al giorno.
+          </div>
+          <div>
             <strong>Il tempo</strong>: la data di gioco è quella che il master scrive su Discord o imposta nell'app (la vedi in home e qui sopra). Quando la data cambia, sotto l'addestramento compare la domanda «Quanti giorni ti sei davvero addestrato?»: rispondi con i giorni effettivi (anche ¼ o ½ giornata, o nessuno se eri in un dungeon o in viaggio) e premi «Conferma». Si scalano solo i giorni che confermi, mai in automatico. Se la data non è impostata non si può partire.
           </div>
           <div>
@@ -356,6 +380,45 @@ export default function MmTraining({ React, o, onChange, canEdit, room, lib }) {
         </div>
       ))}
 
+      {/* assistere un altro PG */}
+      {now && (
+        <div style={{ border: "1px solid #cbd5e1", borderRadius: 10, padding: "8px 10px", background: myAssist ? "#ecfdf5" : "#f8fafc", display: "grid", gap: 6 }}>
+          {myAssist ? (
+            <>
+              <div style={{ fontSize: 12, fontWeight: 800 }}>🤝 Stai assistendo {offs ? nameOf(myAssist.to) : "un altro PG"} dal {fmtDate(fromAbs(myAssist.from))}</div>
+              <div style={sub}>Finché lo assisti non ti addestri (i giorni non scalano) e lui recupera ½ ferita in più al giorno.</div>
+              <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+                <button type="button" style={btn} disabled={!canEdit || asBusy} onClick={() => setAssist("")}>Smetti di assistere</button>
+                {!offs && <button type="button" style={btn} onClick={loadOffs}>Mostra chi</button>}
+                {!canEdit && <span style={sub}>Sblocca la scheda per modificare.</span>}
+              </div>
+            </>
+          ) : (
+            <>
+              <div style={{ fontSize: 12, fontWeight: 800 }}>🤝 Assisti un altro PG</div>
+              <div style={sub}>Chi viene assistito recupera ½ ferita in più al giorno. Mentre assisti non ti addestri: i tuoi giorni di addestramento non scalano.</div>
+              <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+                {offs === null ? (
+                  <button type="button" style={btn} onClick={loadOffs}>Scegli chi assistere…</button>
+                ) : (
+                  <>
+                    <select value={asSel} onChange={(e) => setAsSel(e.target.value)} style={{ ...field, flex: 1, minWidth: 150 }}>
+                      <option value="">— scegli il PG —</option>
+                      {offs.map((x) => (
+                        <option key={x.id} value={x.id}>{x.name}{x.player ? " (" + x.player + ")" : ""}</option>
+                      ))}
+                    </select>
+                    <button type="button" style={btnMain} disabled={!canEdit || !asSel || asBusy} onClick={() => setAssist(asSel)}>Assisti</button>
+                  </>
+                )}
+                {!canEdit && <span style={sub}>Sblocca la scheda per modificare.</span>}
+              </div>
+            </>
+          )}
+          {asMsg && <div style={{ fontSize: 12, fontWeight: 700, color: "#b91c1c" }}>{asMsg}</div>}
+        </div>
+      )}
+
       {/* in corso */}
       <div>
         <div style={{ fontSize: 12, fontWeight: 800, marginBottom: 6 }}>In corso ({running.length})</div>
@@ -364,7 +427,9 @@ export default function MmTraining({ React, o, onChange, canEdit, room, lib }) {
           {running.map((t) => {
             const total = Math.max(1, Number(t.days) || 1);
             const left = leftOf(t, now);
-            const pend = pendingOf(t, now);
+            const pend = pendingEff(t);
+            const raw = now && t.lastAbs !== undefined && t.lastAbs !== null ? Math.max(0, now.abs - t.lastAbs) : 0;
+            const sm = summarize(daysIn(rinfo, t.lastAbs, now ? now.abs : 0, o.id));
             const pct = left === null ? 0 : Math.min(100, Math.max(0, Math.round(((total - left) / total) * 100)));
             const answered = ans[t.id] !== undefined;
             const setAnswer = (v) => setAns((a) => ({ ...a, [t.id]: Math.min(pend, Math.max(0, r2(v))) }));
@@ -383,10 +448,15 @@ export default function MmTraining({ React, o, onChange, canEdit, room, lib }) {
                 <div style={{ height: 6, background: "#e2e8f0", borderRadius: 4, margin: "6px 0" }}>
                   <div style={{ height: 6, width: pct + "%", background: "#f59e0b", borderRadius: 4 }} />
                 </div>
+                {raw > 0 && pend <= 0 && (
+                  <div style={{ ...sub, border: "1px dashed #94a3b8", borderRadius: 8, padding: "5px 8px", margin: "6px 0" }}>
+                    Dal {fmtDate(fromAbs(t.lastAbs))} a oggi sono passati {raw} {raw === 1 ? "giorno" : "giorni"} ma non contano per l'addestramento ({[sm.none ? sm.none + " senza recupero" : "", sm.assisting ? sm.assisting + " passati ad assistere un altro PG" : "", sm.half ? sm.half + " a mezzo recupero" : ""].filter(Boolean).join(", ")}).
+                  </div>
+                )}
                 {pend > 0 && (
                   <div style={{ border: "2px solid #b45309", background: "#fffbeb", borderRadius: 10, padding: 8, margin: "6px 0", display: "grid", gap: 6 }}>
                     <div style={{ fontSize: 12, fontWeight: 800 }}>
-                      La data di gioco è passata da {fmtDate(fromAbs(t.lastAbs))} a {fmtDate(now)} ({pend} {pend === 1 ? "giorno" : "giorni"}). Quanti giorni ti sei davvero addestrato?
+                      La data di gioco è passata da {fmtDate(fromAbs(t.lastAbs))} a {fmtDate(now)} ({raw} {raw === 1 ? "giorno" : "giorni"}{sm.full + sm.half + sm.none > 0 ? ": " + [sm.full ? sm.full + " a recupero pieno" : "", sm.half ? sm.half + " a mezzo recupero (valgono ½)" : "", sm.none ? sm.none + " senza recupero (non valgono)" : "", sm.assisting ? sm.assisting + " passati ad assistere (non valgono)" : ""].filter(Boolean).join(", ") : ""}). Giorni utili all'addestramento: {fmt(pend)}. Quanti ti sei davvero addestrato?
                     </div>
                     <div style={sub}>Se eri in un dungeon, in viaggio o hai fatto solo parte della giornata, scrivi meno (anche ¼ o ½ giorno). Si scala solo quello che confermi.</div>
                     <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
@@ -397,7 +467,7 @@ export default function MmTraining({ React, o, onChange, canEdit, room, lib }) {
                       <button type="button" style={btn} disabled={!canEdit} onClick={() => setAnswer(0)}>Nessuno</button>
                       {pend >= 1 && <button type="button" style={btn} disabled={!canEdit} onClick={() => setAnswer(0.25)}>¼</button>}
                       {pend >= 1 && <button type="button" style={btn} disabled={!canEdit} onClick={() => setAnswer(0.5)}>½</button>}
-                      <button type="button" style={btn} disabled={!canEdit} onClick={() => setAnswer(pend)}>Tutti ({pend})</button>
+                      <button type="button" style={btn} disabled={!canEdit} onClick={() => setAnswer(pend)}>Tutti ({fmt(pend)})</button>
                     </div>
                     <div>
                       <button type="button" disabled={!canEdit || !answered} onClick={() => confirmDays(t)} style={{ ...btnMain, padding: "7px 12px", opacity: canEdit && answered ? 1 : 0.5, cursor: canEdit && answered ? "pointer" : "default" }}>

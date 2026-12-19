@@ -9,7 +9,7 @@ import { promisify } from 'node:util';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { hGetAll, hGet, hSet, hDel, kGet, kGetMany, kSet, storeKind, testRoom, get as getPg } from './_store.js';
 import { validTestPass } from './_test.js';
-import { toAbs, parseDate, validDate } from './_calendar.js';
+import { toAbs, parseDate, validDate, parseRecovery } from './_calendar.js';
 
 const scrypt = promisify(crypto.scrypt);
 
@@ -29,6 +29,8 @@ const roomKeys = (prefix) => ({
   CHEST: prefix + 'chest',
   MAP: prefix + 'map',
   DATE: prefix + 'date',
+  DATELOG: prefix + 'datelog',
+  ASSIST: prefix + 'assist',
 });
 const ROOMS = { official: roomKeys('mm:'), prova: roomKeys('mm:prova_') };
 const roomCtx = new AsyncLocalStorage();
@@ -787,11 +789,32 @@ async function syncDateFromDiscord(cur) {
     if (!dt) continue;
     found = true;
     // un messaggio più vecchio di quello già letto, o di una data messa a mano dopo, non cambia niente
-    if (!cur || at > (cur.at || 0)) next = { ...dt, at, src: 'discord', msg: String(m.id) };
+    if (!cur || at > (cur.at || 0)) next = { ...dt, at, src: 'discord', msg: String(m.id), rec: parseRecovery(String(m.content || '')) };
     break;
   }
   if (!found && !cur) return null;
   return next;
+}
+// Giorni passati e tipo di recupero di ciascun salto di data: [{from, to, rec}] (from/to = numero progressivo del giorno).
+// Serve alle schede per sapere cosa recuperare (ferite, punti magia) e quanti giorni valgono per l'addestramento.
+async function loadList(key) {
+  try {
+    const l = JSON.parse((await kGet(key)) || '[]');
+    return Array.isArray(l) ? l : [];
+  } catch {
+    return [];
+  }
+}
+async function logAdvance(prev, next) {
+  const a = prev ? toAbs(prev.y, prev.m, prev.d) : 0;
+  const b = toAbs(next.y, next.m, next.d);
+  let list = await loadList(K().DATELOG);
+  const keep = list.filter((e) => e && e.to <= b);
+  if (prev && b > a && b - a <= 400) {
+    keep.push({ from: a, to: b, rec: next.rec === 'half' || next.rec === 'none' || next.rec === 'full' ? next.rec : '', at: Date.now() });
+  }
+  list = keep.slice(-80);
+  await kSet(K().DATELOG, JSON.stringify(list));
 }
 async function dateState(force) {
   let cur = await loadDate();
@@ -800,6 +823,8 @@ async function dateState(force) {
     try {
       const next = await syncDateFromDiscord(cur);
       if (next) {
+        const moved = !cur || toAbs(next.y, next.m, next.d) !== toAbs(cur.y, cur.m, cur.d);
+        if (moved) await logAdvance(cur, next);
         cur = { ...next, syncedAt: Date.now() };
         await kSet(K().DATE, JSON.stringify(cur));
       }
@@ -812,7 +837,9 @@ async function dateState(force) {
       }
     }
   }
-  return { date: cur ? { y: cur.y, m: cur.m, d: cur.d, abs: toAbs(cur.y, cur.m, cur.d), src: cur.src || 'master', at: cur.at || 0 } : null, discord: discordDateOn(), syncError };
+  const log = (await loadList(K().DATELOG)).slice(-60);
+  const assist = (await loadList(K().ASSIST)).slice(-120);
+  return { date: cur ? { y: cur.y, m: cur.m, d: cur.d, abs: toAbs(cur.y, cur.m, cur.d), src: cur.src || 'master', at: cur.at || 0, rec: cur.rec || '' } : null, log, assist, discord: discordDateOn(), syncError };
 }
 
 async function isMaster(token) {
@@ -976,10 +1003,37 @@ async function main(req, res) {
         const m = Number(body.m);
         const d = Number(body.d);
         if (!validDate(y, m, d)) return res.status(400).json({ error: 'bad_date' });
-        await kSet(K().DATE, JSON.stringify({ y, m, d, at: Date.now(), src: 'master', msg: '', syncedAt: Date.now() }));
+        const rec = body.rec === 'half' || body.rec === 'none' ? body.rec : 'full';
+        const prev = await loadDate();
+        const nextRec = { y, m, d, at: Date.now(), src: 'master', msg: '', syncedAt: Date.now(), rec };
+        if (!prev || toAbs(prev.y, prev.m, prev.d) !== toAbs(y, m, d)) await logAdvance(prev, nextRec);
+        await kSet(K().DATE, JSON.stringify(nextRec));
       }
       const st = await dateState(master && body.sync === true && action === 'dateGet');
       return res.status(200).json({ ok: true, ...st, master });
+    }
+
+    // ---- un PG assiste un altro (+1/2 recupero a chi è assistito; chi assiste non si addestra): password del PG che assiste ----
+    if (action === 'assistSet') {
+      const pgId = String(body.pgId || '');
+      const to = body.to ? String(body.to) : '';
+      if (!/^[A-Za-z0-9_-]{6,60}$/.test(pgId) || (to && (!/^[A-Za-z0-9_-]{6,60}$/.test(to) || to === pgId))) return res.status(400).json({ error: 'bad_request' });
+      if ((fails.get(ip) || []).filter((x) => Date.now() - x < 600_000).length >= 10) return res.status(429).json({ error: 'rate_limited' });
+      const pg = await getPg(pgId);
+      if (!pg || !(await pgPasswordOk(pg, body.password))) {
+        limited(fails, ip, 1000, 600_000);
+        return res.status(401).json({ error: 'bad_password' });
+      }
+      const st = await dateState(false);
+      if (!st.date) return res.status(400).json({ error: 'no_date' });
+      if (to && !(await getPg(to))) return res.status(404).json({ error: 'not_found' });
+      const abs = st.date.abs;
+      let list = await loadList(K().ASSIST);
+      // chiude l'assistenza aperta di questo PG; se era iniziata oggi non ha coperto nessun giorno e sparisce
+      list = list.map((e) => (e && e.by === pgId && (e.until === null || e.until === undefined) ? { ...e, until: abs } : e)).filter((e) => e && !(e.by === pgId && e.until !== null && e.until <= e.from));
+      if (to) list.push({ by: pgId, to, from: abs, until: null });
+      await kSet(K().ASSIST, JSON.stringify(list.slice(-200)));
+      return res.status(200).json({ ok: true, assist: list.slice(-120) });
     }
 
     // ---- mappa del mondo: la vedono tutti, la modifica solo il master ----

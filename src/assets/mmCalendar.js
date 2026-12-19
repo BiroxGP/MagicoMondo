@@ -31,7 +31,8 @@ export function parseDate(raw, ref) {
   const t = String(raw || '')
     .replace(/[*_~`>|]/g, ' ')
     .replace(/\s+/g, ' ')
-    .toLowerCase();
+    .toLowerCase()
+    .replace(/1\s*\/\s*2\s+(?:del\s+|di\s+)?(?:recupero|riposo)/g, ' mezzo recupero ');
   let m = t.match(new RegExp('(?:^|[^0-9])(\\d{1,2})\\s*(?:°|º|\\u00ba)?\\s*(?:di\\s+)?(' + MONTHS.join('|') + ')(?:\\s*,?\\s*(?:del(?:l\')?\\s+|anno\\s+|a\\.?\\s*)?(\\d{1,4}))?(?![0-9])'));
   let d;
   let mo;
