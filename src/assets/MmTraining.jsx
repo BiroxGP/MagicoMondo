@@ -41,6 +41,7 @@ const card = { background: "#fff", color: "#0f172a", border: "1px solid #cbd5e1"
 const sub = { fontSize: 11, color: "#64748b" };
 const btn = { padding: "6px 12px", borderRadius: 8, border: "1px solid #94a3b8", background: "#e2e8f0", color: "#0f172a", fontWeight: 700, fontSize: 12, cursor: "pointer" };
 const btnMain = { ...btn, background: "#0f172a", color: "#fcd34d", borderColor: "#0f172a" };
+const DAY_PRESETS = [7, 15, 30, 60, 90];
 const field = { width: "100%", boxSizing: "border-box", background: "#fff", border: "1px solid #94a3b8", borderRadius: 8, padding: "6px 8px", fontSize: 12, color: "#0f172a" };
 
 const tokenKey = (room) => "mm_board_token" + (room ? "_" + room : "");
@@ -246,6 +247,30 @@ export default function MmTraining({ React, o, onChange, canEdit, room, lib }) {
   const canStart = canStartBase && days >= 1;
   const magicName = (k) => (k === "advancementPointsMagicFlux" ? "Flusso" : k === "advancementPointsMagicEssence" ? "Essenza" : "");
 
+  // Giorni di durata: di partenza 30, ma si cambiano a piacere (scorciatoie o numero scritto a mano).
+  const daysCtl = (big) => (
+    <div className="mmdaysbox" style={{ border: "2px solid " + (days === 30 ? "#f59e0b" : "#0d9488"), background: days === 30 ? "#fffbeb" : "#f0fdfa", borderRadius: 10, padding: big ? "10px 12px" : "8px 10px", display: "grid", gap: 6 }}>
+      <style>{".mmdays input{width:100%;box-sizing:border-box;text-align:center;font-weight:800;font-size:18px;border:2px solid #0d9488;border-radius:8px;background:#fff;color:#0f172a;padding:4px 2px}"}</style>
+      <div style={{ fontSize: big ? 14 : 12, fontWeight: 800 }}>⏳ Durata: quanti giorni di gioco?</div>
+      <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+        <button type="button" style={{ ...btn, padding: "6px 11px", fontSize: 15 }} onClick={() => setF({ ...f, days: Math.max(1, days - 1) })} aria-label="Un giorno in meno">−</button>
+        <span className="mmdays" style={{ width: big ? 90 : 76 }}>
+          <MmDecimal decimals={0} value={Number(f.days) || 0} onChange={(v) => setF({ ...f, days: v })} className="" title="Giorni di gioco necessari (modificabile)" />
+        </span>
+        <button type="button" style={{ ...btn, padding: "6px 11px", fontSize: 15 }} onClick={() => setF({ ...f, days: days + 1 })} aria-label="Un giorno in più">＋</button>
+        <span style={{ fontSize: 12, fontWeight: 800 }}>giorni</span>
+      </div>
+      <div style={{ display: "flex", gap: 5, flexWrap: "wrap", alignItems: "center" }}>
+        {DAY_PRESETS.map((n) => (
+          <button key={n} type="button" style={days === n ? { ...btnMain, padding: "4px 10px" } : { ...btn, padding: "4px 10px" }} onClick={() => setF({ ...f, days: n })}>{n}</button>
+        ))}
+      </div>
+      <div style={{ fontSize: 11, fontWeight: 700, color: days === 30 ? "#92400e" : "#0f766e" }}>
+        {days === 30 ? "Sono i 30 giorni di partenza: cambiali con la durata che vi siete detti (scrivi il numero o tocca una scorciatoia)." : "Durata scelta: " + days + (days === 1 ? " giorno" : " giorni") + " (di partenza 30)."}
+      </div>
+    </div>
+  );
+
   const start = () => {
     if (!canStart) return;
     const t = {
@@ -354,7 +379,7 @@ export default function MmTraining({ React, o, onChange, canEdit, room, lib }) {
             </ul>
           </div>
           <div>
-            <strong>Come si avvia</strong>: scegli cosa, aggiungi una nota se vuoi (maestro, luogo) e premi «Inizia l'addestramento». Ti chiede quanti giorni di gioco servono (di partenza 30). Premi «Avvia»: i punti si tolgono subito.
+            <strong>Come si avvia</strong>: scegli cosa, aggiungi una nota se vuoi (maestro, luogo) e premi «Inizia l'addestramento». Prima di avviare scegli quanti giorni di gioco serve: di partenza sono 30 ma li cambi tu (numero, − e ＋, o le scorciatoie 7, 15, 30, 60, 90). Premi «Avvia»: i punti si tolgono subito.
           </div>
           <div>
             <strong>Recupero e assistenza</strong>: il master scrive la data con «recupero pieno», «mezzo recupero» o «nessun recupero». I giorni utili all'addestramento sono interi, la metà o zero di conseguenza. Se in quei giorni assistevi un altro PG (riquadro «Assisti un altro PG») non ti addestri: zero giorni, e lui recupera ½ ferita in più al giorno.
@@ -539,20 +564,16 @@ export default function MmTraining({ React, o, onChange, canEdit, room, lib }) {
         </div>
         {!now && <div style={{ fontSize: 11, fontWeight: 700, color: "#b91c1c" }}>Il master deve ancora impostare la data di gioco: senza non si possono contare i giorni.</div>}
         {!canEdit && <div style={sub}>Per avviare un addestramento serve poter modificare la scheda.</div>}
+        {(!ask || !canStartBase) && daysCtl(false)}
         {!ask || !canStartBase ? (
           <button type="button" disabled={!canStartBase} onClick={() => setAsk(true)} style={{ ...btnMain, padding: 9, opacity: canStartBase ? 1 : 0.5, cursor: canStartBase ? "pointer" : "default" }}>
             Inizia l'addestramento
           </button>
         ) : (
           <div style={{ border: "2px solid #b45309", background: "#fff", borderRadius: 10, padding: 10, display: "grid", gap: 8 }}>
-            <div style={{ fontSize: 13, fontWeight: 800 }}>Quanti giorni di gioco serve per «{target}»?</div>
-            <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-              <span style={{ width: 80 }}>
-                <MmDecimal decimals={0} value={Number(f.days) || 0} onChange={(v) => setF({ ...f, days: v })} className="" title="Giorni di gioco necessari" />
-              </span>
-              <span style={{ fontSize: 12, fontWeight: 700 }}>giorni</span>
-              {now && days >= 1 && <span style={sub}>→ i giorni si scalano solo quando confermi, a ogni cambio di data</span>}
-            </div>
+            <div style={{ fontSize: 13, fontWeight: 800 }}>Conferma la durata di «{target}»</div>
+            {daysCtl(true)}
+            {now && days >= 1 && <span style={sub}>I giorni si scalano solo quando confermi, a ogni cambio di data.</span>}
             <div style={{ display: "flex", gap: 6 }}>
               <button type="button" disabled={!canStart} onClick={start} style={{ ...btnMain, flex: 1, padding: 9, opacity: canStart ? 1 : 0.5, cursor: canStart ? "pointer" : "default" }}>
                 Avvia ({pts(price)} subito)
