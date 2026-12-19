@@ -805,6 +805,8 @@ async function loadList(key) {
     return [];
   }
 }
+const WOUND_KEYS = ['lieveBoxes', 'graveBoxes', 'criticaBoxes', 'mortale0Boxes', 'mortale1Boxes', 'mortale2Boxes', 'mortale3Boxes', 'mortale4Boxes', 'mortale5Boxes', 'mortale6Boxes'];
+const woundCount = (pg) => WOUND_KEYS.reduce((a, k) => a + (Number(((pg && pg.character && pg.character.wounds) || {})[k]) || 0), 0);
 async function logAdvance(prev, next) {
   const a = prev ? toAbs(prev.y, prev.m, prev.d) : 0;
   const b = toAbs(next.y, next.m, next.d);
@@ -1026,12 +1028,34 @@ async function main(req, res) {
       }
       const st = await dateState(false);
       if (!st.date) return res.status(400).json({ error: 'no_date' });
-      if (to && !(await getPg(to))) return res.status(404).json({ error: 'not_found' });
+      const target = to ? await getPg(to) : null;
+      if (to && !target) return res.status(404).json({ error: 'not_found' });
+      // chi non ha ferite non ha bisogno di essere assistito
+      if (to && woundCount(target) === 0) return res.status(400).json({ error: 'already_healthy' });
       const abs = st.date.abs;
       let list = await loadList(K().ASSIST);
       // chiude l'assistenza aperta di questo PG; se era iniziata oggi non ha coperto nessun giorno e sparisce
       list = list.map((e) => (e && e.by === pgId && (e.until === null || e.until === undefined) ? { ...e, until: abs } : e)).filter((e) => e && !(e.by === pgId && e.until !== null && e.until <= e.from));
       if (to) list.push({ by: pgId, to, from: abs, until: null });
+      await kSet(K().ASSIST, JSON.stringify(list.slice(-200)));
+      return res.status(200).json({ ok: true, assist: list.slice(-120) });
+    }
+
+    // ---- il PG assistito è guarito: l'assistenza finisce da sola (password del PG assistito; abs = giorno in cui è guarito) ----
+    if (action === 'assistEnd') {
+      const pgId = String(body.pgId || '');
+      if (!/^[A-Za-z0-9_-]{6,60}$/.test(pgId)) return res.status(400).json({ error: 'bad_request' });
+      if ((fails.get(ip) || []).filter((x) => Date.now() - x < 600_000).length >= 10) return res.status(429).json({ error: 'rate_limited' });
+      const pg = await getPg(pgId);
+      if (!pg || !(await pgPasswordOk(pg, body.password))) {
+        limited(fails, ip, 1000, 600_000);
+        return res.status(401).json({ error: 'bad_password' });
+      }
+      const st = await dateState(false);
+      if (!st.date) return res.status(200).json({ ok: true, assist: [] });
+      const at = Number.isFinite(Number(body.abs)) ? Math.min(st.date.abs, Math.round(Number(body.abs))) : st.date.abs;
+      let list = await loadList(K().ASSIST);
+      list = list.map((e) => (e && e.to === pgId && (e.until === null || e.until === undefined) ? { ...e, until: Math.max(e.from, at) } : e)).filter((e) => e && !(e.until !== null && e.until !== undefined && e.until <= e.from));
       await kSet(K().ASSIST, JSON.stringify(list.slice(-200)));
       return res.status(200).json({ ok: true, assist: list.slice(-120) });
     }

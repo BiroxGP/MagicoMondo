@@ -2800,17 +2800,17 @@ function mmWoundCount(w){return MM_WOUND.reduce((a,x)=>a+(Number((w||{})[x[0]])|
 function mmRestPlan(o,days){
 const bonus=mmRecupSources(o).reduce((a,x)=>a+x.v,0),conc=mmHasConc(o),pms=mmPmMax(o),cur={};
 pms.forEach(x=>cur[x[0]]=mmPmCur(o,x[0],x[1]));
-const start={...cur};let acc=Number(o.healAcc)||0;const n={full:0,half:0,none:0};let assistedDays=0;
+const start={...cur};let acc=Number(o.healAcc)||0;const n={full:0,half:0,none:0};let assistedDays=0,w=o.wounds,done=0,healedAbs=null;
+const hadWounds=mmWoundCount(o.wounds)>0;
 for(const d of days){
 n[d.rec]++;
-if(d.f>0){acc=Math.round((acc+(.5+bonus+(d.assisted?.5:0))*d.f)*100)/100;if(d.assisted)assistedDays++}
+if(d.f>0){acc=Math.round((acc+(.5+bonus+(d.assisted?.5:0))*d.f)*100)/100;if(d.assisted&&mmWoundCount(w)>0)assistedDays++}
+const whole=Math.floor(acc+1e-9);
+if(whole>0){if(mmWoundCount(w)>0){const r=mmHealWounds(w,whole);w=r[0];done+=r[1]}acc=Math.round((acc-whole)*100)/100}
+if(mmWoundCount(w)===0){acc=0;if(hadWounds&&healedAbs===null)healedAbs=d.abs}
 for(const x of pms){if(d.rec==="full"||(d.rec==="half"&&conc))cur[x[0]]=x[1];else if(d.rec==="half")cur[x[0]]=Math.min(x[1],cur[x[0]]+Math.ceil(x[1]/2))}
 }
-const whole=Math.floor(acc+1e-9);let w=o.wounds,done=0;
-if(whole>0){const r=mmHealWounds(o.wounds,whole);w=r[0];done=r[1]}
-acc=Math.round((acc-whole)*100)/100;
-const hadWounds=mmWoundCount(o.wounds)>0,left=mmWoundCount(w);
-if(left===0)acc=0;
+const left=mmWoundCount(w);
 const T=window.mmRest,lines=[];
 lines.push("Dal "+T.fmtDate(T.fromAbs(days[0].abs-1))+" al "+T.fmtDate(T.fromAbs(days[days.length-1].abs))+": "+days.length+(days.length===1?" giorno":" giorni")+" ("+[n.full?n.full+" a recupero pieno":"",n.half?n.half+" a mezzo recupero":"",n.none?n.none+" senza recupero":""].filter(Boolean).join(", ")+").");
 if(assistedDays)lines[0]+=" Assistito per "+assistedDays+(assistedDays===1?" giorno":" giorni")+" (+½ ferita al giorno).";
@@ -2820,8 +2820,9 @@ const pmLines=[];for(const x of pms)if(cur[x[0]]!==start[x[0]])pmLines.push(x[2]
 if(pmLines.length)lines.push("✨ Punti magia: "+pmLines.join(" · ")+(n.half&&conc?" (la Concentrazione rende pieno il mezzo recupero)":""));
 if(pms.length&&n.none)lines.push("✨ "+(n.none===1?"Un giorno":n.none+" giorni")+" senza recupero: niente PM. Se vuoi meditare qualche ora per recuperarli, parlane col master.");
 const patch={healAcc:acc,...(done?{wounds:w}:{})};for(const x of pms)if(cur[x[0]]!==start[x[0]])patch[x[0]]=cur[x[0]];
-return{patch,lines}
+return{patch,lines,healedAbs}
 }
+function myAssist(o,info){return(info.assist||[]).some(a=>a&&a.to===o.id&&(a.until===null||a.until===void 0))}
 function MmRestCard({o,d,canEdit}){
 const[info,setInfo]=Se.useState(null),[more,setMore]=Se.useState(!1),L=Se.useRef(o);L.current=o;
 const load=()=>mmBoardApi("POST","",{action:"dateGet"}).then(r=>{if(r.ok&&r.data&&r.data.date)setInfo({date:r.data.date,log:r.data.log||[],assist:r.data.assist||[]})});
@@ -2835,9 +2836,16 @@ if(now===cur.restAbs)return;
 const days=window.mmRest.daysIn(info,cur.restAbs,now,cur.id);
 if(!days.length){d({...cur,restAbs:now,updatedAt:Date.now()});return}
 const p=mmRestPlan(cur,days);
-d({...cur,...p.patch,restAbs:now,restNote:{abs:now,lines:p.lines},updatedAt:Date.now()})
+if(p.healedAbs!==null&&myAssist(cur,info))p.lines.push("🤝 Sei guarito: l'assistenza che ricevevi è finita.");
+d({...cur,...p.patch,restAbs:now,restNote:{abs:now,lines:p.lines},updatedAt:Date.now()});
+if(p.healedAbs!==null&&myAssist(cur,info))mmBoardApi("POST","",{action:"assistEnd",pgId:cur.id,password:mmGameCtx?mmGameCtx.getPw():"",abs:p.healedAbs}).then(()=>load())
 },900);return()=>clearTimeout(t)
 },[canEdit,info&&info.date.abs,info&&info.log.length]);
+// già in piedi mentre qualcuno lo assiste: l'assistenza finisce da sola
+Se.useEffect(()=>{
+if(!canEdit||!info||!o.official||mmWoundCount(o.wounds)>0||!myAssist(o,info))return;
+const t=setTimeout(()=>{mmBoardApi("POST","",{action:"assistEnd",pgId:L.current.id,password:mmGameCtx?mmGameCtx.getPw():"",abs:info.date.abs}).then(()=>load())},1500);return()=>clearTimeout(t)
+},[canEdit,info&&JSON.stringify(info.assist),mmWoundCount(o.wounds)]);
 if(!o.official)return null;
 const src=mmRecupSources(o),bonus=src.reduce((a,x)=>a+x.v,0),per=.5+bonus,acc=Number(o.healAcc)||0,hurt=mmWoundCount(o.wounds)>0,
 lastRec=info&&info.log.length?info.log[info.log.length-1]:null,recTxt=lastRec&&lastRec.to===info.date.abs?({full:"recupero pieno",half:"mezzo recupero",none:"nessun recupero"}[lastRec.rec]||"recupero pieno (non indicato)"):"",

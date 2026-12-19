@@ -287,7 +287,7 @@ export default function MmTraining({ React, o, onChange, canEdit, room, lib }) {
       if (r.ok) {
         setRinfo((i) => ({ ...i, assist: r.data.assist || [] }));
         setAsSel("");
-      } else setAsMsg(r.data && r.data.error === "no_date" ? "La data di gioco non è ancora impostata." : r.data && r.data.error === "bad_password" ? "Sblocca prima la scheda con la password del PG." : "Non sono riuscito a segnare l'assistenza.");
+      } else setAsMsg(r.data && r.data.error === "already_healthy" ? "Quel PG non ha ferite: non serve assisterlo." : r.data && r.data.error === "no_date" ? "La data di gioco non è ancora impostata." : r.data && r.data.error === "bad_password" ? "Sblocca prima la scheda con la password del PG." : "Non sono riuscito a segnare l'assistenza.");
     });
   };
   const patchT = (id, p) => onChange({ ...o, trainings: list.map((x) => (x.id === id ? { ...x, ...p } : x)), updatedAt: Date.now() });
@@ -386,7 +386,7 @@ export default function MmTraining({ React, o, onChange, canEdit, room, lib }) {
           {myAssist ? (
             <>
               <div style={{ fontSize: 12, fontWeight: 800 }}>🤝 Stai assistendo {offs ? nameOf(myAssist.to) : "un altro PG"} dal {fmtDate(fromAbs(myAssist.from))}</div>
-              <div style={sub}>Finché lo assisti non ti addestri (i giorni non scalano) e lui recupera ½ ferita in più al giorno.</div>
+              <div style={sub}>Finché lo assisti non ti addestri (i giorni non scalano) e lui recupera ½ ferita in più al giorno. Finisce da sola quando è guarito.</div>
               <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
                 <button type="button" style={btn} disabled={!canEdit || asBusy} onClick={() => setAssist("")}>Smetti di assistere</button>
                 {!offs && <button type="button" style={btn} onClick={loadOffs}>Mostra chi</button>}
@@ -396,7 +396,7 @@ export default function MmTraining({ React, o, onChange, canEdit, room, lib }) {
           ) : (
             <>
               <div style={{ fontSize: 12, fontWeight: 800 }}>🤝 Assisti un altro PG</div>
-              <div style={sub}>Chi viene assistito recupera ½ ferita in più al giorno. Mentre assisti non ti addestri: i tuoi giorni di addestramento non scalano.</div>
+              <div style={sub}>Chi viene assistito recupera ½ ferita in più al giorno. Mentre assisti non ti addestri: i tuoi giorni di addestramento non scalano. Quando il PG assistito è guarito (nessuna ferita) l'assistenza finisce da sola e torni ad addestrarti.</div>
               <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
                 {offs === null ? (
                   <button type="button" style={btn} onClick={loadOffs}>Scegli chi assistere…</button>
