@@ -42,6 +42,13 @@ const sub = { fontSize: 11, color: "#64748b" };
 const btn = { padding: "6px 12px", borderRadius: 8, border: "1px solid #94a3b8", background: "#e2e8f0", color: "#0f172a", fontWeight: 700, fontSize: 12, cursor: "pointer" };
 const btnMain = { ...btn, background: "#0f172a", color: "#fcd34d", borderColor: "#0f172a" };
 const DAY_PRESETS = [7, 15, 30, 60, 90];
+// Incantesimi che dimezzano i tempi di apprendimento (dalle liste di Conoscenza arcana e Psicometria): si spuntano quando valgono per questo addestramento.
+// ok(ctx) dice se si possono applicare: ctx = { kind, level } con level = livello a cui arriva la skill (null se non è una skill).
+const HELPS = [
+  ["imparare", "Imparare", "dimezza tutti i tempi (skill, proskill, lingue)", (c) => c.kind === "skill" || c.kind === "text"],
+  ["rapido", "Apprendimento rapido", "dimezza i tempi per le skill fino a 5", (c) => c.kind === "skill" && c.level !== null && c.level <= 5],
+  ["psico", "Didattica psicometrica", "dimezza i tempi se ti alleni con materiali appartenuti a esperti", () => true],
+];
 const field = { width: "100%", boxSizing: "border-box", background: "#fff", border: "1px solid #94a3b8", borderRadius: 8, padding: "6px 8px", fontSize: 12, color: "#0f172a" };
 
 const tokenKey = (room) => "mm_board_token" + (room ? "_" + room : "");
@@ -145,7 +152,7 @@ export default function MmTraining({ React, o, onChange, canEdit, room, lib }) {
   const [pw, setPw] = useState("");
   const [askPw, setAskPw] = useState(false);
   const [msg, setMsg] = useState("");
-  const [f, setF] = useState({ kind: "skill", pick: "", text: "", cost: 1, days: 10, note: "" });
+  const [f, setF] = useState({ kind: "skill", pick: "", text: "", cost: 1, days: 10, note: "", helps: [] });
   const [daysManual, setDaysManual] = useState(false); // la durata è stata scritta a mano: non si ricalcola più da sola
   const [help, setHelp] = useState(false);
   const [ask, setAsk] = useState(false); // dopo «Inizia» si chiede quanti giorni dura
@@ -247,7 +254,11 @@ export default function MmTraining({ React, o, onChange, canEdit, room, lib }) {
   // Durata di partenza: 10 giorni a punto speso (meno se hai qualcosa che li abbassa), arrotondata al giorno.
   const tt = lib.trainTime(o);
   const spentPts = isMagic ? price : price;
-  const autoDays = Math.max(1, Math.round(spentPts * tt.per));
+  const lvMatch = f.kind === "skill" && pick ? /→ (\d+)/.exec(pick.text || "") : null;
+  const helpCtx = { kind: f.kind, level: f.kind === "skill" && pick ? (lvMatch ? Number(lvMatch[1]) : 0) : null };
+  const helpsOn = HELPS.filter(([k, , , ok]) => (f.helps || []).indexOf(k) >= 0 && ok(helpCtx));
+  const helpMult = Math.pow(0.5, helpsOn.length);
+  const autoDays = Math.max(1, Math.round(spentPts * tt.per * helpMult));
   useEffect(() => {
     if (!daysManual && (pick || f.kind === "text") && Number(f.days) !== autoDays) setF((x) => ({ ...x, days: autoDays }));
   }, [autoDays, daysManual, f.pick, f.kind]);
@@ -277,7 +288,20 @@ export default function MmTraining({ React, o, onChange, canEdit, room, lib }) {
         ))}
       </div>
       <div style={{ fontSize: 11, fontWeight: 700, color: edited ? "#0f766e" : "#92400e" }}>
-        {edited ? "Durata scelta a mano: " + days + (days === 1 ? " giorno" : " giorni") + " (calcolati: " + autoDays + ")." : "Calcolati: " + fmt(spentPts) + (spentPts === 1 ? " punto" : " punti") + " × " + fmt(tt.per) + " giorni a punto = " + autoDays + (autoDays === 1 ? " giorno" : " giorni") + ". Cambiali pure se serve (numero, − e ＋, o scorciatoie)."}
+        {edited ? "Durata scelta a mano: " + days + (days === 1 ? " giorno" : " giorni") + " (calcolati: " + autoDays + ")." : "Calcolati: " + fmt(spentPts) + (spentPts === 1 ? " punto" : " punti") + " × " + fmt(tt.per) + " giorni a punto" + (helpsOn.length ? " × " + fmt(helpMult) + " (" + helpsOn.map((h) => h[1]).join(" + ") + ")" : "") + " = " + autoDays + (autoDays === 1 ? " giorno" : " giorni") + ". Cambiali pure se serve (numero, − e ＋, o scorciatoie)."}
+      </div>
+      <div style={{ display: "grid", gap: 3 }}>
+        <div style={{ fontSize: 11, fontWeight: 800 }}>✨ Incantesimi che dimezzano i tempi (spunta quelli lanciati su di te):</div>
+        {HELPS.map(([k, name, desc, ok]) => {
+          const can = ok(helpCtx), on = (f.helps || []).indexOf(k) >= 0 && can;
+          return (
+            <label key={k} style={{ fontSize: 11, display: "flex", alignItems: "flex-start", gap: 6, opacity: can ? 1 : 0.5, cursor: can ? "pointer" : "default" }}>
+              <input type="checkbox" checked={on} disabled={!can} onChange={(e) => setF((x) => ({ ...x, helps: e.target.checked ? [...(x.helps || []).filter((y) => y !== k), k] : (x.helps || []).filter((y) => y !== k) }))} />
+              <span><strong>{name}</strong>: {desc}{can ? "" : " (non vale per questo addestramento)"}</span>
+            </label>
+          );
+        })}
+        {helpsOn.length > 1 && <div style={{ fontSize: 10, color: "#92400e" }}>Più incantesimi insieme si sommano (tempo × {fmt(helpMult)}): se non è così, correggi la durata a mano.</div>}
       </div>
       {edited && <button type="button" style={{ ...btn, padding: "3px 10px", justifySelf: "start" }} onClick={() => setDaysManual(false)}>↺ Rimetti il calcolo ({autoDays} gg)</button>}
       <div style={{ fontSize: 11, color: "#475569" }}>
@@ -301,11 +325,12 @@ export default function MmTraining({ React, o, onChange, canEdit, room, lib }) {
       left: days, // giorni che mancano: scendono solo con le risposte del giocatore
       lastAbs: now.abs, // ultima data di gioco per cui il giocatore ha risposto
       note: f.note.trim().slice(0, 120),
+      helps: helpsOn.map((h) => h[1]),
       status: "corso",
     };
     const patch = isMagic ? { [magicKey]: r2(haveMagic - price) } : { advancementPoints: r2(have - price) };
     onChange({ ...o, ...patch, trainings: [...list, t], updatedAt: Date.now() });
-    setF({ ...f, pick: "", text: "", note: "", days: 10 });
+    setF({ ...f, pick: "", text: "", note: "", days: 10, helps: [] });
     setDaysManual(false);
     setAsk(false);
     setMsg("");
@@ -481,6 +506,7 @@ export default function MmTraining({ React, o, onChange, canEdit, room, lib }) {
                     <div style={{ fontWeight: 800, fontSize: 13 }}>{ICON[t.kind]} {t.name}</div>
                     <div style={sub}>
                       {t.pam ? fmt(t.pam) + " P.Av. magici" + (magicName(t.pamKey) ? " (" + magicName(t.pamKey) + ")" : "") : pts(t.pa)} · {t.days} {t.days === 1 ? "giorno" : "giorni"} in tutto
+                      {t.helps && t.helps.length ? " · con " + t.helps.join(" e ") : ""}
                       {t.note ? " · " + t.note : ""}
                     </div>
                   </div>
