@@ -2850,7 +2850,7 @@ const cf=o.connFix,run=canEdit&&!(cf&&cf.v>=1),L=Se.useRef(o);L.current=o;
 Se.useEffect(()=>{if(!run)return;const t=setTimeout(()=>{const c=L.current;if(c.connFix&&c.connFix.v>=1)return;if(c.connDone&&c.connDone.p!=null){d({...c,connFix:{v:1,notes:[]},updatedAt:Date.now()});return}const p=mmConnFixPlan(c);d({...c,...(p.notes.length?{skills:p.skills}:{}),connDone:p.connDone,connFix:{v:1,notes:p.notes},updatedAt:Date.now()})},700);return()=>clearTimeout(t)},[run]);
 if(!cf||!cf.notes||!cf.notes.length)return null;
 return i.jsxs("div",{className:"bg-emerald-950/40 border border-emerald-500/50 rounded-2xl p-3 text-xs text-emerald-100 flex flex-wrap items-start justify-between gap-2",children:[
-i.jsxs("span",{className:"min-w-0",children:[i.jsx("strong",{className:"text-emerald-300",children:"✔ Connesse messe in automatico: "}),cf.notes.join(" · ")+". Le connesse ora sono automatiche (+1 alle skill base della classe, a coppie). Se ne avevi già scelta una a mano, togli il +1 in più dalla skill."]}),
+i.jsxs("span",{className:"min-w-0",children:[i.jsx("strong",{className:"text-emerald-300",children:"✔ Connesse messe in automatico: "}),cf.notes.join(" · ")+". Le connesse ora sono automatiche: +1 alle skill base della classe, a coppie."]}),
 canEdit&&i.jsx("button",{type:"button",onClick:()=>d({...o,connFix:{v:1,notes:[]},updatedAt:Date.now()}),className:"shrink-0 px-3 py-1 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold cursor-pointer",children:"Ok"})]})
 }
 // ---- Recupero dei giorni che passano: ferite (½ al giorno, con un contatore: ogni punto intero toglie una ferita) e punti magia ----
