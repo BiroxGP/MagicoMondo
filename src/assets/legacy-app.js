@@ -971,6 +971,8 @@ return{...s,parts,via,ing,total}
 }
 // ---- Armi: tipo (da nome e skill), talenti per tipo di arma, abilità da accendere (Rabbia, Furia) ----
 const MM_WTYPES=[["auto","Automatico"],["botta","Da botta"],["taglio","Spada e simili"],["ascia","Ascia"],["frusta","Catena o frusta"],["lancio","Da lancio"],["balestra","Balestra"],["distanza","Arco o fionda"],["impropria","Arma impropria"],["pugnale","Pugnale (arma leggera)"],["altro","Altra arma"]];
+// Forza minima (StM): il campo «Range / StM» dell'arma può contenere «StM 6» (anche «60 m · StM 3»). Senza quella Forza l'arma non si usa.
+function mmStm(w){const m=/\bst\.?m\b\.?\s*[:=]?\s*(\d+(?:[.,]\d+)?)/i.exec(String(w&&w.type||""));return m?parseFloat(m[1].split(",").join(".")):null}
 function mmWType(w){
 if(!w)return"altro";
 if(w.wtype&&w.wtype!=="auto")return w.wtype;
@@ -2031,13 +2033,15 @@ cri=S({key:w.id+"cri",add:"critici",label:"CRI",base:cc0+wx+ltr.crit+tw.crit,eff
 ownIni=!(selStyle&&w.styleId===selStyle.id)&&(isSpec(w)||mmN(w.ibv)!==0)?iniStat(w.id+"ini","INI",w.ibv):null;
 const rg=mmRanged(w.skill)&&sk!==null,rAt=rg?mmRangedAttr(w.skill):"",rFix=pen+mmN(w.bil),rDcv=rg?mmRangedDcv(o,w.skill):[],rDcvSum=rDcv.reduce((a,x)=>a+x[1],0),
 ocvS=rg?S({key:w.id+"ocv",add:"ocv",label:"Tiro",base:(Number(o.attributes[rAt])||0)+sk+rFix,eff:(Number(eo.attributes[rAt])||0)+sk+skFx+rFix,keys:["ranged"],ing:ing.other,viaText:"Da caratteristica / skill modificate",note:"Tiro diretto: colpisci con un d20 uguale o sotto. OCV non si usa."}):cv("ocv","OCV",mmN(w.ocvBonus)+tw.ocv),
+stmN=mmStm(w),strNow=Number(eo.attributes.STR)||0,stmBad=stmN!==null&&strNow+1e-9<stmN,
 dcvS=rg?S({key:w.id+"dcv",add:"dcv",label:"DCV",base:1+rDcvSum,keys:["dcv"],ing:ing.cv,min:1,detail:rDcv.map(x=>[x[0],"+"+x[1]]),note:"Chi tira a distanza parte da DCV 1: la migliorano talenti, abilità ed effetti, e non scende sotto 1."}):cv("dcv","DCV",mmN(w.dfb)+mmN(w.dcvBonus)+(k==="scudo"?mmCavDef(o).dcv:0)),
-atk=sk===null?null:{ranged:rg,twoHands:mmTwoHands(w),formula:rg?rAt+" "+(Number(eo.attributes[rAt])||0)+" + "+w.skill+" "+(sk+skFx)+(rFix?" "+mmDelta(rFix):"")+(ocvS.total!==(Number(eo.attributes[rAt])||0)+sk+skFx+rFix?" "+mmDelta(ocvS.total-((Number(eo.attributes[rAt])||0)+sk+skFx+rFix))+" effetti/ingombro":""):"",dcv:dcvS.total,id:w.id,kind:k,styleId:w.styleId,dagger:mmWType(w)==="pugnale",name:w.name||w.skill||"",skill:w.skill,ocv:ocvS.total,ocvBase:ocvS.base,critC:cri.total-wx-ltr.crit,critW:wx+tw.crit,critL:ltr.crit,noAim:tw.noAim||0,dmg:dmg.show,letters:ltr,critBad:cBad?cRaw:""};
-return{w,lot,pen,atk,sk:sk===null?null:sk+skFx,cells:[ocvS,dcvS,dmg,cri],ownIni}},
+atk=sk===null||stmBad?null:{ranged:rg,twoHands:mmTwoHands(w),formula:rg?rAt+" "+(Number(eo.attributes[rAt])||0)+" + "+w.skill+" "+(sk+skFx)+(rFix?" "+mmDelta(rFix):"")+(ocvS.total!==(Number(eo.attributes[rAt])||0)+sk+skFx+rFix?" "+mmDelta(ocvS.total-((Number(eo.attributes[rAt])||0)+sk+skFx+rFix))+" effetti/ingombro":""):"",dcv:dcvS.total,id:w.id,kind:k,styleId:w.styleId,dagger:mmWType(w)==="pugnale",name:w.name||w.skill||"",skill:w.skill,ocv:ocvS.total,ocvBase:ocvS.base,critC:cri.total-wx-ltr.crit,critW:wx+tw.crit,critL:ltr.crit,noAim:tw.noAim||0,dmg:dmg.show,letters:ltr,critBad:cBad?cRaw:""};
+return{w,lot,pen,atk,stmN,strNow,stmBad,sk:sk===null?null:sk+skFx,cells:[ocvS,dcvS,dmg,cri],ownIni}},
 cRows=shownRows.map(combat),
 sumRow=r=>i.jsxs("div",{className:"mms-row",children:[
-i.jsxs("div",{style:{fontSize:"12px"},children:[i.jsx("strong",{children:r.w.name||r.w.skill||"Senza nome"}),r.w.skill&&i.jsx("span",{className:"mms-note",children:" · "+r.w.skill+" "+r.sk+(r.pen?" · non posseduta −2":"")})]}),
-i.jsxs("div",{className:"mms-g five",children:[r.cells.map((s,ix)=>tile(s,ix===0&&r.atk?{dice:()=>setRoll({t:"atk",atk:r.atk})}:ix===2&&mmParseDmg(s.show)?{dice:()=>setRoll({t:"dmg",name:r.w.name||r.w.skill||"Arma",formula:String(s.show)})}:{})),r.ownIni&&tile(r.ownIni,{dice:()=>setRoll({t:"ini",cfg:{ini:!0,label:r.w.name||r.w.skill||"",title:"Iniziativa",base:r.ownIni.base,fx:mmR2(r.ownIni.total-r.ownIni.base),fxLabel:mmFxWhy(r.ownIni)}})})]})]},r.w.id),
+i.jsxs("div",{style:{fontSize:"12px"},children:[i.jsx("strong",{children:r.w.name||r.w.skill||"Senza nome"}),r.w.skill&&i.jsx("span",{className:"mms-note",children:" · "+r.w.skill+" "+r.sk+(r.pen?" · non posseduta −2":"")+(r.stmN!==null?" · Forza minima "+mmFmt(r.stmN):"")})]}),
+r.stmBad&&i.jsx("div",{style:{fontSize:"11px",fontWeight:800,color:"#b91c1c",background:"#fef2f2",border:"1px solid #fca5a5",borderRadius:"6px",padding:"4px 7px"},children:"⛔ Serve Forza "+mmFmt(r.stmN)+" e ne hai "+mmFmt(r.strNow)+": quest'arma non si può usare. Se la Forza sale (o la porti con un effetto) torna subito utilizzabile."}),
+i.jsxs("div",{className:"mms-g five",children:[r.cells.map((s,ix)=>tile(s,ix===0&&r.atk?{dice:()=>setRoll({t:"atk",atk:r.atk})}:ix===2&&mmParseDmg(s.show)&&!r.stmBad?{dice:()=>setRoll({t:"dmg",name:r.w.name||r.w.skill||"Arma",formula:String(s.show)})}:{})),r.ownIni&&tile(r.ownIni,{dice:()=>setRoll({t:"ini",cfg:{ini:!0,label:r.w.name||r.w.skill||"",title:"Iniziativa",base:r.ownIni.base,fx:mmR2(r.ownIni.total-r.ownIni.base),fxLabel:mmFxWhy(r.ownIni)}})})]})]},r.w.id),
 // ---- Movimento ----
 moves=[der("mov","Movimento",{ing:ing.other,min:0}),der("salto","Salto",{min:0}),S({key:"solleva",add:"solleva",label:"Sollevare",base:m0.solleva||0,eff:m.solleva||0,keys:["solleva"],min:0}),S({key:"sposta",add:"sposta",label:"Spostare",base:m0.sposta||0,eff:m.sposta||0,keys:["sposta"],min:0})],
 // ---- Magia ----
