@@ -616,6 +616,7 @@ export default function MmTraining({ React, o, onChange, canEdit, room, lib }) {
             <div style={{ fontSize: 13, fontWeight: 800 }}>Conferma la durata di «{target}»</div>
             {daysCtl(true)}
             {now && days >= 1 && <span style={sub}>I giorni si scalano solo quando confermi, a ogni cambio di data.</span>}
+            {days < 1 && <div style={{ fontSize: 12, fontWeight: 800, color: "#b91c1c" }}>⚠ La durata è 0 giorni: scrivi almeno 1 giorno (o tocca ＋, una scorciatoia, oppure «Rimetti il calcolo») e poi premi Avvia.</div>}
             <div style={{ display: "flex", gap: 6 }}>
               <button type="button" disabled={!canStart} onClick={start} style={{ ...btnMain, flex: 1, padding: 9, opacity: canStart ? 1 : 0.5, cursor: canStart ? "pointer" : "default" }}>
                 Avvia ({pts(price)} subito)
