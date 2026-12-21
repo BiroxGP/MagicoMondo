@@ -98,8 +98,8 @@ const RAW = [
   ["Torre Osservatorio", "luogo", 485, 230],
   ["Rovine di Rocca Diamanta", "luogo", 485, 490],
   ["Ziggurat di Opale", "luogo", 632, 462],
-  ["Rovine di Topazia", "luogo", 513, 557],
-  ["Tomba dei Supplizi", "luogo", 551, 740],
+  ["Rovine di Topazia", "dungeon", 513, 557],
+  ["Tomba dei Supplizi", "dungeon", 551, 740],
   ["Palazzo Subacqueo", "luogo", 200, 575],
   ["Rovine di Peristilia", "dungeon", 83, 662],
   ["Grande Tempio della Luna", "luogo", 855, 410],
@@ -108,13 +108,13 @@ const RAW = [
   ["Piccolo Tempio del Sole", "luogo", 455, 757],
   ["Piccolo Tempio della Luna", "luogo", 636, 932],
   ["Rocca dei Sospiri", "luogo", 938, 697],
-  ["Labirinto della Follia", "luogo", 1185, 775],
+  ["Labirinto della Follia", "dungeon", 1185, 775],
   ["Castello Grigiotesco", "luogo", 870, 938],
   ["Gran Cerchio Druidico", "luogo", 378, 968],
-  ["Necropoli delle Radici", "luogo", 262, 1022],
+  ["Necropoli delle Radici", "dungeon", 262, 1022],
   ["Forte Tronco", "luogo", 495, 1052],
   ["Tumuli della Contesa", "luogo", 728, 1058],
-  ["Castello Dimenticato", "luogo", 788, 1108],
+  ["Castello Dimenticato", "dungeon", 788, 1108],
   ["Gran Ghianda", "luogo", 1025, 1050],
   ["Fossa Rossa", "dungeon", 537, 1232],
   ["Castello Fiorito", "luogo", 670, 1302],
@@ -123,9 +123,9 @@ const RAW = [
   ["Passo Ardito", "luogo", 585, 1450],
   ["Locus Amoenus", "luogo", 630, 1442],
   ["Grande Tempio del Sole", "luogo", 382, 1505],
-  ["Rovine del Pantheon", "luogo", 797, 1497],
+  ["Rovine del Pantheon", "dungeon", 797, 1497],
   ["Cascate Purificatrici", "luogo", 1195, 1358],
-  ["Cripta del Visir", "luogo", 1325, 1658],
+  ["Cripta del Visir", "dungeon", 1325, 1658],
   ["Santuario Teurgico", "luogo", 120, 1925],
   ["Tumulo sacra stirpe steppa", "luogo", 1205, 1880],
 
@@ -183,7 +183,9 @@ const INFO = {
   "Passo Ardito": "Il passo scelto dai viaggiatori da Est: il primo villaggio dopo il passo è Blot. Ha preso il sopravvento sul Passo Pacato.",
   "Passo Pacato": "Il Passo Ardito ha preso il sopravvento su questo passo.",
   "Alitana": "Città del Principato di Cuori. Blot, che si arricchisce, sogna di staccarsene (e magari di lasciare il Principato per Latislanta).",
-  "Fossa Rossa": "Il dungeon considerato l'accesso «ufficiale» al Subinferno, con tanto di Portone Satanico (si sapeva già dal Feudo di Cuori). Per le leggende ogni vulcano è un potenziale accesso al Suprinferno, da cui si può discendere al Subinferno.",
+  "Fossa Rossa": "Il dungeon considerato l'accesso «ufficiale» al Subinferno, con tanto di Portone Satanico (si sapeva già dal Feudo di Cuori). Per le leggende ogni vulcano è un potenziale accesso al Suprinferno, da cui si può discendere al Subinferno. Dungeons Advisor: la valutazione è generica, perché il Suprinferno è sconfinato; tesori e ricompense ce ne sono, ma è enorme, i demoni sono in numero incalcolabile e tutto dipende da dove ci si dirige.",
+  "Rovine di Topazia": "Dungeons Advisor: oltre al dungeon va considerata la pericolosità dell'area attorno, la wasteland dove si trovano i Manieri dei Re del Calendario.",
+  "Castello Dimenticato": "È dimenticato. Ma per Dungeons Advisor c'è un motivo per cui lo è, ed è importante per la storia; le stelle valutano il dungeon in sé.",
   "Rovine di Peristilia": "Un tempo la più grande e colta città del mondo, più grande di Rovovovia e più colta di Latislanta. Forse per l'ira di antichi dèi dimenticati fu divorata dalle acque. Le rovine fanno parte a ogni effetto del Principato di Meduse e sono abitate, ma sono un luogo decaduto e periglioso (in mappa col quadratino bianco dei dungeon, non quello nero delle città). Il Principato di Meduse è considerato la remota eco della sua civiltà, tra i più avanzati in magia dei Sei Grandi Feudi: si sospetta per conoscenze segrete risalenti a Peristilia. La sovrana è eccentrica, imprevedibile, grande esperta di arti magiche, e sorella maggiore della Duchessa di Funghi.",
   "Porto del Ferro": "Isola contesa. La Principessa di Meduse la rivendica: le antiche vestigia, per stile e simboli, appartenevano alla civiltà di Peristilia, di cui si ritiene erede. Ma geograficamente sta nel Ducato di Funghi e ha rilievo strategico per le rotte sud-nord e per le miniere: la Duchessa di Funghi se la tiene stretta. Tra i due feudi c'è tensione.",
   "Micelia": "Città-porto, di mare e di terra, paradiso (o inferno) dei gladiatori: 9 arene scavate a gradoni nella terra viva attorno al Pozzo Centrale. Su quei baratri di urla e sangue si erge un nome che terrorizza anche i veterani: Golgota Viola, il turbine massacratore di Henega.",
@@ -227,6 +229,18 @@ const ST = "/images/stemmi/";
 const STEMMA_TRISTO = [ST + "tristo_signore.jpg", "Stemma del Tristo Signore: calderone che fuma su un lastricato, sotto un cielo con luna, sole e stelle"];
 const STEMMA_APRILE = [ST + "re_aprile.jpg", "Stemma di Andrij, Re di Aprile: un grappolo di glicine dal ramo spezzato che gocciola sangue"];
 const STEMMA_FEBBRAIO = [ST + "re_febbraio.jpg", "Stemma del Re di Febbraio: maschera da carnevale con una candela accesa e nastri"];
+// stelle di serie dei luoghi dungeon (difficoltà d, ricompensa r); quelle messe dal master sul sito vincono
+export const STARS = {
+  "Rovine del Pantheon": { d: 5, r: 5 },
+  "Cripta del Visir": { d: 4, r: 4 },
+  "Necropoli delle Radici": { d: 4, r: 3 },
+  "Castello Dimenticato": { d: 3, r: 3 },
+  "Tomba dei Supplizi": { d: 5, r: 3 },
+  "Labirinto della Follia": { d: 5, r: 4 },
+  "Rovine di Topazia": { d: 4, r: 5 },
+  "Rovine di Peristilia": { d: 4, r: 3 },
+  "Fossa Rossa": { d: 5, r: 2 },
+};
 export const LORE_IMG = {
   "Gli stemmi del Tristo Signore e dei Re": [STEMMA_TRISTO, STEMMA_FEBBRAIO, STEMMA_APRILE],
 };

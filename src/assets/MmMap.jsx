@@ -4,7 +4,7 @@
 // Mappa del Magico Mondo: zoom e trascinamento, «Siamo qui», punti condivisi (li mette il master)
 // e note personali (restano su questo dispositivo). Le coordinate sono da 0 a 1 sull'immagine.
 
-import { PLACES, PLACE_TYPES, defaultGeneral, searchPlaces, kmBetween, fmtKm, iconOf, ROUTE, ROUTE_KM, LORE_IMG, PLACE_IMG } from "./mapPlaces.js";
+import { PLACES, PLACE_TYPES, defaultGeneral, searchPlaces, kmBetween, fmtKm, iconOf, ROUTE, ROUTE_KM, LORE_IMG, PLACE_IMG, STARS } from "./mapPlaces.js";
 
 // React e i suoi elementi arrivano dal programma principale (una seconda copia di React non funzionerebbe).
 let ReactRef = null;
@@ -307,7 +307,7 @@ export default function MmMapPage({ api, room, React }) {
   // tipo dei luoghi: quello cambiato dal master vince su quello di serie
   const typesOv = (map.lore && map.lore.types) || {};
   const starsOv = (map.lore && map.lore.stars) || {};
-  const starsOf = (n) => starsOv[n] || { d: 0, r: 0 };
+  const starsOf = (n) => starsOv[n] || STARS[n] || { d: 0, r: 0 };
   const places = PLACES.map((p) => (p.n in typesOv ? { ...p, t: typesOv[p.n] } : p));
   const focus = focusRaw ? places.find((p) => p.n === focusRaw.n) || focusRaw : null;
   const found = searchPlaces(pq, ptype, loreOf, places);

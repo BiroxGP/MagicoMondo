@@ -301,6 +301,18 @@ const SEED_POINTS = [
     size: 30,
     stato: 'aperta',
   },
+  {
+    // passaggio sotterraneo della missione della Gilda, a metà strada tra Chiorgia e Latislanta
+    id: 'd_passaggio',
+    x: 0.15,
+    y: 0.7925,
+    label: 'Passaggio sotterraneo (chiuso)',
+    note: 'Passaggio sotterraneo chiuso tra Chiorgia e Latislanta: vedi la missione della Gilda.',
+    color: '#f59e0b',
+    stato: 'ripulito',
+    diff: 3,
+    rew: 1,
+  },
 ];
 // Correzioni ai punti di serie già entrati nella mappa ufficiale: si applicano una volta e solo se il master non li ha toccati
 const SEED_FIXES = [
