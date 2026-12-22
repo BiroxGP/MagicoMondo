@@ -155,7 +155,7 @@ export default function MmTraining({ React, o, onChange, canEdit, room, lib }) {
   const [f, setF] = useState({ kind: "skill", pick: "", text: "", cost: 1, days: 10, note: "", helps: [] });
   const [daysManual, setDaysManual] = useState(false); // la durata è stata scritta a mano: non si ricalcola più da sola
   const [help, setHelp] = useState(false);
-  const [ask, setAsk] = useState(false); // dopo «Inizia» si chiede quanti giorni dura
+  const [started, setStarted] = useState(""); // conferma scritta sotto il pulsante dopo «Inizia»
   const [showDone, setShowDone] = useState(false);
   const L = useRef(o);
   L.current = o;
@@ -265,18 +265,20 @@ export default function MmTraining({ React, o, onChange, canEdit, room, lib }) {
   useEffect(() => { setDaysManual(false); }, [f.pick, f.kind]);
   const canStartBase = canEdit && !!now && !!target && funds && (!pick || !pick.bad || isMagic);
   const canStart = canStartBase && days >= 1;
+  // Perché il pulsante è spento (scritto sotto, dove si preme).
+  const why = canStart ? "" : !canEdit ? "Sblocca la scheda con la password del PG (in cima alla pagina)." : !now ? "Il master deve ancora impostare la data di gioco." : !target ? (f.kind === "text" ? "Scrivi cosa vuoi addestrare." : "Scegli dal menu cosa vuoi addestrare.") : !funds ? "Punti insufficienti." : pick && pick.bad && !isMagic ? pick.label : days < 1 ? "La durata è 0 giorni: scrivi almeno 1 giorno." : "";
   const magicName = (k) => (k === "advancementPointsMagicFlux" ? "Flusso" : k === "advancementPointsMagicEssence" ? "Essenza" : "");
 
   // Giorni di durata: di partenza 30, ma si cambiano a piacere (scorciatoie o numero scritto a mano).
   const setDays = (v) => { setDaysManual(true); setF((x) => ({ ...x, days: v })); };
   const edited = daysManual && days !== autoDays;
-  const daysCtl = (big) => (
-    <div className="mmdaysbox" style={{ border: "2px solid " + (edited ? "#0d9488" : "#f59e0b"), background: edited ? "#f0fdfa" : "#fffbeb", borderRadius: 10, padding: big ? "10px 12px" : "8px 10px", display: "grid", gap: 6 }}>
+  const daysCtl = () => (
+    <div className="mmdaysbox" style={{ border: "2px solid " + (edited ? "#0d9488" : "#f59e0b"), background: edited ? "#f0fdfa" : "#fffbeb", borderRadius: 10, padding: "8px 10px", display: "grid", gap: 6 }}>
       <style>{".mmdays input{width:100%;box-sizing:border-box;text-align:center;font-weight:800;font-size:18px;border:2px solid #0d9488;border-radius:8px;background:#fff;color:#0f172a;padding:4px 2px}"}</style>
-      <div style={{ fontSize: big ? 14 : 12, fontWeight: 800 }}>⏳ Durata: quanti giorni di gioco?</div>
+      <div style={{ fontSize: 12, fontWeight: 800 }}>⏳ Durata: quanti giorni di gioco?</div>
       <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
         <button type="button" style={{ ...btn, padding: "6px 11px", fontSize: 15 }} onClick={() => setDays(Math.max(1, days - 1))} aria-label="Un giorno in meno">−</button>
-        <span className="mmdays" style={{ width: big ? 90 : 76 }}>
+        <span className="mmdays" style={{ width: 76 }}>
           <MmDecimal decimals={0} value={Number(f.days) || 0} onChange={(v) => setDays(v)} className="" title="Giorni di gioco necessari (modificabile)" />
         </span>
         <button type="button" style={{ ...btn, padding: "6px 11px", fontSize: 15 }} onClick={() => setDays(days + 1)} aria-label="Un giorno in più">＋</button>
@@ -332,7 +334,7 @@ export default function MmTraining({ React, o, onChange, canEdit, room, lib }) {
     onChange({ ...o, ...patch, trainings: [...list, t], updatedAt: Date.now() });
     setF({ ...f, pick: "", text: "", note: "", days: 10, helps: [] });
     setDaysManual(false);
-    setAsk(false);
+    setStarted("✔ Addestramento avviato: «" + t.name + "», " + days + (days === 1 ? " giorno" : " giorni") + ". Lo trovi qui sopra, in «In corso».");
     setMsg("");
   };
   const cancel = (t) => {
@@ -420,7 +422,7 @@ export default function MmTraining({ React, o, onChange, canEdit, room, lib }) {
             </ul>
           </div>
           <div>
-            <strong>Come si avvia</strong>: scegli cosa, aggiungi una nota se vuoi (maestro, luogo) e premi «Inizia l'addestramento». Prima di avviare vedi quanti giorni di gioco servono: 10 a punto speso (meno se hai qualcosa che li abbassa: nella scheda dei poteri e degli effetti c'è «Tempo di addestramento»). Li puoi sempre cambiare (numero, − e ＋, o le scorciatoie 7, 15, 30, 60, 90) e rimettere il calcolo. Premi «Avvia»: i punti si tolgono subito.
+            <strong>Come si avvia</strong>: scegli cosa, aggiungi una nota se vuoi (maestro, luogo) e premi «Inizia l'addestramento»: parte subito e i punti si tolgono. Sopra il pulsante vedi quanti giorni di gioco servono: 10 a punto speso (meno se hai qualcosa che li abbassa: nella scheda dei poteri e degli effetti c'è «Tempo di addestramento»). Li puoi sempre cambiare (numero, − e ＋, o le scorciatoie 7, 15, 30, 60, 90) e rimettere il calcolo. Se hai sbagliato, «Annulla e riprendi i punti».
           </div>
           <div>
             <strong>Recupero e assistenza</strong>: il master scrive la data con «recupero pieno», «mezzo recupero» o «nessun recupero». I giorni utili all'addestramento sono interi, la metà o zero di conseguenza. Se in quei giorni assistevi un altro PG (riquadro «Assisti un altro PG») non ti addestri: zero giorni, e lui recupera ½ ferita in più al giorno.
@@ -565,11 +567,11 @@ export default function MmTraining({ React, o, onChange, canEdit, room, lib }) {
       {/* nuovo */}
       <div style={{ border: "2px solid #f59e0b", background: "#fef3c7", borderRadius: 10, padding: 10, display: "grid", gap: 8 }}>
         <div style={{ fontSize: 12, fontWeight: 800 }}>Nuovo addestramento</div>
-        <select value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value, pick: "", text: "", cost: e.target.value === "spell" ? "" : 1 })} style={field}>
+        <select value={f.kind} onChange={(e) => { setStarted(""); setF({ ...f, kind: e.target.value, pick: "", text: "", cost: e.target.value === "spell" ? "" : 1 }); }} style={field}>
           {KINDS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
         </select>
         {f.kind !== "text" && (
-          <select value={f.pick} onChange={(e) => setF({ ...f, pick: e.target.value, cost: f.kind === "spell" ? "" : f.cost })} style={field}>
+          <select value={f.pick} onChange={(e) => { setStarted(""); setF({ ...f, pick: e.target.value, cost: f.kind === "spell" ? "" : f.cost }); }} style={field}>
             <option value="">{f.kind === "skill" ? "— scegli la skill —" : f.kind === "talent" ? "— scegli il talent —" : "— scegli la lista e lo scaglione —"}</option>
             {opts.map((g) =>
               g.group ? (
@@ -604,26 +606,14 @@ export default function MmTraining({ React, o, onChange, canEdit, room, lib }) {
           {isMagic && magicKey ? " · magici" + (magicName(magicKey) ? " " + magicName(magicKey) : "") + ": " + fmt(haveMagic) : isMagic ? " · magici: " + fmt((Number(o.advancementPointsMagic) || 0) + (Number(o.advancementPointsMagicFlux) || 0) + (Number(o.advancementPointsMagicEssence) || 0)) : ""}
           {!funds && target ? " — punti insufficienti" : ""}
         </div>
-        {!now && <div style={{ fontSize: 11, fontWeight: 700, color: "#b91c1c" }}>Il master deve ancora impostare la data di gioco: senza non si possono contare i giorni.</div>}
-        {!canEdit && <div style={sub}>Per avviare un addestramento serve poter modificare la scheda.</div>}
-        {(!ask || !canStartBase) && daysCtl(false)}
-        {!ask || !canStartBase ? (
-          <button type="button" disabled={!canStartBase} onClick={() => setAsk(true)} style={{ ...btnMain, padding: 9, opacity: canStartBase ? 1 : 0.5, cursor: canStartBase ? "pointer" : "default" }}>
-            Inizia l'addestramento
-          </button>
+        {daysCtl()}
+        <button type="button" disabled={!canStart} onClick={start} style={{ ...btnMain, padding: 9, opacity: canStart ? 1 : 0.5, cursor: canStart ? "pointer" : "default" }}>
+          Inizia l'addestramento{canStart ? " (" + (isMagic ? fmt(price) + " P.Av. magici" : pts(price)) + " · " + days + (days === 1 ? " giorno)" : " giorni)") : ""}
+        </button>
+        {started && !target ? (
+          <div role="status" style={{ background: "#ecfdf5", border: "2px solid #10b981", color: "#065f46", borderRadius: 10, padding: "8px 10px", fontSize: 12, fontWeight: 800 }}>{started}</div>
         ) : (
-          <div style={{ border: "2px solid #b45309", background: "#fff", borderRadius: 10, padding: 10, display: "grid", gap: 8 }}>
-            <div style={{ fontSize: 13, fontWeight: 800 }}>Conferma la durata di «{target}»</div>
-            {daysCtl(true)}
-            {now && days >= 1 && <span style={sub}>I giorni si scalano solo quando confermi, a ogni cambio di data.</span>}
-            {days < 1 && <div style={{ fontSize: 12, fontWeight: 800, color: "#b91c1c" }}>⚠ La durata è 0 giorni: scrivi almeno 1 giorno (o tocca ＋, una scorciatoia, oppure «Rimetti il calcolo») e poi premi Avvia.</div>}
-            <div style={{ display: "flex", gap: 6 }}>
-              <button type="button" disabled={!canStart} onClick={start} style={{ ...btnMain, flex: 1, padding: 9, opacity: canStart ? 1 : 0.5, cursor: canStart ? "pointer" : "default" }}>
-                Avvia ({pts(price)} subito)
-              </button>
-              <button type="button" onClick={() => setAsk(false)} style={btn}>Annulla</button>
-            </div>
-          </div>
+          why && <div style={{ fontSize: 12, fontWeight: 700, color: "#b91c1c" }}>{why}</div>
         )}
       </div>
 
