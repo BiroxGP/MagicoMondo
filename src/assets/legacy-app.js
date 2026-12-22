@@ -2855,19 +2855,31 @@ canEdit&&i.jsx("button",{type:"button",onClick:()=>d({...o,gradeFix:{v:1,notes:[
 }
 // Ricontrollo una tantum (connesse automatiche): chi è già di livello 2 o più riceve le connesse dovute (+1 alle skill base della classe, a coppie), una volta sola.
 // connDone ricorda fino a che livello le connesse sono già state date, così il passaggio di livello non le ridà.
+// Ricontrollo una tantum (v2): ai PG già di livello 2 o più spetta un solo +1, sulla prima skill base della classe.
+// Chi aveva avuto il primo ricontrollo (v1: +1 a coppie, una per connessa) si tiene quello sulla prima skill e perde gli altri.
 function mmConnFixPlan(o){
-const cls=mmClsOf(o,"p"),lv=Math.min(10,Math.max(mmGranted(o),mmLvlOf(o,"p"))),n=mmConnNo(lv);
-let sk=o.skills||[];const notes=[];
-for(let k=1;k<=n;k++){const r=mmConnAdd(sk,cls||{},mmConnNames(cls,k));sk=r.skills;if(r.notes.length)notes.push("Connessa "+k+": "+r.notes.join(", "))}
-return{skills:sk,notes,connDone:{p:lv,...(mmIsDual(o)?{s:Math.min(10,mmLvlOf(o,"s"))}:{})}}
+const cls=mmClsOf(o,"p")||{},cf=o.connFix,done=o.connDone,had=!!(done&&done.p!=null),lv=Math.min(10,Math.max(mmGranted(o),mmLvlOf(o,"p"))),first=mmConnNames(cls,1)[0],
+connDone=had?done:{p:lv,...(mmIsDual(o)?{s:Math.min(10,mmLvlOf(o,"s"))}:{})};
+let sk=[...(o.skills||[])];const notes=[];
+if(!cf){
+if(!had&&mmConnNo(lv)&&first){const r=mmConnAdd(sk,cls,[first]);sk=r.skills;notes.push(...r.notes)}
+return{skills:sk,notes,connDone,undo:!1}
+}
+const times=cf.notes&&cf.notes.length?cf.notes.length:mmConnNo((done&&done.p)||0),extra=[];
+for(let k=1;k<=times;k++)extra.push(...mmConnNames(cls,k).filter(n=>n!==first));
+for(const n of extra){let k=sk.findIndex(z=>z.name===n);if(k<0){const m=sk.map((z,j)=>Sn(n,z.name)?j:-1).filter(j=>j>=0);if(m.length===1)k=m[0]}
+if(k<0)continue;const z=sk[k],v=z.value||0,b=(cls.baseSkills||{})[n]||0,bc=z.baseClassValue;
+if((bc!==void 0?bc:v)<=b)continue;
+sk[k]={...z,value:v-1,...(bc!==void 0?{baseClassValue:bc-1}:{})};notes.push(n+" "+v+" → "+(v-1))}
+return{skills:sk,notes,connDone,undo:!0}
 }
 function MmConnFix({o,d,canEdit}){
-const cf=o.connFix,run=canEdit&&!(cf&&cf.v>=1),L=Se.useRef(o);L.current=o;
-Se.useEffect(()=>{if(!run)return;const t=setTimeout(()=>{const c=L.current;if(c.connFix&&c.connFix.v>=1)return;if(c.connDone&&c.connDone.p!=null){d({...c,connFix:{v:1,notes:[]},updatedAt:Date.now()});return}const p=mmConnFixPlan(c);d({...c,...(p.notes.length?{skills:p.skills}:{}),connDone:p.connDone,connFix:{v:1,notes:p.notes},updatedAt:Date.now()})},700);return()=>clearTimeout(t)},[run]);
-if(!cf||!cf.notes||!cf.notes.length)return null;
+const cf=o.connFix,run=canEdit&&!(cf&&cf.v>=2),L=Se.useRef(o);L.current=o;
+Se.useEffect(()=>{if(!run)return;const t=setTimeout(()=>{const c=L.current;if(c.connFix&&c.connFix.v>=2)return;const p=mmConnFixPlan(c);d({...c,...(p.notes.length?{skills:p.skills}:{}),connDone:p.connDone,connFix:{v:2,notes:p.notes,undo:p.undo},updatedAt:Date.now()})},700);return()=>clearTimeout(t)},[run]);
+if(!cf||!(cf.v>=2)||!cf.notes||!cf.notes.length)return null;
 return i.jsxs("div",{className:"bg-emerald-950/40 border border-emerald-500/50 rounded-2xl p-3 text-xs text-emerald-100 flex flex-wrap items-start justify-between gap-2",children:[
-i.jsxs("span",{className:"min-w-0",children:[i.jsx("strong",{className:"text-emerald-300",children:"✔ Connesse messe in automatico: "}),cf.notes.join(" · ")+". Le connesse ora sono automatiche: +1 alle skill base della classe, a coppie."]}),
-canEdit&&i.jsx("button",{type:"button",onClick:()=>d({...o,connFix:{v:1,notes:[]},updatedAt:Date.now()}),className:"shrink-0 px-3 py-1 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold cursor-pointer",children:"Ok"})]})
+i.jsxs("span",{className:"min-w-0",children:[i.jsx("strong",{className:"text-emerald-300",children:cf.undo?"✔ Connessa corretta, tolto il +1 in più: ":"✔ Connessa messa in automatico: "}),cf.notes.join(" · ")+(cf.undo?". Resta il +1 sulla prima skill base della classe.":". È un +1 alla prima skill base della classe.")]}),
+canEdit&&i.jsx("button",{type:"button",onClick:()=>d({...o,connFix:{v:2,notes:[]},updatedAt:Date.now()}),className:"shrink-0 px-3 py-1 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold cursor-pointer",children:"Ok"})]})
 }
 // ---- Recupero dei giorni che passano: ferite (½ al giorno, con un contatore: ogni punto intero toglie una ferita) e punti magia ----
 // Il master scrive il recupero vicino alla data («recupero pieno», «mezzo recupero», «nessun recupero»); se non scrive niente vale pieno.
