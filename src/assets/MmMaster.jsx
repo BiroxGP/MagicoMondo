@@ -274,7 +274,7 @@ export default function MmMaster({ React, room, lib, onGo, onOpenPg }) {
     setHMsg("");
   };
   const sendHit = () => {
-    const prot = hit.items.length ? hit.items.map((x) => x.name + " " + x.vp).join(", ") : "nessuna protezione";
+    const prot = hit.items.length ? hit.items.map((x) => x.name + " " + x.vp + (x.ap ? " (annulla AP)" : "")).join(", ") : "nessuna protezione";
     const content = "🎲 Il master colpisce **" + hit.pg.name + "**\n3d6 **" + hit.dice.join(" + ") + " = " + hit.sum + "** → **" + hit.name + "** · VP **" + hit.vp + "** (" + prot + ")" + (hit.isHead ? " · colpo alla testa: danni raddoppiati" : "");
     setHMsg("Invio a Discord…");
     lib.send({ username: "Master", content }).then((r) => alive.current && setHMsg(r.ok ? "Mandato su Discord ✓" : r.reason || "Non inviato a Discord."));
@@ -367,6 +367,7 @@ export default function MmMaster({ React, room, lib, onGo, onOpenPg }) {
               <div style={{ fontSize: 22, fontWeight: 900, color: "#fcd34d" }}>{hit.name}</div>
               <div style={{ fontSize: 15, fontWeight: 800 }}>VP nella zona: {hit.vp}</div>
               <div style={sub}>{hit.items.length ? hit.items.map((x) => x.name + " " + x.vp).join(", ") : "Nessuna protezione"}</div>
+              {hit.items.some((x) => x.ap) && <div style={{ fontSize: 13, fontWeight: 800, color: "#93c5fd" }}>🛡 Annulla AP: il danno perforante non vale ({hit.items.filter((x) => x.ap).map((x) => x.name).join(", ")}).</div>}
               {hit.isHead && <div style={{ fontSize: 12, fontWeight: 700, color: "#fca5a5" }}>Colpo alla testa: danni raddoppiati (salvo la % testa del PG).</div>}
               <div style={{ display: "flex", gap: 6, justifyContent: "center", alignItems: "center", flexWrap: "wrap" }}>
                 <button type="button" style={btn} onClick={sendHit}>📣 Manda su Discord</button>

@@ -538,6 +538,11 @@ function cleanItem(src) {
               enc: text(String(ps.enc === undefined || ps.enc === null ? '' : ps.enc), 8).replace(/[^0-9.,]/g, ''),
               pct: text(String(ps.pct === undefined || ps.pct === null ? '' : ps.pct), 8).replace(/[^0-9.,]/g, ''),
               locs: (Array.isArray(ps.locs) ? ps.locs : []).slice(0, 20).map((l) => text(String(l), 40)).filter(Boolean),
+              // extra degli artefatti: annulla AP, anima per indossarla, slot usabile, promemoria per gli spell di Flusso
+              ...(ps.ap === true ? { ap: true } : {}),
+              ...(num(ps.soul, 0, 10, 0) > 0 ? { soul: Math.round(num(ps.soul, 0, 10, 0)) } : {}),
+              ...(text(ps.slot, 80).trim() ? { slot: text(ps.slot, 80).trim(), ...(ps.slotUsed === true ? { slotUsed: true } : {}) } : {}),
+              ...(text(ps.flusso, 200).trim() ? { flusso: text(ps.flusso, 200).trim() } : {}),
             };
           })()
         : null,
