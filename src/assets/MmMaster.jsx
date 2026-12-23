@@ -343,7 +343,7 @@ export default function MmMaster({ React, room, lib, onGo, onOpenPg }) {
                 ))}
                 {s.pm && <div style={{ fontSize: 12, fontWeight: 700, color: "#c4b5fd" }}>✨ PM: {s.pm.map((m) => m.r + (m.c ? " (" + m.c + ")" : "") + " " + m.v + "/" + m.m).join(" · ")}</div>}
                 {s.acc > 0 && s.label && <div style={sub}>🩹 contatore guarigione {String(Math.round(s.acc * 100) / 100).replace(".", ",")} su 1</div>}
-                {(s.corruption > 0 || (s.soul !== undefined && s.soul !== 10)) && <div style={sub}>{s.corruption > 0 ? "Corruzione " + s.corruption : ""}{s.corruption > 0 && s.soul !== undefined && s.soul !== 10 ? " · " : ""}{s.soul !== undefined && s.soul !== 10 ? "Anima " + s.soul + "/10" : ""}</div>}
+                {(s.corruption > 0 || (s.soul !== undefined && s.soul !== 10)) && <div style={sub}>{s.corruption > 0 ? "Corruzione " + s.corruption : ""}{s.corruption > 0 && s.soul !== undefined && s.soul !== 10 ? " · " : ""}{s.soul !== undefined && s.soul !== 10 ? "Anima " + s.soul + (Number(s.soul) > 10 ? "" : "/10") : ""}</div>}
               </div>
             ))}
           </div>
