@@ -381,11 +381,21 @@ const ROUTE_RAW = [
     ["Subito dopo", "Senty lancia «Presenze» (successo critico e 3 raise) e individua qualcuno che nel subbuglio si allontana in modo troppo «non sospetto»: poco più di trenta metri in linea d'aria, qualche stanza più in là, al piano di sopra."],
   ]],
 ];
+// Tratti fatti in nave: punti di passaggio (pixel) per arrivare alla tappa con quell'indice, al largo della costa.
+const SEA_LEGS = {
+  // da Chiorgia al Piccolo Tempio del Sole sul «Tifone»
+  10: [[170, 1495], [135, 1420], [140, 1300], [125, 1175], [135, 1060], [145, 940], [165, 855], [205, 805], [295, 785], [390, 778]],
+};
 export const ROUTE = ROUTE_RAW.map(([n, when, ev], i) => {
   const p = PLACES.find((q) => q.n === n);
-  return { i, n, when, ev, x: p ? p.x : 0, y: p ? p.y : 0 };
+  const sea = (SEA_LEGS[i] || []).map(([x, y]) => ({ x: x / 1415, y: y / 2000 }));
+  return { i, n, when, ev, sea, x: p ? p.x : 0, y: p ? p.y : 0 };
 });
-export const ROUTE_KM = ROUTE.reduce((a, s, i) => (i ? a + kmBetween(ROUTE[i - 1], s) : 0), 0);
+export const ROUTE_KM = ROUTE.reduce((a, s, i) => {
+  if (!i) return 0;
+  const path = [ROUTE[i - 1], ...s.sea, s];
+  return path.reduce((t, q, k) => (k ? t + kmBetween(path[k - 1], q) : t), a);
+}, 0);
 
 export function searchPlaces(q, type, loreOf, list) {
   const all = list || PLACES;

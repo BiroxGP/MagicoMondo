@@ -830,16 +830,20 @@ export default function MmMapPage({ api, room, React }) {
                 seen[s.n] = c + 1;
                 return { ...s, sx: view.x + s.x * nat.w * view.k + c * 20, sy: view.y + s.y * nat.h * view.k - c * 16 };
               });
-              const pts = sp.map((p) => p.sx + "," + p.sy).join(" ");
+              // ogni tratto è un percorso: dritto a piedi, lungo i punti al largo se fatto in nave
+              const legs = sp.slice(1).map((p, i) => [sp[i], ...p.sea.map((q) => ({ sx: view.x + q.x * nat.w * view.k, sy: view.y + q.y * nat.h * view.k })), p]);
+              const line = (path) => path.map((p) => p.sx + "," + p.sy).join(" ");
+              const pts = legs.length ? line([sp[0], ...legs.flatMap((l) => l.slice(1))]) : "";
               return (
                 <g>
                   <polyline points={pts} fill="none" stroke="#fff" strokeWidth="7" strokeLinecap="round" strokeLinejoin="round" opacity="0.9" />
                   <polyline points={pts} fill="none" stroke="#0d9488" strokeWidth="3.5" strokeDasharray="10 6" strokeLinecap="round" strokeLinejoin="round" />
-                  {sp.map((p, i) => i === 0 ? null : (() => {
+                  {legs.map((l, i) => l.length > 2 && <polyline key={"m" + i} points={line(l)} fill="none" stroke="#1d4ed8" strokeWidth="3.5" strokeDasharray="10 6" strokeLinecap="round" strokeLinejoin="round" />)}
+                  {legs.map((l, i) => {
                     // freccia a metà di ogni tratto: dove si andava
-                    const a = sp[i - 1], mx = (a.sx + p.sx) / 2, my = (a.sy + p.sy) / 2, ang = (Math.atan2(p.sy - a.sy, p.sx - a.sx) * 180) / Math.PI;
-                    return <polygon key={"a" + i} points="-6,-5 6,0 -6,5" fill="#0f766e" stroke="#fff" strokeWidth="1.5" transform={"translate(" + mx + "," + my + ") rotate(" + ang + ")"} />;
-                  })())}
+                    const k = Math.floor((l.length - 1) / 2), a = l[k], p = l[k + 1], mx = (a.sx + p.sx) / 2, my = (a.sy + p.sy) / 2, ang = (Math.atan2(p.sy - a.sy, p.sx - a.sx) * 180) / Math.PI;
+                    return <polygon key={"a" + i} points="-6,-5 6,0 -6,5" fill={l.length > 2 ? "#1d4ed8" : "#0f766e"} stroke="#fff" strokeWidth="1.5" transform={"translate(" + mx + "," + my + ") rotate(" + ang + ")"} />;
+                  })}
                   {sp.map((p, i) => {
                     const last = i === sp.length - 1, on = routeSel === i;
                     return (
@@ -859,10 +863,10 @@ export default function MmMapPage({ api, room, React }) {
           <div data-ui="1" style={{ position: "absolute", zIndex: 25, background: "rgba(15,23,42,.97)", border: "1px solid #0d9488", borderRadius: 10, padding: 8, display: "flex", flexDirection: "column", gap: 6, color: "#e2e8f0", fontSize: 12, ...(narrow ? { left: 8, right: 8, bottom: 8, maxHeight: "48%" } : { top: 8, right: 8, bottom: 8, width: 310, maxWidth: "46%" }) }}>
             <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
               <strong style={{ color: "#5eead4" }}>🥾 Percorso del gruppo</strong>
-              <span style={{ marginLeft: "auto", color: "#94a3b8", fontSize: 11 }}>{ROUTE.length} tappe · circa {Math.round(ROUTE_KM).toLocaleString("it-IT")} km in linea d'aria</span>
+              <span style={{ marginLeft: "auto", color: "#94a3b8", fontSize: 11 }}>{ROUTE.length} tappe · circa {Math.round(ROUTE_KM).toLocaleString("it-IT")} km indicativi</span>
               <button type="button" style={{ ...btn, padding: "2px 8px" }} onClick={() => setRouteLeg(false)} aria-label="Chiudi la legenda (la linea resta)">✕</button>
             </div>
-            <div style={{ fontSize: 11, color: "#94a3b8" }}>Cronologia di gioco (anni 250-251): la linea è indicativa, non la strada vera. Tocca una tappa per vederla sulla mappa.</div>
+            <div style={{ fontSize: 11, color: "#94a3b8" }}>Cronologia di gioco (anni 250-251): la linea è indicativa, non la strada vera (in blu i tratti in nave). Tocca una tappa per vederla sulla mappa.</div>
             <div style={{ flex: 1, overflowY: "auto", minHeight: 0, display: "flex", flexDirection: "column", gap: 6 }}>
               {ROUTE.map((s, i) => (
                 <div key={i} onClick={() => { setRouteSel(i); flyTo(s, 2.2); }} style={{ cursor: "pointer", border: "1px solid " + (routeSel === i ? "#f59e0b" : "#334155"), background: routeSel === i ? "rgba(245,158,11,.12)" : "rgba(30,41,59,.7)", borderRadius: 8, padding: "5px 7px" }}>
@@ -872,6 +876,7 @@ export default function MmMapPage({ api, room, React }) {
                     {i === ROUTE.length - 1 && <span style={{ color: "#fca5a5", fontWeight: 800 }}>· siamo qui</span>}
                   </div>
                   <div style={{ color: "#5eead4", fontSize: 11, margin: "2px 0 3px 26px" }}>{s.when}</div>
+                  {s.sea.length > 0 && <div style={{ color: "#93c5fd", fontSize: 11, fontWeight: 800, margin: "0 0 3px 26px" }}>⛵ Arrivati in nave da {ROUTE[i - 1].n}</div>}
                   <div style={{ margin: "0 0 0 26px", display: "flex", flexDirection: "column", gap: 3 }}>
                     {s.ev.map(([d, t], k) => (
                       <div key={k} style={{ lineHeight: 1.35 }}>
