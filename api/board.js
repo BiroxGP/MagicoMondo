@@ -26,6 +26,7 @@ const roomKeys = (prefix) => ({
   LIVE: prefix + 'board_live',
   LOCK: prefix + 'board_lock',
   NPC: prefix + 'board_npcs',
+  NPCSHEET: prefix + 'npc_sheets',
   CHEST: prefix + 'chest',
   MAP: prefix + 'map',
   DATE: prefix + 'date',
@@ -36,7 +37,8 @@ const ROOMS = { official: roomKeys('mm:'), prova: roomKeys('mm:prova_') };
 const roomCtx = new AsyncLocalStorage();
 const K = () => roomCtx.getStore() || ROOMS.official;
 const MAX_BOARDS = 20;
-const MAX_NPCS = 60;
+const MAX_NPCS = 150;
+const MAX_SHEET_CHARS = 90_000;
 const MAX_IMG_CHARS = 3_400_000;
 const MAX_STATE_CHARS = 600_000;
 const JPEG_PREFIX = 'data:image/jpeg;base64,';
@@ -98,6 +100,8 @@ function cleanTokens(list) {
     };
     if (tk.pgId) out.pgId = text(tk.pgId, 60);
     if (typeof tk.npcId === 'string' && /^npc_[a-f0-9]{6,20}$/.test(tk.npcId)) out.npcId = tk.npcId;
+    // scheda NPC agganciata dalla lavagna: a differenza di npcId non fa vedere la pedina attraverso la nebbia
+    if (typeof tk.sheet === 'string' && /^npc_[a-f0-9]{6,20}$/.test(tk.sheet)) out.sheet = tk.sheet;
     if (tk.hid === true) out.hid = true;
     if (typeof tk.cls === 'string' && tk.cls.trim()) out.cls = text(tk.cls.trim(), 40);
     if (tk.mov !== undefined && tk.mov !== null && tk.mov !== '' && Number.isFinite(Number(tk.mov))) out.mov = Math.round(num(tk.mov, 0, 999, 0) * 10) / 10;
@@ -605,6 +609,102 @@ function cleanNpc(src, id) {
   if (t.cls) out.cls = t.cls;
   if (t.mov !== undefined) out.mov = t.mov;
   return out;
+}
+
+// ---- schede NPC (solo master): l'aspetto sta nel record della pedina, tutto il resto in un archivio a parte ----
+const NPC_ID_RE = /^npc_[a-f0-9]{6,20}$/;
+const NPC_ATTR = ['STR', 'COS', 'TEC', 'DEX', 'FRE', 'EMP', 'INT', 'PRO', 'ENE', 'KAR'];
+const NPC_TS = ['tsGenerale', 'tsVeleni', 'tsMalattie', 'tsRiflesso', 'tsMagico', 'tsMistico'];
+const NPC_WOUNDS = ['lieveBoxes', 'graveBoxes', 'criticaBoxes', 'mortale0Boxes', 'mortale1Boxes', 'mortale2Boxes', 'mortale3Boxes', 'mortale4Boxes', 'mortale5Boxes', 'mortale6Boxes'];
+const NPC_ATT = ['alleato', 'amico', 'gradisce', 'neutrale', 'ignora', 'sgradito', 'odia', 'nemico', 'altro'];
+// numero facoltativo: vuoto = «non si sa»
+const optNum = (v) => (v === '' || v === null || v === undefined || !Number.isFinite(Number(v)) ? '' : Math.round(num(v, -999, 9999, 0)));
+const rows = (list, max, make) =>
+  (Array.isArray(list) ? list : [])
+    .slice(0, max)
+    .map((r) => make(r && typeof r === 'object' ? r : {}))
+    .filter((r) => r.n);
+const rowName = (r) => text(String(r.n ?? r.name ?? ''), 80).trim();
+
+function cleanSheet(src) {
+  const s = src && typeof src === 'object' ? src : {};
+  const attr = s.attr && typeof s.attr === 'object' ? s.attr : {};
+  const ts = s.ts && typeof s.ts === 'object' ? s.ts : {};
+  const wounds = s.wounds && typeof s.wounds === 'object' ? s.wounds : {};
+  const out = {
+    titles: text(s.titles, 300),
+    marks: text(s.marks, 600),
+    role: text(s.role, 120),
+    level: optNum(s.level),
+    place: text(s.place, 120),
+    att: NPC_ATT.includes(s.att) ? s.att : 'neutrale',
+    other: text(s.other, 40),
+    bg: text(s.bg, 8000),
+    gmNotes: text(s.gmNotes, 4000),
+    powers: text(s.powers, 4000),
+    spells: text(s.spells, 4000),
+    attr: Object.fromEntries(NPC_ATTR.map((k) => [k, optNum(attr[k])])),
+    ts: Object.fromEntries(NPC_TS.map((k) => [k, optNum(ts[k])])),
+    ini: optNum(s.ini),
+    vdd: optNum(s.vdd),
+    crit: optNum(s.crit),
+    rollMagico: optNum(s.rollMagico),
+    rollMistico: optNum(s.rollMistico),
+    pm: optNum(s.pm),
+    pmMax: optNum(s.pmMax),
+    wounds: Object.fromEntries(NPC_WOUNDS.map((k) => [k, Math.round(num(wounds[k], 0, 99, 0))])),
+    skills: rows(s.skills, 60, (r) => ({ n: rowName(r), v: optNum(r.v ?? r.value) })),
+    attacks: rows(s.attacks, 20, (r) => ({ n: rowName(r), v: optNum(r.v ?? r.value), dmg: text(String(r.dmg ?? r.damage ?? ''), 80), note: text(r.note, 200) })),
+    prot: rows(s.prot, 30, (r) => ({
+      n: rowName(r),
+      vp: optNum(r.vp),
+      locs: (Array.isArray(r.locs) ? r.locs : []).slice(0, 20).map((l) => text(String(l), 40)).filter(Boolean),
+      ...(r.ap === true ? { ap: true } : {}),
+      ...(r.off === true ? { off: true } : {}),
+    })),
+    inv: rows(s.inv, 80, (r) => ({ n: rowName(r), q: optNum(r.q ?? r.qty), note: text(r.note, 200) })),
+  };
+  if (typeof s.pic === 'string' && s.pic.startsWith(JPEG_PREFIX) && s.pic.length <= 60_000) out.pic = s.pic;
+  return out;
+}
+
+const parseJson = (raw) => {
+  try {
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+};
+
+// elenco per la pagina NPC: record, poche informazioni della scheda e le pedine non ancora diventate NPC
+async function npcOverview() {
+  const sheets = await hGetAll(K().NPCSHEET);
+  const npcs = (await listNpcs()).map((n) => {
+    const sh = parseJson(sheets[n.id]);
+    return { ...n, info: sh ? { role: sh.role, level: sh.level, place: sh.place, att: sh.att, other: sh.other, titles: sh.titles } : null };
+  });
+  const known = new Set(npcs.map((n) => n.name.trim().toLowerCase()));
+  const loose = new Map();
+  for (const rec of Object.values(await hGetAll(K().BOARDS)).map(parseJson)) {
+    for (const t of (rec && rec.tokens) || []) {
+      const name = String(t.name || '').trim();
+      if (!name || t.pgId || t.npcId || t.sheet || name === 'Pedina' || known.has(name.toLowerCase())) continue;
+      const cur = loose.get(name) || { name, color: t.color, boards: [] };
+      if (!cur.boards.includes(rec.name)) cur.boards.push(rec.name);
+      loose.set(name, cur);
+    }
+  }
+  return { npcs, loose: [...loose.values()].slice(0, 100) };
+}
+
+async function npcFull(id) {
+  const npc = parseJson(await hGet(K().NPC, id));
+  if (!npc) return null;
+  const chest = parseJson(await kGet(K().CHEST));
+  const items = ((chest && chest.items) || [])
+    .filter((x) => x.where === 'owner' && x.owner && x.owner.id === id)
+    .map((x) => ({ id: x.id, name: x.name, kind: x.kind, qty: x.qty, desc: x.desc, w: x.w, p: x.p, m: x.m }));
+  return { npc, sheet: parseJson(await hGet(K().NPCSHEET, id)), items };
 }
 
 async function listNpcs() {
@@ -1766,9 +1866,57 @@ async function main(req, res) {
       return res.status(200).json({ ok: true, npc, npcs: await listNpcs() });
     }
 
+    if (action === 'npcList') return res.status(200).json(await npcOverview());
+
+    if (action === 'npcGet') {
+      const full = NPC_ID_RE.test(String(body.npcId || '')) ? await npcFull(String(body.npcId)) : null;
+      return full ? res.status(200).json(full) : res.status(404).json({ error: 'not_found' });
+    }
+
+    // salva scheda e aspetto (crea l'NPC se non c'è ancora)
+    if (action === 'npcSheetSave') {
+      const src = body.npc && typeof body.npc === 'object' ? body.npc : {};
+      const all = await hGetAll(K().NPC);
+      let id = String(body.npcId || '');
+      const old = Object.prototype.hasOwnProperty.call(all, id) ? parseJson(all[id]) : null;
+      if (!old) {
+        if (id) return res.status(404).json({ error: 'not_found' });
+        if (Object.keys(all).length >= MAX_NPCS) return res.status(400).json({ error: 'too_many_npc' });
+        id = 'npc_' + crypto.randomBytes(5).toString('hex');
+      }
+      const npc = cleanNpc({ ...(old || {}), ...src }, id);
+      if (!npc.name) return res.status(400).json({ error: 'bad_request' });
+      const sheet = cleanSheet(body.sheet);
+      const raw = JSON.stringify(sheet);
+      if (raw.length > MAX_SHEET_CHARS) return res.status(413).json({ error: 'too_large' });
+      await hSet(K().NPC, id, JSON.stringify(npc));
+      await hSet(K().NPCSHEET, id, raw);
+      return res.status(200).json({ ok: true, npc });
+    }
+
+    // una pedina senza scheda diventa NPC: stesso aspetto, scheda vuota, agganciata a tutte le pedine con quel nome
+    if (action === 'npcFromToken') {
+      const name = text(body.name, 40).trim();
+      const boards = Object.values(await hGetAll(K().BOARDS)).map(parseJson).filter(Boolean);
+      const free = (t) => !t.pgId && !t.npcId && !t.sheet && String(t.name || '').trim() === name;
+      const first = boards.flatMap((b) => b.tokens || []).find(free);
+      if (!name || !first) return res.status(404).json({ error: 'not_found' });
+      if (Object.keys(await hGetAll(K().NPC)).length >= MAX_NPCS) return res.status(400).json({ error: 'too_many_npc' });
+      const id = 'npc_' + crypto.randomBytes(5).toString('hex');
+      await hSet(K().NPC, id, JSON.stringify(cleanNpc(first, id)));
+      for (const rec of boards) {
+        if (!(rec.tokens || []).some(free)) continue;
+        await saveBoard({ ...rec, tokens: rec.tokens.map((t) => (free(t) ? { ...t, sheet: id } : t)) });
+      }
+      return res.status(200).json({ ok: true, id });
+    }
+
     if (action === 'npcDelete') {
       const id = String(body.npcId || '');
-      if (/^npc_[a-f0-9]{6,20}$/.test(id)) await hDel(K().NPC, id);
+      if (NPC_ID_RE.test(id)) {
+        await hDel(K().NPC, id);
+        await hDel(K().NPCSHEET, id);
+      }
       return res.status(200).json({ ok: true, npcs: await listNpcs() });
     }
 

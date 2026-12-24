@@ -2,6 +2,7 @@ import './assets/legacy-app.css';
 import MmMapPage from './assets/MmMap.jsx';
 import MmTraining from './assets/MmTraining.jsx';
 import MmMaster from './assets/MmMaster.jsx';
+import MmNpcPage, { MmNpcOverlay } from './assets/MmNpc.jsx';
 import * as mmRest from './assets/mmRest.js';
 import './assets/legacy-app.js';
 
@@ -13,3 +14,6 @@ import './assets/legacy-app.js';
 (window as unknown as { mmRest: typeof mmRest }).mmRest = mmRest;
 // e la pagina del master
 (window as unknown as { MmMasterPage: typeof MmMaster }).MmMasterPage = MmMaster;
+// le schede NPC: la pagina e la scheda che si apre sopra la lavagna
+(window as unknown as { MmNpcPage: typeof MmNpcPage }).MmNpcPage = MmNpcPage;
+(window as unknown as { MmNpcOverlay: typeof MmNpcOverlay }).MmNpcOverlay = MmNpcOverlay;

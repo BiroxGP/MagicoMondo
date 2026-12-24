@@ -18,6 +18,7 @@ const NAV = [
   ["🎁", "Cassa comune", "loot"],
   ["⚖", "Spartizione", "share"],
   ["⚔", "Schede dei PG", "play"],
+  ["🎭", "NPC", "npc"],
   ["🎲", "Dadi", "dice"],
 ];
 const DICE = [2, 3, 4, 6, 8, 10, 12, 20, 100];
