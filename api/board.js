@@ -714,7 +714,8 @@ async function npcFull(id) {
 
 // ---- voci Discord degli NPC: un canale unico, ogni voce ha il suo stile di scrittura ----
 // Ogni NPC ha la sua voce da sé; le voci «vc_…» sono personaggi che esistono solo su Discord.
-// Il webhook del canale si salva qui e non viene mai rimandato al browser.
+// Di serie scrivono nel canale dei tiri (DISCORD_WEBHOOK_URL); il master può indicarne un altro, che si
+// salva qui e non viene mai rimandato al browser.
 const VOICE_ID_RE = /^vc_[a-f0-9]{10}$/;
 const HOOK_RE = /^https:\/\/((ptb|canary)\.)?discord(app)?\.com\/api\/webhooks\/\d+\/[\w-]+$/;
 const MAX_VOICES = 40;
@@ -734,6 +735,9 @@ function cleanVoice(src) {
   return out;
 }
 
+// l'area di prova non usa mai da sola il canale vero: lì serve un canale indicato apposta
+const voiceHook = async () => (await kGet(K().NPCHOOK)) || (K() === ROOMS.official && process.env.DISCORD_WEBHOOK_URL) || '';
+
 async function voiceList() {
   const stored = await hGetAll(K().NPCVOICE);
   const npcs = await listNpcs();
@@ -748,12 +752,12 @@ async function voiceList() {
       return { id, npc: false, name: v.name || '', style: v.style || '', caps: !!v.caps, beast: v.beast || '', phrases: v.phrases || [], img: v.pic || '', color: '#475569' };
     })
     .sort((a, b) => a.name.localeCompare(b.name, 'it'));
-  return { voices: [...voices, ...extra], hook: !!(await kGet(K().NPCHOOK)) };
+  return { voices: [...voices, ...extra], hook: !!(await voiceHook()), custom: !!(await kGet(K().NPCHOOK)), rolls: K() === ROOMS.official && !!process.env.DISCORD_WEBHOOK_URL };
 }
 
 // manda un messaggio nel canale degli NPC con il nome e il volto della voce
 async function voiceSay(req, id, content) {
-  const hook = await kGet(K().NPCHOOK);
+  const hook = await voiceHook();
   if (!hook) return { status: 400, error: 'no_hook' };
   const voice = parseJson(await hGet(K().NPCVOICE, id)) || {};
   const npc = NPC_ID_RE.test(id) ? parseJson(await hGet(K().NPC, id)) : null;
@@ -2058,7 +2062,7 @@ async function main(req, res) {
       const url = String(body.url || '').trim();
       if (url && !HOOK_RE.test(url)) return res.status(400).json({ error: 'bad_hook' });
       await kSet(K().NPCHOOK, url);
-      return res.status(200).json({ ok: true, hook: !!url });
+      return res.status(200).json({ ok: true, custom: !!url });
     }
 
     if (action === 'voiceSay') {

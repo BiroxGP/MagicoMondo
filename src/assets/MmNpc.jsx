@@ -498,7 +498,7 @@ function Voices({ lib, room, onLocked }) {
       if (!r.ok) return setMsg(r.data && r.data.error === "bad_hook" ? "Non sembra l'indirizzo di un webhook Discord." : "Non riuscito: riprova.");
       setUrl("");
       setEditHook(false);
-      setMsg(r.data.hook ? "Canale collegato ✓" : "Canale scollegato.");
+      setMsg(r.data.custom ? "Ora scrivono nel canale che hai indicato ✓" : "Canale di serie ripristinato.");
       load();
     });
   const create = () => {
@@ -532,9 +532,9 @@ function Voices({ lib, room, onLocked }) {
         <h3 style={title}>Canale Discord degli NPC</h3>
         {data.hook && !editHook ? (
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-            <span style={{ fontSize: 12, fontWeight: 700, color: "#6ee7b7" }}>Collegato ✓</span>
+            <span style={{ fontSize: 12, fontWeight: 700, color: "#6ee7b7" }}>{data.custom ? "Un canale tuo, diverso da quello dei tiri ✓" : "Lo stesso canale dei tiri ✓"}</span>
             <button type="button" style={btnSmall} onClick={() => setEditHook(true)}>Cambia</button>
-            <button type="button" style={btnSmall} onClick={() => confirm("Scollegare il canale?") && saveHook("")}>Scollega</button>
+            {data.custom && <button type="button" style={btnSmall} onClick={() => confirm(data.rolls ? "Tornare al canale dei tiri?" : "Scollegare il canale?") && saveHook("")}>{data.rolls ? "Torna al canale dei tiri" : "Scollega"}</button>}
           </div>
         ) : (
           <Fragment>
