@@ -9,6 +9,7 @@ import { promisify } from 'node:util';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { hGetAll, hGet, hSet, hDel, kGet, kGetMany, kSet, storeKind, testRoom, get as getPg } from './_store.js';
 import { validTestPass } from './_test.js';
+import { SEED_NPCS } from './_npcseed.js';
 import { toAbs, parseDate, validDate, parseRecovery } from './_calendar.js';
 
 const scrypt = promisify(crypto.scrypt);
@@ -30,6 +31,7 @@ const roomKeys = (prefix) => ({
   NPCVOICE: prefix + 'npc_voices',
   NPCHOOK: prefix + 'npc_hook',
   NPCFACE: prefix + 'npc_faces',
+  NPCSEED: prefix + 'npc_seeded',
   CHEST: prefix + 'chest',
   MAP: prefix + 'map',
   DATE: prefix + 'date',
@@ -774,6 +776,34 @@ async function voiceSay(req, id, content) {
     return r.ok ? { status: 200 } : { status: 502, error: 'discord_error', code: r.status };
   } catch {
     return { status: 502, error: 'discord_unreachable' };
+  }
+}
+
+// NPC preparati dalle giocate (api/_npcseed.js): una volta sola; di quelli già presenti si riempiono i vuoti
+async function seedNpcs() {
+  if (K() !== ROOMS.official) return;
+  try {
+    const done = parseJson(await kGet(K().NPCSEED)) || [];
+    for (const batch of SEED_NPCS) {
+      if (done.includes(batch.id)) continue;
+      const npcs = await listNpcs();
+      for (const e of batch.list) {
+        let cur = npcs.find((n) => String(n.name).trim().toLowerCase() === e.name.toLowerCase());
+        if (!cur) {
+          cur = cleanNpc({ name: e.name, ...e.record }, rid('npc_'));
+          await hSet(K().NPC, cur.id, JSON.stringify(cur));
+        }
+        const have = parseJson(await hGet(K().NPCSHEET, cur.id)) || {};
+        const blank = (k) => have[k] === undefined || have[k] === '' || (k === 'att' && have[k] === 'neutrale') || (k === 'other' && !have.other);
+        const add = Object.fromEntries(Object.entries(e.sheet).filter(([k]) => blank(k)));
+        await hSet(K().NPCSHEET, cur.id, JSON.stringify(cleanSheet({ ...have, ...add })));
+        if (e.voice && !(await hGet(K().NPCVOICE, cur.id))) await hSet(K().NPCVOICE, cur.id, JSON.stringify(cleanVoice(e.voice)));
+      }
+      done.push(batch.id);
+      await kSet(K().NPCSEED, JSON.stringify(done));
+    }
+  } catch (e) {
+    console.error(e); // si riprova alla prossima apertura
   }
 }
 
@@ -1948,7 +1978,10 @@ async function main(req, res) {
       return res.status(200).json({ ok: true, npc, npcs: await listNpcs() });
     }
 
-    if (action === 'npcList') return res.status(200).json(await npcOverview());
+    if (action === 'npcList') {
+      await seedNpcs();
+      return res.status(200).json(await npcOverview());
+    }
 
     if (action === 'npcGet') {
       const full = NPC_ID_RE.test(String(body.npcId || '')) ? await npcFull(String(body.npcId)) : null;
@@ -1993,7 +2026,10 @@ async function main(req, res) {
       return res.status(200).json({ ok: true, id });
     }
 
-    if (action === 'voiceList') return res.status(200).json(await voiceList());
+    if (action === 'voiceList') {
+      await seedNpcs();
+      return res.status(200).json(await voiceList());
+    }
 
     if (action === 'voiceSave') {
       let id = String(body.voiceId || '');
