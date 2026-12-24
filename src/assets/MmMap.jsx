@@ -862,7 +862,7 @@ export default function MmMapPage({ api, room, React }) {
               <span style={{ marginLeft: "auto", color: "#94a3b8", fontSize: 11 }}>{ROUTE.length} tappe · circa {Math.round(ROUTE_KM).toLocaleString("it-IT")} km in linea d'aria</span>
               <button type="button" style={{ ...btn, padding: "2px 8px" }} onClick={() => setRouteLeg(false)} aria-label="Chiudi la legenda (la linea resta)">✕</button>
             </div>
-            <div style={{ fontSize: 11, color: "#94a3b8" }}>Cronologia di gioco (anno 250): la linea è indicativa, non la strada vera. Tocca una tappa per vederla sulla mappa.</div>
+            <div style={{ fontSize: 11, color: "#94a3b8" }}>Cronologia di gioco (anni 250-251): la linea è indicativa, non la strada vera. Tocca una tappa per vederla sulla mappa.</div>
             <div style={{ flex: 1, overflowY: "auto", minHeight: 0, display: "flex", flexDirection: "column", gap: 6 }}>
               {ROUTE.map((s, i) => (
                 <div key={i} onClick={() => { setRouteSel(i); flyTo(s, 2.2); }} style={{ cursor: "pointer", border: "1px solid " + (routeSel === i ? "#f59e0b" : "#334155"), background: routeSel === i ? "rgba(245,158,11,.12)" : "rgba(30,41,59,.7)", borderRadius: 8, padding: "5px 7px" }}>
