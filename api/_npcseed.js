@@ -73,4 +73,40 @@ export const SEED_NPCS = [
       },
     ],
   },
+  {
+    // le vite passate: parlano dentro il PG che le ha reincarnate
+    id: 'npcseed_20261224_reincarnazioni',
+    list: [
+      {
+        name: 'Re Mago',
+        record: { color: '#7c3aed' },
+        sheet: {
+          titles: 'Il Re Mago',
+          role: 'Vita passata di Piranesi (reincarnazione)',
+          att: 'altro',
+          other: 'È dentro Piranesi',
+          bg: [
+            'Dominava il Magico Mondo prima di cadere, 250 anni fa: da quella caduta si contano gli anni (DCRM, Dopo la Caduta del Re Mago). Lo sconfissero i Vendicatori di Mezzanotte in quella che oggi è la Piana Vetrificata. Dopo di lui venne il Tristo Signore.',
+            'Allo scoccare del 251 Piranesi lo ha reincarnato, senza nemmeno l’aiuto della Porta dell’Alba: la più temuta e arcana delle reincarnazioni. È l’antagonista di Lilitha e degli altri Vendicatori.',
+          ].join('\n\n'),
+        },
+        voice: { style: '👑 *Una voce nella mente di **Piranesi**:*\n> **«{testo}»**\n> *{nota}*', phrases: [] },
+      },
+      {
+        name: 'Lilitha',
+        record: { color: '#be185d' },
+        sheet: {
+          titles: 'La Strega dell’Ultimo Crepuscolo',
+          role: 'Vita passata di Yag Isod (reincarnazione)',
+          att: 'altro',
+          other: 'È dentro Yag Isod',
+          bg: [
+            'Una dei Vendicatori di Mezzanotte, i cinque ragazzini sugli 11-12 anni che 250 anni fa sgominarono il Re Mago. Fu anche Reggente sul Demoniaco Trono del Subinferno durante la Grande Avventura.',
+            'Si è attivata il 30 novembre 250, dopo lo scontro nel tumulo: Yag Isod è la sua reincarnazione.',
+          ].join('\n\n'),
+        },
+        voice: { style: '🌘 *Una voce nella mente di **Yag Isod**:*\n> **«{testo}»**\n> *{nota}*', phrases: [] },
+      },
+    ],
+  },
 ];
