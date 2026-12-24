@@ -225,6 +225,14 @@ export default function MmMapPage({ api, room, React }) {
   const [pw, setPw] = useState("");
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
+  const [shot, setShot] = useState(null); // immagine del percorso aperta in grande: {list, i}
+  const stepShot = (d) => setShot((s) => s && { list: s.list, i: (s.i + d + s.list.length) % s.list.length });
+  useEffect(() => {
+    if (!shot) return undefined;
+    const onKey = (e) => { if (e.key === "Escape") setShot(null); else if (e.key === "ArrowRight") stepShot(1); else if (e.key === "ArrowLeft") stepShot(-1); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [!shot]);
 
   // su telefono (o riquadro stretto) la barra degli strumenti usa solo le icone
   const narrow = size.w > 0 && size.w < 560;
@@ -877,6 +885,15 @@ export default function MmMapPage({ api, room, React }) {
                   </div>
                   <div style={{ color: "#5eead4", fontSize: 11, margin: "2px 0 3px 26px" }}>{s.when}</div>
                   {s.sea.length > 0 && <div style={{ color: "#93c5fd", fontSize: 11, fontWeight: 800, margin: "0 0 3px 26px" }}>⛵ Arrivati in nave da {ROUTE[i - 1].n}</div>}
+                  {s.pics.length > 0 && (
+                    <div style={{ margin: "0 0 5px 26px", display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(100px, 1fr))", gap: 4 }}>
+                      {s.pics.map((p, k) => (
+                        <button key={p.src} type="button" title={p.cap} onClick={(e) => { e.stopPropagation(); setShot({ list: s.pics, i: k }); }} style={{ padding: 0, border: "1px solid #475569", borderRadius: 6, overflow: "hidden", background: "#0f172a", cursor: "zoom-in", lineHeight: 0 }}>
+                          <img src={p.mini} alt={p.cap} loading="lazy" style={{ display: "block", width: "100%", aspectRatio: "16 / 9", objectFit: "cover" }} />
+                        </button>
+                      ))}
+                    </div>
+                  )}
                   <div style={{ margin: "0 0 0 26px", display: "flex", flexDirection: "column", gap: 3 }}>
                     {s.ev.map(([d, t], k) => (
                       <div key={k} style={{ lineHeight: 1.35 }}>
@@ -1198,6 +1215,18 @@ export default function MmMapPage({ api, room, React }) {
       {!narrow && <div style={{ fontSize: 11, color: "#64748b", marginTop: 6 }}>
         Trascina per spostarti, rotella o due dita per ingrandire. «Siamo qui», i punti, le missioni e i dungeon li mette il master. Ognuno ha le sue note personali (solo sue, restano su questo dispositivo) e può mettere un solo punto di interesse con la nota del suo PG, che vedono tutti.
       </div>}
+      {shot && (
+        <div data-ui="1" role="dialog" aria-label={shot.list[shot.i].cap} onClick={() => setShot(null)} style={{ position: "fixed", top: 0, left: 0, right: 0, bottom: 0, zIndex: 1000, background: "rgba(2,6,23,.94)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 10, padding: 10 }}>
+          <img src={shot.list[shot.i].src} alt={shot.list[shot.i].cap} onClick={(e) => { e.stopPropagation(); stepShot(1); }} style={{ maxWidth: "100%", maxHeight: "calc(100% - 90px)", objectFit: "contain", borderRadius: 8, cursor: "pointer" }} />
+          <div style={{ color: "#fcd34d", fontWeight: 800, fontSize: 14, textAlign: "center" }}>{shot.list[shot.i].cap}</div>
+          <div onClick={(e) => e.stopPropagation()} style={{ display: "flex", gap: 8, alignItems: "center", color: "#cbd5e1", fontSize: 12 }}>
+            <button type="button" style={btn} onClick={() => stepShot(-1)} aria-label="Immagine precedente">‹</button>
+            <span>{shot.i + 1} / {shot.list.length}</span>
+            <button type="button" style={btn} onClick={() => stepShot(1)} aria-label="Immagine successiva">›</button>
+            <button type="button" style={btn} onClick={() => setShot(null)}>✕ Chiudi</button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

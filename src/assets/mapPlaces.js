@@ -386,10 +386,20 @@ const SEA_LEGS = {
   // da Chiorgia al Piccolo Tempio del Sole sul «Tifone»
   10: [[170, 1495], [135, 1420], [140, 1300], [125, 1175], [135, 1060], [145, 940], [165, 855], [205, 805], [295, 785], [390, 778]],
 };
+// Immagini delle giocate, per tappa (indice): file in public/images/percorso, con la miniatura «-mini».
+const STAGE_PICS = {
+  10: [
+    ["tifone-approdo", "Il «Tifone» all'Approdo del Piccolo Tempio"],
+    ["anselmo-caramanus", "Anselmo a colloquio con Caramanus"],
+    ["porta-dell-alba", "La Porta dell'Alba passa a Senty"],
+    ["re-mago", "Piranesi reincarna il Re Mago"],
+  ],
+};
 export const ROUTE = ROUTE_RAW.map(([n, when, ev], i) => {
   const p = PLACES.find((q) => q.n === n);
   const sea = (SEA_LEGS[i] || []).map(([x, y]) => ({ x: x / 1415, y: y / 2000 }));
-  return { i, n, when, ev, sea, x: p ? p.x : 0, y: p ? p.y : 0 };
+  const pics = (STAGE_PICS[i] || []).map(([f, cap]) => ({ src: "/images/percorso/" + f + ".jpg", mini: "/images/percorso/" + f + "-mini.jpg", cap }));
+  return { i, n, when, ev, sea, pics, x: p ? p.x : 0, y: p ? p.y : 0 };
 });
 export const ROUTE_KM = ROUTE.reduce((a, s, i) => {
   if (!i) return 0;
