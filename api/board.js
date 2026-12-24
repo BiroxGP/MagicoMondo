@@ -724,6 +724,8 @@ function cleanVoice(src) {
     name: text(s.name, 80).trim(),
     style: text(s.style, 600),
     caps: s.caps === true,
+    // versi di chi non si fa capire (animali): uno per riga
+    beast: text(s.beast, 400),
     phrases: (Array.isArray(s.phrases) ? s.phrases : []).map((p) => text(p, 500).trim()).filter(Boolean).slice(0, 40),
   };
   if (typeof s.pic === 'string' && s.pic.startsWith(JPEG_PREFIX) && s.pic.length <= 30_000) out.pic = s.pic;
@@ -735,13 +737,13 @@ async function voiceList() {
   const npcs = await listNpcs();
   const voices = npcs.map((n) => {
     const v = parseJson(stored[n.id]) || {};
-    return { id: n.id, npc: true, npcName: n.name, name: v.name || '', style: v.style || '', caps: !!v.caps, phrases: v.phrases || [], img: n.img || '', color: n.color };
+    return { id: n.id, npc: true, npcName: n.name, name: v.name || '', style: v.style || '', caps: !!v.caps, beast: v.beast || '', phrases: v.phrases || [], img: n.img || '', color: n.color };
   });
   const extra = Object.entries(stored)
     .filter(([id]) => VOICE_ID_RE.test(id))
     .map(([id, raw]) => {
       const v = parseJson(raw) || {};
-      return { id, npc: false, name: v.name || '', style: v.style || '', caps: !!v.caps, phrases: v.phrases || [], img: v.pic || '', color: '#475569' };
+      return { id, npc: false, name: v.name || '', style: v.style || '', caps: !!v.caps, beast: v.beast || '', phrases: v.phrases || [], img: v.pic || '', color: '#475569' };
     })
     .sort((a, b) => a.name.localeCompare(b.name, 'it'));
   return { voices: [...voices, ...extra], hook: !!(await kGet(K().NPCHOOK)) };

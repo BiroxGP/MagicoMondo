@@ -288,6 +288,9 @@ const preview = (content) =>
   });
 
 const voiceName = (v) => v.name || v.npcName || "PNG";
+const soundsOf = (v) => String(v.beast || "").split("\n").map((x) => x.trim()).filter(Boolean);
+const BEAST_STYLE = "*{testo}*\n-# *{nota}*";
+const UNDERSTOOD = "\n-# 🔮 per un incantesimo lo capite: parla comune";
 
 function Face({ v, size }) {
   return v.img ? (
@@ -305,6 +308,8 @@ function VoicePanel({ lib, room, voice, hook, onChanged, onDeleted }) {
   const [note, setNote] = useState("");
   const [st, setSt] = useState("");
   const [busy, setBusy] = useState(false);
+  const [check, setCheck] = useState(false); // anteprima da confermare prima di pubblicare
+  const [speech, setSpeech] = useState(false); // un animale che per un incantesimo si fa capire
   const latest = useRef(voice);
   const timer = useRef(null);
   const dirty = useRef(false);
@@ -316,7 +321,7 @@ function VoicePanel({ lib, room, voice, hook, onChanged, onDeleted }) {
     const x = latest.current;
     if (!x.npc && !x.name.trim()) return;
     dirty.current = false;
-    call({ action: "voiceSave", voiceId: x.id, voice: { name: x.name, style: x.style, caps: x.caps, phrases: x.phrases, ...(x.npc ? {} : { pic: x.img }) } }).then((r) => {
+    call({ action: "voiceSave", voiceId: x.id, voice: { name: x.name, style: x.style, caps: x.caps, beast: x.beast || "", phrases: x.phrases, ...(x.npc ? {} : { pic: x.img }) } }).then((r) => {
       if (r.ok) onChanged && onChanged(latest.current);
       else {
         dirty.current = true;
@@ -333,10 +338,18 @@ function VoicePanel({ lib, room, voice, hook, onChanged, onDeleted }) {
     timer.current = setTimeout(save, 700);
   };
 
-  const content = compose(v.style, txt, note, voiceName(v), v.caps);
+  const sounds = soundsOf(v);
+  const growl = sounds.length > 0 && !speech;
+  const content = growl ? compose(BEAST_STYLE, txt, note, voiceName(v), false) : compose(v.style, txt, note, voiceName(v), v.caps) + (sounds.length && txt.trim() ? UNDERSTOOD : "");
+  const ask = () => {
+    if (!txt.trim()) return;
+    if (content.length > 2000) return setSt("Troppo lungo: Discord accetta 2000 caratteri.");
+    setSt("");
+    setCheck(true);
+  };
   const send = () => {
     if (busy || !txt.trim()) return;
-    if (content.length > 2000) return setSt("Troppo lungo: Discord accetta 2000 caratteri.");
+    setCheck(false);
     save();
     setBusy(true);
     setSt("Invio…");
@@ -352,9 +365,20 @@ function VoicePanel({ lib, room, voice, hook, onChanged, onDeleted }) {
 
   return (
     <div style={{ display: "grid", gap: 8, minWidth: 0 }}>
-      <textarea rows={3} value={txt} maxLength={1500} placeholder={"Cosa dice " + voiceName(v) + "?"} aria-label="Cosa dice" onChange={(e) => setTxt(e.target.value)} style={{ ...field, resize: "vertical", fontFamily: "inherit", fontSize: 13 }} />
+      {sounds.length > 0 && (
+        <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+          <button type="button" aria-pressed={!speech} style={!speech ? btnMain : btn} onClick={() => { setSpeech(false); setTxt(""); }}>🐾 Verso</button>
+          <button type="button" aria-pressed={speech} style={speech ? btnMain : btn} onClick={() => { setSpeech(true); setTxt(""); }}>🔮 Parla comune (si capisce)</button>
+        </div>
+      )}
+      {growl && (
+        <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+          {sounds.map((x, k) => <button key={k} type="button" style={btnSmall} onClick={() => setTxt(x)}>{x}</button>)}
+        </div>
+      )}
+      <textarea rows={growl ? 2 : 3} value={txt} maxLength={1500} placeholder={growl ? "Che verso fa? (toccane uno sopra o scrivilo)" : "Cosa dice " + voiceName(v) + "?"} aria-label="Cosa dice" onChange={(e) => setTxt(e.target.value)} style={{ ...field, resize: "vertical", fontFamily: "inherit", fontSize: 13 }} />
       <input type="text" value={note} maxLength={300} placeholder="Gesto o nota (facoltativa): «si liscia la barba»" aria-label="Gesto o nota" onChange={(e) => setNote(e.target.value)} style={field} />
-      {v.phrases.length > 0 && (
+      {!growl && v.phrases.length > 0 && (
         <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
           {v.phrases.map((p, k) => (
             <span key={k} style={{ display: "inline-flex", maxWidth: "100%" }}>
@@ -372,9 +396,25 @@ function VoicePanel({ lib, room, voice, hook, onChanged, onDeleted }) {
         </div>
       </div>
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-        <button type="button" style={{ ...btnMain, padding: "9px 16px" }} disabled={busy || !txt.trim() || !hook} onClick={send}>💬 Manda su Discord</button>
-        <button type="button" style={btn} disabled={!txt.trim() || v.phrases.indexOf(txt.trim()) >= 0} onClick={() => change({ phrases: [...v.phrases, txt.trim()] })}>＋ Salva come frase pronta</button>
+        <button type="button" style={{ ...btnMain, padding: "9px 16px" }} disabled={busy || !txt.trim() || !hook} onClick={ask}>👁 Anteprima e pubblica</button>
+        {!growl && <button type="button" style={btn} disabled={!txt.trim() || v.phrases.indexOf(txt.trim()) >= 0} onClick={() => change({ phrases: [...v.phrases, txt.trim()] })}>＋ Salva come frase pronta</button>}
       </div>
+      {check && (
+        <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.75)", zIndex: 130, display: "flex", alignItems: "center", justifyContent: "center", padding: 14 }}>
+          <div style={{ ...card, background: "#0f172a", width: "100%", maxWidth: 440, maxHeight: "90vh", overflowY: "auto" }}>
+            <h4 style={{ ...title, fontSize: 15 }}>Così comparirà su Discord</h4>
+            <div style={{ background: "#313338", color: "#dbdee1", borderRadius: 10, padding: 10, display: "flex", gap: 9, alignItems: "flex-start", fontSize: 13, lineHeight: 1.35 }}>
+              <Face v={v} size={36} />
+              <div style={{ minWidth: 0, flex: 1 }}>
+                <div style={{ fontWeight: 700, color: "#fff" }}>{voiceName(v)} <span style={{ fontSize: 9, background: "#5865f2", borderRadius: 3, padding: "1px 4px" }}>APP</span></div>
+                {preview(content)}
+              </div>
+            </div>
+            <button type="button" style={{ ...btnMain, padding: 11, fontSize: 14 }} onClick={send}>✅ Pubblica</button>
+            <button type="button" style={btn} onClick={() => setCheck(false)}>✎ Torna a modificare</button>
+          </div>
+        </div>
+      )}
       {!hook && <div style={{ fontSize: 12, color: "#fbbf24" }}>Prima di mandare va collegato il canale (NPC → Discord).</div>}
       {st && <div style={{ ...sub, fontWeight: 700 }}>{st}</div>}
 
@@ -392,6 +432,7 @@ function VoicePanel({ lib, room, voice, hook, onChanged, onDeleted }) {
             <br />**grassetto**, *corsivo*, __sottolineato__, ~~barrato~~, ||nascosto||, riga che inizia con &gt; (citazione), -# (piccolo), # (grande).
           </div>
           <label style={{ fontSize: 12, display: "flex", gap: 5, alignItems: "center" }}><input type="checkbox" checked={v.caps} onChange={(e) => change({ caps: e.target.checked })} /> Parla tutto in MAIUSCOLO</label>
+          <Text label="Animale o creatura che non si fa capire? I suoi versi, uno per riga (vuoto = parla normalmente)" value={v.beast} placeholder={"Bau! Bau!\nGrrr…"} rows={3} max={400} onChange={(beast) => change({ beast })} />
           <Text label="Nome che compare su Discord" value={v.name} placeholder={v.npcName || "Nome"} max={80} onChange={(name) => change({ name })} />
           {!v.npc && (
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
