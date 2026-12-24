@@ -22,11 +22,12 @@ const TIERS = [
 ];
 const KINDS = [
   ["skill", "📘 Skill (+1, oppure nuova)"],
+  ["proskill", "🛠 Proskill (nuova, oppure +1 grado)"],
   ["talent", "🏅 Talent"],
   ["spell", "✨ Lista di incantesimi (uno scaglione)"],
   ["text", "✎ Altro (a piacere)"],
 ];
-const ICON = { skill: "📘", talent: "🏅", spell: "✨", text: "✎" };
+const ICON = { skill: "📘", proskill: "🛠", talent: "🏅", spell: "✨", text: "✎" };
 const r2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
 const fmt = (n) => String(r2(n)).replace(".", ",");
 const pts = (n) => fmt(n) + " P.Av.";
@@ -45,7 +46,7 @@ const DAY_PRESETS = [7, 15, 30, 60, 90];
 // Incantesimi che dimezzano i tempi di apprendimento (dalle liste di Conoscenza arcana e Psicometria): si spuntano quando valgono per questo addestramento.
 // ok(ctx) dice se si possono applicare: ctx = { kind, level } con level = livello a cui arriva la skill (null se non è una skill).
 const HELPS = [
-  ["imparare", "Imparare", "dimezza tutti i tempi (skill, proskill, lingue)", (c) => c.kind === "skill" || c.kind === "text"],
+  ["imparare", "Imparare", "dimezza tutti i tempi (skill, proskill, lingue)", (c) => c.kind === "skill" || c.kind === "proskill" || c.kind === "text"],
   ["rapido", "Apprendimento rapido", "dimezza i tempi per le skill fino a 5", (c) => c.kind === "skill" && c.level !== null && c.level <= 5],
   ["psico", "Didattica psicometrica", "dimezza i tempi se ti alleni con materiali appartenuti a esperti", () => true],
 ];
@@ -64,10 +65,17 @@ const readToken = (room) => {
 const spellKeys = (which) => (which === "s" ? ["secondaryKnownSpellIds", "secondarySelectedSpellListIds"] : ["knownSpellIds", "selectedSpellListIds"]);
 const tierSpells = (list, tier) => list.spells.filter((s) => s.level >= TIERS[tier][0] && s.level <= TIERS[tier][1]);
 
+const sameName = (a, b) => String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
+
 // Applica un addestramento a una scheda. Restituisce { next, label } oppure { error }.
 function applyOne(c, t, lib) {
   if (t.kind === "skill") return lib.mmBuy(c, { t: "skill", name: t.sel.name }, lib.mmCap(c));
   if (t.kind === "talent") return lib.mmBuy(c, { t: "talent", id: t.sel.id }, lib.mmCap(c));
+  if (t.kind === "proskill") {
+    // se nel frattempo è già in scheda sale di grado, altrimenti si aggiunge al 1°
+    const ix = (c.proskills || []).findIndex((p) => sameName(p.name, t.sel.name));
+    return lib.mmBuy(c, ix >= 0 ? { t: "pro", ix } : { t: "pro", name: t.sel.name }, lib.mmCap(c));
+  }
   if (t.kind === "spell") {
     const list = lib.ba.find((x) => x.id === t.sel.listId);
     if (!list) return { error: "Lista non trovata" };
@@ -221,6 +229,19 @@ export default function MmTraining({ React, o, onChange, canEdit, room, lib }) {
         { group: "Skill nuove", items: names.filter((n) => !lib.mmSkillOwned(proj, n)).map(row).filter(Boolean) },
       ];
     }
+    if (f.kind === "proskill") {
+      const row = (key, name, b, label) => {
+        const r = lib.mmBuy(proj, b, cap);
+        const cost = r && !r.error ? lib.mmCost(proj, r.next) : null;
+        return { key, name, cost: cost === null ? 1 : cost, label: label(r, cost), why: r && r.error, bad: !!(r && r.error), sel: { name }, text: r && !r.error ? r.label : "" };
+      };
+      const mine = (proj.proskills || []).map((p, ix) => row("p:" + p.name, p.name, { t: "pro", ix }, (r, cost) => p.name + (r.error ? " — " + r.error : " · grado " + (p.grade || 0) + " → " + ((p.grade || 0) + 1) + " · " + pts(cost))));
+      const nm = f.text.trim().slice(0, 60);
+      return [
+        { group: "Proskill che hai", items: mine },
+        { group: "Nuova", items: [row("__new", nm, { t: "pro", name: nm }, () => "➕ Proskill nuova (scrivi il nome)")] },
+      ];
+    }
     if (f.kind === "talent") {
       const cn = [proj.primaryClassId, proj.secondaryClassId].map((id) => lib.ge.find((k) => k.id === id)).filter(Boolean).map((k) => k.name);
       const items = lib.lf
@@ -240,7 +261,7 @@ export default function MmTraining({ React, o, onChange, canEdit, room, lib }) {
       return [{ group: "", items }];
     }
     return [];
-  }, [o, f.kind]);
+  }, [o, f.kind, f.kind === "proskill" ? f.text : ""]);
   const flat = opts.flatMap((g) => g.items);
   const pick = flat.find((x) => x.key === f.pick) || null;
 
@@ -263,10 +284,10 @@ export default function MmTraining({ React, o, onChange, canEdit, room, lib }) {
     if (!daysManual && (pick || f.kind === "text") && Number(f.days) !== autoDays) setF((x) => ({ ...x, days: autoDays }));
   }, [autoDays, daysManual, f.pick, f.kind]);
   useEffect(() => { setDaysManual(false); }, [f.pick, f.kind]);
-  const canStartBase = canEdit && !!now && !!target && funds && (!pick || !pick.bad || isMagic);
+  const canStartBase = canEdit && !!now && !!target && funds && (!pick || !pick.bad || isMagic); // per una proskill nuova target è il nome scritto
   const canStart = canStartBase && days >= 1;
   // Perché il pulsante è spento (scritto sotto, dove si preme).
-  const why = canStart ? "" : !canEdit ? "Sblocca la scheda con la password del PG (in cima alla pagina)." : !now ? "Il master deve ancora impostare la data di gioco." : !target ? (f.kind === "text" ? "Scrivi cosa vuoi addestrare." : "Scegli dal menu cosa vuoi addestrare.") : !funds ? "Punti insufficienti." : pick && pick.bad && !isMagic ? pick.label : days < 1 ? "La durata è 0 giorni: scrivi almeno 1 giorno." : "";
+  const why = canStart ? "" : !canEdit ? "Sblocca la scheda con la password del PG (in cima alla pagina)." : !now ? "Il master deve ancora impostare la data di gioco." : !target ? (f.kind === "text" ? "Scrivi cosa vuoi addestrare." : f.kind === "proskill" && f.pick === "__new" ? "Scrivi il nome della nuova proskill." : "Scegli dal menu cosa vuoi addestrare.") : !funds ? "Punti insufficienti." : pick && pick.bad && !isMagic ? pick.why || pick.label : days < 1 ? "La durata è 0 giorni: scrivi almeno 1 giorno." : "";
   const magicName = (k) => (k === "advancementPointsMagicFlux" ? "Flusso" : k === "advancementPointsMagicEssence" ? "Essenza" : "");
 
   // Giorni di durata: di partenza 30, ma si cambiano a piacere (scorciatoie o numero scritto a mano).
@@ -406,7 +427,7 @@ export default function MmTraining({ React, o, onChange, canEdit, room, lib }) {
       </div>
 
       <div style={{ ...sub, lineHeight: 1.45 }}>
-        Spendi punti avanzamento per alzare una skill, prendere un talent o uno scaglione di una lista di incantesimi, e scegli quanti giorni servono. I punti si tolgono subito (tornano indietro se annulli). A ogni cambio di data di gioco ti chiede quanti giorni ti sei davvero addestrato; finiti i giorni il risultato entra in scheda da solo.
+        Spendi punti avanzamento per alzare una skill o una proskill, prendere un talent o uno scaglione di una lista di incantesimi, e scegli quanti giorni servono. I punti si tolgono subito (tornano indietro se annulli). A ogni cambio di data di gioco ti chiede quanti giorni ti sei davvero addestrato; finiti i giorni il risultato entra in scheda da solo.
       </div>
 
       {help && (
@@ -416,6 +437,7 @@ export default function MmTraining({ React, o, onChange, canEdit, room, lib }) {
             <strong>Cosa puoi addestrare</strong>
             <ul style={{ margin: "2px 0 0", paddingLeft: 18 }}>
               <li>📘 <strong>Skill</strong>: +1 a una skill che hai oppure una skill nuova (vedi il passaggio, es. «Arco 1 → 2», e il costo).</li>
+              <li>🛠 <strong>Proskill</strong>: +1 grado a una che hai (massimo 3) oppure una nuova. Costa 1 P.Av. e il grado sale a fine addestramento.</li>
               <li>🏅 <strong>Talent</strong>: dall'elenco reale. Se mancano requisiti o punti la voce è grigia e dice perché.</li>
               <li>✨ <strong>Lista di incantesimi</strong>: solo ciò che ti manca, cioè le liste della tua classe che non hai (1° scaglione) e lo scaglione dopo di quelle che hai. Si paga in P.Av. magici.</li>
               <li>✎ <strong>Altro</strong>: scrivi tu cosa impari e il costo in P.Av.</li>
@@ -572,7 +594,7 @@ export default function MmTraining({ React, o, onChange, canEdit, room, lib }) {
         </select>
         {f.kind !== "text" && (
           <select value={f.pick} onChange={(e) => { setStarted(""); setF({ ...f, pick: e.target.value, cost: f.kind === "spell" ? "" : f.cost }); }} style={field}>
-            <option value="">{f.kind === "skill" ? "— scegli la skill —" : f.kind === "talent" ? "— scegli il talent —" : "— scegli la lista e lo scaglione —"}</option>
+            <option value="">{f.kind === "skill" ? "— scegli la skill —" : f.kind === "proskill" ? "— scegli la proskill —" : f.kind === "talent" ? "— scegli il talent —" : "— scegli la lista e lo scaglione —"}</option>
             {opts.map((g) =>
               g.group ? (
                 <optgroup key={g.group} label={g.group}>
@@ -584,6 +606,7 @@ export default function MmTraining({ React, o, onChange, canEdit, room, lib }) {
             )}
           </select>
         )}
+        {f.kind === "proskill" && f.pick === "__new" && <input type="text" maxLength={60} value={f.text} placeholder="Nome della nuova proskill" onChange={(e) => { setStarted(""); setF({ ...f, text: e.target.value }); }} style={field} />}
         {f.kind === "spell" && flat.length === 0 && <div style={sub}>Non ci sono scaglioni da prendere: hai già tutto quello a cui la tua classe ha accesso.</div>}
         {f.kind === "spell" && <div style={sub}>Si offrono le liste a cui la classe ha accesso: quelle che non hai (1° scaglione) e lo scaglione successivo di quelle che hai.</div>}
         {f.kind === "text" && <input type="text" maxLength={120} value={f.text} placeholder="Cosa ti alleni a fare / imparare" onChange={(e) => setF({ ...f, text: e.target.value })} style={field} />}
