@@ -224,12 +224,317 @@ function RollDialog({ lib, cfg, name, sheet, onClose }) {
   );
 }
 
+// ---- voci Discord: un canale unico, ogni personaggio scrive a modo suo ----
+const DEFAULT_STYLE = "{testo}\n-# *{nota}*";
+const STYLES = [
+  ["Normale", DEFAULT_STYLE],
+  ["Grassetto", "**{testo}**\n-# *{nota}*"],
+  ["Corsivo", "*{testo}*\n-# {nota}"],
+  ["Solenne", "> **«{testo}»**\n> *{nota}*"],
+  ["Sussurro", "-# *…{testo}…*\n-# ({nota})"],
+  ["Urlato", "# {testo}!\n*{nota}*"],
+  ["Scritto", "📜 __{nome}__ scrive:\n> {testo}\n*{nota}*"],
+];
+
+// compone il messaggio dallo stile: {testo}, {nota}, {nome}; le righe con {nota} saltano se la nota è vuota
+const compose = (style, txt, note, name, caps) => {
+  const body = (caps ? txt.toUpperCase() : txt).trim();
+  const extra = note.trim();
+  const tpl = style && style.trim() ? style : DEFAULT_STYLE;
+  const put = (line, t) => line.replace(/\{testo\}/g, () => t).replace(/\{nota\}/g, () => extra).replace(/\{nome\}/g, () => name);
+  const out = [];
+  for (const line of tpl.split("\n")) {
+    if (line.includes("{nota}") && !extra) continue;
+    if (line.includes("{testo}")) {
+      // Discord non porta il grassetto da una riga all'altra: lo stile si ripete su ogni riga
+      for (const t of body.split("\n")) out.push(t.trim() ? put(line, t.trim()) : line.startsWith("> ") ? "> " : "");
+    } else out.push(put(line, body));
+  }
+  if (!tpl.includes("{testo}") && body) out.push(body);
+  return out.join("\n").trim();
+};
+
+// anteprima: le formattazioni di Discord più usate
+const INLINE = /(\*\*\*.+?\*\*\*|\*\*.+?\*\*|__.+?__|~~.+?~~|\|\|.+?\|\||\*[^*]+?\*|_[^_]+?_|`[^`]+`)/;
+const inline = (t) =>
+  t.split(INLINE).map((p, k) => {
+    if (k % 2 === 0) return p;
+    const cut = (n) => inline(p.slice(n, -n));
+    if (p.startsWith("***")) return <strong key={k}><em>{cut(3)}</em></strong>;
+    if (p.startsWith("**")) return <strong key={k}>{cut(2)}</strong>;
+    if (p.startsWith("__")) return <u key={k}>{cut(2)}</u>;
+    if (p.startsWith("~~")) return <s key={k}>{cut(2)}</s>;
+    if (p.startsWith("||")) return <span key={k} style={{ background: "#1e1f22", borderRadius: 3, padding: "0 3px" }} title="nascosto finché non lo toccano">{cut(2)}</span>;
+    if (p.startsWith("*") || p.startsWith("_")) return <em key={k}>{cut(1)}</em>;
+    return <code key={k} style={{ background: "#2b2d31", borderRadius: 3, padding: "0 3px" }}>{p.slice(1, -1)}</code>;
+  });
+const preview = (content) =>
+  content.split("\n").map((line, k) => {
+    let st = { minHeight: "1.3em", overflowWrap: "anywhere" };
+    let t = line;
+    if (t.startsWith("> ")) {
+      st = { ...st, borderLeft: "4px solid #4e5058", paddingLeft: 8 };
+      t = t.slice(2);
+    }
+    if (t.startsWith("-# ")) {
+      st = { ...st, fontSize: 11, color: "#949ba4" };
+      t = t.slice(3);
+    } else if (/^#{1,3} /.test(t)) {
+      const n = t.indexOf(" ");
+      st = { ...st, fontSize: 22 - n * 2, fontWeight: 800 };
+      t = t.slice(n + 1);
+    }
+    return <div key={k} style={st}>{inline(t)}</div>;
+  });
+
+const voiceName = (v) => v.name || v.npcName || "PNG";
+
+function Face({ v, size }) {
+  return v.img ? (
+    <img src={v.img} alt="" style={{ width: size, height: size, borderRadius: "50%", objectFit: "cover", flexShrink: 0 }} />
+  ) : (
+    <span style={{ width: size, height: size, borderRadius: "50%", background: v.color, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 900, color: "#fff" }}>{voiceName(v).slice(0, 1).toUpperCase()}</span>
+  );
+}
+
+// scrivere come un personaggio
+function VoicePanel({ lib, room, voice, hook, onChanged, onDeleted }) {
+  const { useEffect, useRef, useState } = ReactRef;
+  const [v, setV] = useState(voice);
+  const [txt, setTxt] = useState("");
+  const [note, setNote] = useState("");
+  const [st, setSt] = useState("");
+  const [busy, setBusy] = useState(false);
+  const latest = useRef(voice);
+  const timer = useRef(null);
+  const dirty = useRef(false);
+  const call = (body) => lib.api("POST", "", { ...body, token: readToken(room) });
+
+  const save = () => {
+    clearTimeout(timer.current);
+    if (!dirty.current) return;
+    const x = latest.current;
+    if (!x.npc && !x.name.trim()) return;
+    dirty.current = false;
+    call({ action: "voiceSave", voiceId: x.id, voice: { name: x.name, style: x.style, caps: x.caps, phrases: x.phrases, ...(x.npc ? {} : { pic: x.img }) } }).then((r) => {
+      if (r.ok) onChanged && onChanged(latest.current);
+      else {
+        dirty.current = true;
+        setSt("Stile non salvato: riprova.");
+      }
+    });
+  };
+  useEffect(() => () => save(), []);
+  const change = (patch) => {
+    latest.current = { ...latest.current, ...patch };
+    dirty.current = true;
+    setV(latest.current);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(save, 700);
+  };
+
+  const content = compose(v.style, txt, note, voiceName(v), v.caps);
+  const send = () => {
+    if (busy || !txt.trim()) return;
+    if (content.length > 2000) return setSt("Troppo lungo: Discord accetta 2000 caratteri.");
+    save();
+    setBusy(true);
+    setSt("Invio…");
+    call({ action: "voiceSay", voiceId: v.id, content }).then((r) => {
+      setBusy(false);
+      if (r.ok) {
+        setTxt("");
+        setNote("");
+        setSt("Mandato su Discord ✓");
+      } else setSt(r.data && r.data.error === "no_hook" ? "Manca il canale Discord degli NPC: collegalo nella scheda «Discord»." : "Non inviato: controlla il canale e riprova.");
+    });
+  };
+
+  return (
+    <div style={{ display: "grid", gap: 8, minWidth: 0 }}>
+      <textarea rows={3} value={txt} maxLength={1500} placeholder={"Cosa dice " + voiceName(v) + "?"} aria-label="Cosa dice" onChange={(e) => setTxt(e.target.value)} style={{ ...field, resize: "vertical", fontFamily: "inherit", fontSize: 13 }} />
+      <input type="text" value={note} maxLength={300} placeholder="Gesto o nota (facoltativa): «si liscia la barba»" aria-label="Gesto o nota" onChange={(e) => setNote(e.target.value)} style={field} />
+      {v.phrases.length > 0 && (
+        <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+          {v.phrases.map((p, k) => (
+            <span key={k} style={{ display: "inline-flex", maxWidth: "100%" }}>
+              <button type="button" style={{ ...btnSmall, borderTopRightRadius: 0, borderBottomRightRadius: 0, maxWidth: 240, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={p} onClick={() => setTxt(p)}>{p}</button>
+              <button type="button" style={{ ...btnSmall, borderTopLeftRadius: 0, borderBottomLeftRadius: 0, color: "#fca5a5" }} aria-label="Togli frase" onClick={() => confirm("Togliere la frase «" + p.slice(0, 60) + "»?") && change({ phrases: v.phrases.filter((_, j) => j !== k) })}>✕</button>
+            </span>
+          ))}
+        </div>
+      )}
+      <div style={{ background: "#313338", color: "#dbdee1", borderRadius: 10, padding: 10, display: "flex", gap: 9, alignItems: "flex-start", fontSize: 13, lineHeight: 1.35 }}>
+        <Face v={v} size={36} />
+        <div style={{ minWidth: 0, flex: 1 }}>
+          <div style={{ fontWeight: 700, color: "#fff" }}>{voiceName(v)} <span style={{ fontSize: 9, background: "#5865f2", borderRadius: 3, padding: "1px 4px" }}>APP</span></div>
+          {txt.trim() ? preview(content) : <div style={{ color: "#949ba4" }}>L'anteprima compare qui mentre scrivi.</div>}
+        </div>
+      </div>
+      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+        <button type="button" style={{ ...btnMain, padding: "9px 16px" }} disabled={busy || !txt.trim() || !hook} onClick={send}>💬 Manda su Discord</button>
+        <button type="button" style={btn} disabled={!txt.trim() || v.phrases.indexOf(txt.trim()) >= 0} onClick={() => change({ phrases: [...v.phrases, txt.trim()] })}>＋ Salva come frase pronta</button>
+      </div>
+      {!hook && <div style={{ fontSize: 12, color: "#fbbf24" }}>Prima di mandare va collegato il canale (NPC → Discord).</div>}
+      {st && <div style={{ ...sub, fontWeight: 700 }}>{st}</div>}
+
+      <details style={{ borderTop: "1px solid #334155", paddingTop: 6 }}>
+        <summary style={{ ...title, cursor: "pointer" }}>✍ Come scrive {voiceName(v)}</summary>
+        <div style={{ display: "grid", gap: 8, marginTop: 8 }}>
+          <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+            {STYLES.map(([l, t]) => (
+              <button key={l} type="button" style={(v.style || DEFAULT_STYLE) === t ? { ...btnSmall, background: "#f59e0b", color: "#0f172a" } : btnSmall} onClick={() => change({ style: t })}>{l}</button>
+            ))}
+          </div>
+          <textarea rows={3} value={v.style || DEFAULT_STYLE} maxLength={600} aria-label="Stile di scrittura" onChange={(e) => change({ style: e.target.value })} style={{ ...field, fontFamily: "monospace", resize: "vertical" }} />
+          <div style={sub}>
+            Scrivilo come vuoi: <b>{"{testo}"}</b> è quello che dice, <b>{"{nota}"}</b> il gesto, <b>{"{nome}"}</b> il nome. Si possono aggiungere parole fisse (un intercalare, un verso, un'emoji).
+            <br />**grassetto**, *corsivo*, __sottolineato__, ~~barrato~~, ||nascosto||, riga che inizia con &gt; (citazione), -# (piccolo), # (grande).
+          </div>
+          <label style={{ fontSize: 12, display: "flex", gap: 5, alignItems: "center" }}><input type="checkbox" checked={v.caps} onChange={(e) => change({ caps: e.target.checked })} /> Parla tutto in MAIUSCOLO</label>
+          <Text label="Nome che compare su Discord" value={v.name} placeholder={v.npcName || "Nome"} max={80} onChange={(name) => change({ name })} />
+          {!v.npc && (
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+              <label style={btnSmall}>
+                Immagine
+                <input type="file" accept="image/*" style={{ display: "none" }} onChange={(e) => { const f = e.target.files && e.target.files[0]; e.target.value = ""; f && smallImage(f, 160).then((img) => change({ img })).catch(() => setSt("Immagine non leggibile.")); }} />
+              </label>
+              <button type="button" style={{ ...btnSmall, color: "#fca5a5" }} onClick={() => confirm("Eliminare la voce «" + voiceName(v) + "»?") && (clearTimeout(timer.current), (dirty.current = false), call({ action: "voiceDelete", voiceId: v.id }).then((r) => r.ok && onDeleted && onDeleted()))}>Elimina questa voce</button>
+            </div>
+          )}
+          {v.npc && <div style={sub}>Il volto è il ritratto della scheda (o l'immagine della pedina).</div>}
+        </div>
+      </details>
+    </div>
+  );
+}
+
+// finestra «Parla» aperta dalla scheda di un NPC (anche sopra la lavagna)
+function VoiceDialog({ lib, room, id, onClose }) {
+  const { useEffect, useState } = ReactRef;
+  const [data, setData] = useState(null);
+  useEffect(() => {
+    lib.api("POST", "", { action: "voiceList", token: readToken(room) }).then((r) => setData(r.ok ? r.data : { voices: [] }));
+  }, []);
+  const v = data && data.voices.find((x) => x.id === id);
+  return (
+    <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.7)", zIndex: 120, display: "flex", alignItems: "center", justifyContent: "center", padding: 12 }}>
+      <div style={{ ...card, background: "#0f172a", width: "100%", maxWidth: 460, maxHeight: "92vh", overflowY: "auto" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+          <h4 style={{ ...title, fontSize: 15 }}>💬 Parla su Discord</h4>
+          <button type="button" style={btnSmall} onClick={onClose}>Chiudi</button>
+        </div>
+        {!data && <div style={sub}>Carico…</div>}
+        {data && !v && <div style={sub}>Non sono riuscito ad aprire la voce.</div>}
+        {v && <VoicePanel lib={lib} room={room} voice={v} hook={data.hook} />}
+      </div>
+    </div>
+  );
+}
+
+// la scheda «Discord» della pagina NPC: canale, elenco delle voci, voci solo Discord
+function Voices({ lib, room, onLocked }) {
+  const { useEffect, useState } = ReactRef;
+  const [data, setData] = useState(null);
+  const [sel, setSel] = useState("");
+  const [url, setUrl] = useState("");
+  const [editHook, setEditHook] = useState(false);
+  const [name, setName] = useState("");
+  const [msg, setMsg] = useState("");
+  const call = (body) => lib.api("POST", "", { ...body, token: readToken(room) });
+  const load = (pick) =>
+    call({ action: "voiceList" }).then((r) => {
+      if (r.status === 401) return onLocked();
+      if (!r.ok) return setMsg("Non riuscito: riprova.");
+      setData(r.data);
+      if (pick) setSel(pick);
+    });
+  useEffect(() => {
+    load();
+  }, []);
+  const saveHook = (value) =>
+    call({ action: "voiceHook", url: value }).then((r) => {
+      if (!r.ok) return setMsg(r.data && r.data.error === "bad_hook" ? "Non sembra l'indirizzo di un webhook Discord." : "Non riuscito: riprova.");
+      setUrl("");
+      setEditHook(false);
+      setMsg(r.data.hook ? "Canale collegato ✓" : "Canale scollegato.");
+      load();
+    });
+  const create = () => {
+    const n = name.trim();
+    if (!n) return;
+    call({ action: "voiceSave", voiceId: "", voice: { name: n, phrases: [] } }).then((r) => {
+      if (!r.ok) return setMsg(r.data && r.data.error === "too_many_voices" ? "Hai già 40 voci solo Discord." : "Non riuscito: riprova.");
+      setName("");
+      load(r.data.id);
+    });
+  };
+  if (!data) return <div style={sub}>{msg || "Carico…"}</div>;
+  const v = data.voices.find((x) => x.id === sel);
+  const list = (items, label) =>
+    items.length > 0 && (
+      <Fragment>
+        <div style={sub}>{label}</div>
+        <div style={grid(150)}>
+          {items.map((x) => (
+            <button key={x.id} type="button" aria-pressed={sel === x.id} onClick={() => setSel(x.id)} style={{ ...btn, display: "flex", gap: 7, alignItems: "center", textAlign: "left", minWidth: 0, ...(sel === x.id ? { borderColor: "#f59e0b", background: "#3b2a0a" } : {}) }}>
+              <Face v={x} size={26} />
+              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{voiceName(x)}</span>
+            </button>
+          ))}
+        </div>
+      </Fragment>
+    );
+  return (
+    <Fragment>
+      <div style={card}>
+        <h3 style={title}>Canale Discord degli NPC</h3>
+        {data.hook && !editHook ? (
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+            <span style={{ fontSize: 12, fontWeight: 700, color: "#6ee7b7" }}>Collegato ✓</span>
+            <button type="button" style={btnSmall} onClick={() => setEditHook(true)}>Cambia</button>
+            <button type="button" style={btnSmall} onClick={() => confirm("Scollegare il canale?") && saveHook("")}>Scollega</button>
+          </div>
+        ) : (
+          <Fragment>
+            <div style={sub}>In Discord: ingranaggio del canale → Integrazioni → Webhook → Nuovo webhook → «Copia URL». Incollalo qui: resta salvato sul server e non viene più mostrato.</div>
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+              <input type="password" autoComplete="off" value={url} placeholder="https://discord.com/api/webhooks/…" aria-label="Indirizzo del webhook" onChange={(e) => setUrl(e.target.value)} style={{ ...field, flex: "1 1 200px", width: "auto" }} />
+              <button type="button" style={btnMain} disabled={!url.trim()} onClick={() => saveHook(url.trim())}>Collega</button>
+              {editHook && <button type="button" style={btn} onClick={() => setEditHook(false)}>Annulla</button>}
+            </div>
+          </Fragment>
+        )}
+        {msg && <div style={{ fontSize: 12, fontWeight: 700, color: "#fcd34d" }}>{msg}</div>}
+      </div>
+      <div style={card}>
+        <h3 style={title}>Chi parla?</h3>
+        {list(data.voices.filter((x) => x.npc), "NPC con la scheda")}
+        {list(data.voices.filter((x) => !x.npc), "Solo Discord")}
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+          <input type="text" value={name} maxLength={80} placeholder="Nome di una voce solo Discord" onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && create()} style={{ ...field, flex: "1 1 180px", width: "auto" }} />
+          <button type="button" style={btn} disabled={!name.trim()} onClick={create}>＋ Nuova voce</button>
+        </div>
+      </div>
+      {v && (
+        <div style={card}>
+          <h3 style={title}>{voiceName(v)}</h3>
+          <VoicePanel key={v.id} lib={lib} room={room} voice={v} hook={data.hook}
+            onChanged={(x) => setData((d) => d && { ...d, voices: d.voices.map((y) => (y.id === x.id ? x : y)) })}
+            onDeleted={() => { setSel(""); load(); }} />
+        </div>
+      )}
+    </Fragment>
+  );
+}
+
 // ---- la scheda di un NPC ----
 function Sheet({ lib, room, npcId, onClose, onDeleted, onWound, onNpc, closeLabel, startEdit }) {
   const { useEffect, useRef, useState } = ReactRef;
   const [data, setData] = useState(null);
   const [edit, setEdit] = useState(!!startEdit);
   const [roll, setRoll] = useState(null);
+  const [talk, setTalk] = useState(false);
   const [state, setState] = useState("");
   const [err, setErr] = useState("");
   const latest = useRef(null);
@@ -614,6 +919,7 @@ function Sheet({ lib, room, npcId, onClose, onDeleted, onWound, onNpc, closeLabe
       <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
         <button type="button" style={btn} onClick={() => { save(); onClose(); }}>{closeLabel}</button>
         <button type="button" style={edit ? btnMain : btn} onClick={() => { save(); setEdit(!edit); }}>{edit ? "✓ Fine modifica" : "✎ Modifica scheda"}</button>
+        <button type="button" style={btn} onClick={() => { save(); setTalk(true); }}>💬 Parla su Discord</button>
         <span style={sub}>{state}</span>
       </div>
       {header}
@@ -628,6 +934,7 @@ function Sheet({ lib, room, npcId, onClose, onDeleted, onWound, onNpc, closeLabe
           {story}
         </Fragment>
       )}
+      {talk && <VoiceDialog lib={lib} room={room} id={npcId} onClose={() => setTalk(false)} />}
       {roll && <RollDialog key={roll.kind + roll.title} lib={lib} cfg={roll} name={name} sheet={s} onClose={() => setRoll(null)} />}
     </div>
   );
@@ -661,6 +968,7 @@ export default function MmNpcPage({ React, lib, room, onGo }) {
   const [name, setName] = useState("");
   const [imp, setImp] = useState("");
   const [busy, setBusy] = useState(false);
+  const [tab, setTab] = useState("schede");
 
   const call = (body) => lib.api("POST", "", { ...body, token: readToken(room) });
   const fail = (r) => {
@@ -777,6 +1085,15 @@ export default function MmNpcPage({ React, lib, room, onGo }) {
         <h2 style={{ margin: 0, fontSize: 20, fontWeight: 800, color: "#fde68a" }}>🎭 NPC</h2>
         <button type="button" style={btn} onClick={() => onGo("master")}>← Pagina del master</button>
       </div>
+      <div style={{ display: "flex", gap: 6 }}>
+        {[["schede", "📋 Schede"], ["discord", "💬 Discord"]].map(([k, l]) => (
+          <button key={k} type="button" style={tab === k ? btnMain : btn} onClick={() => { setTab(k); k === "schede" && load(); }}>{l}</button>
+        ))}
+      </div>
+      {tab === "discord" ? (
+        <Voices lib={lib} room={room} onLocked={() => setLocked(true)} />
+      ) : (
+      <Fragment>
       <div style={card}>
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
           <input type="text" value={name} maxLength={40} placeholder="Nome del nuovo NPC" onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && create()} style={{ ...field, flex: "1 1 180px", width: "auto" }} />
@@ -825,6 +1142,8 @@ export default function MmNpcPage({ React, lib, room, onGo }) {
           </label>
         </div>
       </details>
+      </Fragment>
+      )}
     </div>
   );
 }

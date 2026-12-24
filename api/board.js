@@ -27,6 +27,9 @@ const roomKeys = (prefix) => ({
   LOCK: prefix + 'board_lock',
   NPC: prefix + 'board_npcs',
   NPCSHEET: prefix + 'npc_sheets',
+  NPCVOICE: prefix + 'npc_voices',
+  NPCHOOK: prefix + 'npc_hook',
+  NPCFACE: prefix + 'npc_faces',
   CHEST: prefix + 'chest',
   MAP: prefix + 'map',
   DATE: prefix + 'date',
@@ -707,6 +710,71 @@ async function npcFull(id) {
   return { npc, sheet: parseJson(await hGet(K().NPCSHEET, id)), items };
 }
 
+// ---- voci Discord degli NPC: un canale unico, ogni voce ha il suo stile di scrittura ----
+// Ogni NPC ha la sua voce da sé; le voci «vc_…» sono personaggi che esistono solo su Discord.
+// Il webhook del canale si salva qui e non viene mai rimandato al browser.
+const VOICE_ID_RE = /^vc_[a-f0-9]{10}$/;
+const HOOK_RE = /^https:\/\/((ptb|canary)\.)?discord(app)?\.com\/api\/webhooks\/\d+\/[\w-]+$/;
+const MAX_VOICES = 40;
+const FACE_RE = /^data:image\/(jpeg|png|webp);base64,/;
+
+function cleanVoice(src) {
+  const s = src && typeof src === 'object' ? src : {};
+  const out = {
+    name: text(s.name, 80).trim(),
+    style: text(s.style, 600),
+    caps: s.caps === true,
+    phrases: (Array.isArray(s.phrases) ? s.phrases : []).map((p) => text(p, 500).trim()).filter(Boolean).slice(0, 40),
+  };
+  if (typeof s.pic === 'string' && s.pic.startsWith(JPEG_PREFIX) && s.pic.length <= 30_000) out.pic = s.pic;
+  return out;
+}
+
+async function voiceList() {
+  const stored = await hGetAll(K().NPCVOICE);
+  const npcs = await listNpcs();
+  const voices = npcs.map((n) => {
+    const v = parseJson(stored[n.id]) || {};
+    return { id: n.id, npc: true, npcName: n.name, name: v.name || '', style: v.style || '', caps: !!v.caps, phrases: v.phrases || [], img: n.img || '', color: n.color };
+  });
+  const extra = Object.entries(stored)
+    .filter(([id]) => VOICE_ID_RE.test(id))
+    .map(([id, raw]) => {
+      const v = parseJson(raw) || {};
+      return { id, npc: false, name: v.name || '', style: v.style || '', caps: !!v.caps, phrases: v.phrases || [], img: v.pic || '', color: '#475569' };
+    })
+    .sort((a, b) => a.name.localeCompare(b.name, 'it'));
+  return { voices: [...voices, ...extra], hook: !!(await kGet(K().NPCHOOK)) };
+}
+
+// manda un messaggio nel canale degli NPC con il nome e il volto della voce
+async function voiceSay(req, id, content) {
+  const hook = await kGet(K().NPCHOOK);
+  if (!hook) return { status: 400, error: 'no_hook' };
+  const voice = parseJson(await hGet(K().NPCVOICE, id)) || {};
+  const npc = NPC_ID_RE.test(id) ? parseJson(await hGet(K().NPC, id)) : null;
+  if (!npc && !(VOICE_ID_RE.test(id) && voice.name)) return { status: 404, error: 'not_found' };
+  // Discord rifiuta i nomi che contengono «discord» o «clyde»
+  const username = String(voice.name || (npc && npc.name) || 'PNG').replace(/discord|clyde/gi, '—').slice(0, 80);
+  const payload = { username, content, allowed_mentions: { parse: [] } };
+  const sheet = npc ? parseJson(await hGet(K().NPCSHEET, id)) : null;
+  const face = npc ? (sheet && sheet.pic) || npc.img : voice.pic;
+  const host = String(req.headers.host || '');
+  // Discord scarica il volto da un indirizzo pubblico: si pubblicano solo le immagini di chi ha parlato
+  if (face && FACE_RE.test(face) && host && !/^(localhost|127\.|\[::1\])/.test(host)) {
+    const key = crypto.createHash('sha1').update(face).digest('hex').slice(0, 24);
+    await hSet(K().NPCFACE, key, face);
+    const room = String((req.query || {}).room || '') === 'prova' ? '&room=prova' : '';
+    payload.avatar_url = 'https://' + host + '/api/board?face=' + key + room;
+  }
+  try {
+    const r = await fetch(hook, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+    return r.ok ? { status: 200 } : { status: 502, error: 'discord_error', code: r.status };
+  } catch {
+    return { status: 502, error: 'discord_unreachable' };
+  }
+}
+
 async function listNpcs() {
   return Object.values(await hGetAll(K().NPC))
     .map((r) => {
@@ -1040,6 +1108,18 @@ async function main(req, res) {
   try {
     // ---- lettura libera ----
     if (method === 'GET') {
+      if (query.face) {
+        const key = String(query.face);
+        const data = /^[a-f0-9]{24}$/.test(key) ? await hGet(K().NPCFACE, key) : null;
+        const head = data && data.match(FACE_RE);
+        if (!head) return res.status(404).json({ error: 'not_found' });
+        const buf = Buffer.from(data.slice(head[0].length), 'base64');
+        res.statusCode = 200;
+        res.setHeader('Content-Type', 'image/' + head[1]);
+        res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+        res.setHeader('Content-Length', String(buf.length));
+        return res.end(buf);
+      }
       if (query.img) {
         const id = String(query.img);
         if (!ID_RE.test(id)) return res.status(404).json({ error: 'not_found' });
@@ -1911,11 +1991,51 @@ async function main(req, res) {
       return res.status(200).json({ ok: true, id });
     }
 
+    if (action === 'voiceList') return res.status(200).json(await voiceList());
+
+    if (action === 'voiceSave') {
+      let id = String(body.voiceId || '');
+      const voice = cleanVoice(body.voice);
+      const all = await hGetAll(K().NPCVOICE);
+      if (NPC_ID_RE.test(id)) {
+        if (!(await hGet(K().NPC, id))) return res.status(404).json({ error: 'not_found' });
+      } else {
+        if (!voice.name) return res.status(400).json({ error: 'bad_request' });
+        if (!VOICE_ID_RE.test(id) || !all[id]) {
+          if (Object.keys(all).filter((k) => VOICE_ID_RE.test(k)).length >= MAX_VOICES) return res.status(400).json({ error: 'too_many_voices' });
+          id = 'vc_' + crypto.randomBytes(5).toString('hex');
+        }
+      }
+      await hSet(K().NPCVOICE, id, JSON.stringify(voice));
+      return res.status(200).json({ ok: true, id });
+    }
+
+    if (action === 'voiceDelete') {
+      const id = String(body.voiceId || '');
+      if (VOICE_ID_RE.test(id)) await hDel(K().NPCVOICE, id);
+      return res.status(200).json({ ok: true });
+    }
+
+    if (action === 'voiceHook') {
+      const url = String(body.url || '').trim();
+      if (url && !HOOK_RE.test(url)) return res.status(400).json({ error: 'bad_hook' });
+      await kSet(K().NPCHOOK, url);
+      return res.status(200).json({ ok: true, hook: !!url });
+    }
+
+    if (action === 'voiceSay') {
+      const content = text(body.content, 2000).trim();
+      if (!content) return res.status(400).json({ error: 'bad_request' });
+      const r = await voiceSay(req, String(body.voiceId || ''), content);
+      return res.status(r.status).json(r.error ? { error: r.error, code: r.code } : { ok: true });
+    }
+
     if (action === 'npcDelete') {
       const id = String(body.npcId || '');
       if (NPC_ID_RE.test(id)) {
         await hDel(K().NPC, id);
         await hDel(K().NPCSHEET, id);
+        await hDel(K().NPCVOICE, id);
       }
       return res.status(200).json({ ok: true, npcs: await listNpcs() });
     }
