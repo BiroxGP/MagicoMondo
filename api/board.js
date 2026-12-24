@@ -796,6 +796,9 @@ async function seedNpcs() {
         if (!cur) {
           cur = cleanNpc({ name: e.name, ...e.record }, rid('npc_'));
           await hSet(K().NPC, cur.id, JSON.stringify(cur));
+        } else if (e.record.img && !cur.img) {
+          cur = cleanNpc({ ...cur, img: e.record.img }, cur.id);
+          await hSet(K().NPC, cur.id, JSON.stringify(cur));
         }
         const have = parseJson(await hGet(K().NPCSHEET, cur.id)) || {};
         const blank = (k) => have[k] === undefined || have[k] === '' || (k === 'att' && have[k] === 'neutrale') || (k === 'other' && !have.other);

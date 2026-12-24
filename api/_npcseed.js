@@ -1,3 +1,5 @@
+import { AGUZZO_PIC, AGUZZO_FACE } from './_npcpics.js';
+
 // NPC preparati dalle giocate: entrano una volta sola nell'area ufficiale, quando il master apre gli NPC.
 // Se l'NPC c'è già (stesso nome) si riempiono solo i campi vuoti. Il repository è pubblico: qui stanno
 // solo cose che i giocatori sanno già. Ciò che non si sa resta vuoto (la scheda è «vaga» per scelta).
@@ -108,5 +110,10 @@ export const SEED_NPCS = [
         voice: { style: '🌘 *Una voce nella mente di **Yag Isod**:*\n> **«{testo}»**\n> *{nota}*', phrases: [] },
       },
     ],
+  },
+  {
+    // il ritratto di Aguzzo (solo se non ne ha già uno)
+    id: 'npcseed_20261224_ritratto_aguzzo',
+    list: [{ name: 'Aguzzo', record: { color: '#dc2626', cls: 'Giannizziere', img: AGUZZO_FACE }, sheet: { pic: AGUZZO_PIC } }],
   },
 ];

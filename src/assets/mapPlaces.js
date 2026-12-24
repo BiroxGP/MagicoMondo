@@ -207,7 +207,7 @@ const VISSUTO = {
   "Piccolo Tempio del Sole": "Il gruppo è qui a cavallo tra il 250 e il 251, arrivato via mare sul «Tifone». Ci si arriva dall'Approdo del tempio, che quel giorno intimava con le bandiere di non sbarcare: muri tra le celebri colonne, sacerdoti espulsi, niente pellegrini né visitatori, archi puntati. Ha una biblioteca celeberrima, un orto botanico, i laboratori del cerusico, la sala del cenacolo e la Sala del Lavacro. Il 31 dicembre 250 l'Alto Sacerdote Caramanus ha affidato al gruppo la Porta dell'Alba (portatrice: Senty Leroyna) e a mezzanotte è stato ucciso nel lavacro; il tempio è in subbuglio e molti sospettano degli stranieri.",
   "Piana Vetrificata": "Qui il gruppo (12 PG più alcuni sconosciuti) si è svegliato senza memoria, nudo e ferito, nel 250. Vicino hanno ritrovato i carri di Ottavia e Snart, ribaltati e perquisiti. Il Marchesato di Teschi ha preso la Porta del Tramonto. Le visioni dello Yagé dicono che il Tristo Signore li aveva riuniti a Latislanta per spedirli a Rovovovia (forse all'Albero Motore) e che il trasferimento è stato interrotto da qualcuno.",
   "Folat": "Il gruppo ci è arrivato dopo una decina di giorni di marcia dalla Piana Vetrificata. Il piccolo Tempio del Sole, con 4 sacerdoti nel gruppo, li ha ospitati: sono rimasti per guarire (la sosta era di 22 giorni) e qualcuno ha lavorato come allevatore e coltivatore. Il diciottesimo giorno il villaggio si è chiuso in casa per il passaggio del Re di Febbraio, uno dei dodici Re del Calendario del Tristo Signore, e il gruppo è fuggito verso il Passo Ardito.",
-  "Vornia": "Nel warp la città è chiamata «Vorvia». Dopo Folat il gruppo ci è arrivato per cercare equipaggiamento. Al Tempio del Sole ha saputo che il nuovo Alto Gerofante, il giovane Zenustra, costruisce la Ziggurat per sacrifici umani (il sacerdote Falthus li ha ospitati e dato la missione di indagare al Grande Tempio). Qui hanno trovato il Tempio Segreto della Luna e la Capo Vestale Agatuska, interessata alla doppia natura dei gemelli Isod. Piscitongo e Piranesi si sono battezzati al culto della Luna.",
+  "Vornia": "Nel warp la città è chiamata «Vorvia». Dopo Folat il gruppo ci è arrivato per cercare equipaggiamento. Al Tempio del Sole ha saputo che il nuovo Alto Gerofante, il giovane Zenustra, costruisce la Ziggurat per sacrifici umani (il sacerdote Falthus li ha ospitati e dato la missione di indagare al Grande Tempio). Qui hanno trovato il Tempio Segreto della Luna e la Capo Vestale Agatuska, interessata alla doppia natura dei gemelli Isod. Piscitongo e Piranesi si sono battezzati al culto della Luna. Qui ha visto il labaro di Jóhan, Re di Febbraio, il cui arrivo era imminente.",
   "Passo Pacato": "Superato dal gruppo scegliendo di non passare dal Passo Ardito (carri poveri e sandali di corda). Lungo la strada una carica di cinghiali in fuga da un'idra, di cui hanno sentito solo i sospiri dalla tana.",
   "Passo Ardito": "Il gruppo lo ha scartato quando era povero e mal equipaggiato (sandali di corda e carri modesti) e ha preso il Passo Pacato.",
   "Castello Fiorito": "Città cinta da mura attorno alla cittadella dai torrioni coperti di maioliche a motivi di fiori: sede del Principe di Cuori, uno dei Sei Grandi Feudatari. La popolazione è in armi e si addestra di continuo (forse per la vicinanza della Fossa Rossa), ma il Principe è molto forte e non è un guerrafondaio; amministrazione molto liberale. Ha speciali destrieri da guerra e carri d'assalto. Il capo sacerdote del Tempio del Sole della «città aperta» è Tazio, che nega le voci sulla Ziggurat. Il gruppo ci è stato due settimane e ha visto il rientro dei Redentori dell'Ora di Merenda, avventurieri-bambini che hanno ripulito la Tomba dei 666 Tranelli. Poi si è unito a una carovana di mercanti di pollame e carne secca verso Blot, il Grande Tempio del Sole e Chiorgia.",
@@ -229,7 +229,7 @@ for (const k in VISSUTO) INFO[k] = (INFO[k] ? INFO[k] + " " : "") + "Dal vissuto
 const ST = "/images/stemmi/";
 const STEMMA_TRISTO = [ST + "tristo_signore.jpg", "Stemma del Tristo Signore: calderone che fuma su un lastricato, sotto un cielo con luna, sole e stelle"];
 const STEMMA_APRILE = [ST + "re_aprile.jpg", "Stemma di Andrij, Re di Aprile: un grappolo di glicine dal ramo spezzato che gocciola sangue"];
-const STEMMA_FEBBRAIO = [ST + "re_febbraio.jpg", "Stemma del Re di Febbraio: maschera da carnevale con una candela accesa e nastri"];
+const STEMMA_FEBBRAIO = [ST + "re_febbraio.jpg", "Labaro di Jóhan, Re di Febbraio: maschera da carnevale con una candela accesa e nastri"];
 // stelle di serie dei luoghi dungeon (difficoltà d, ricompensa r); quelle messe dal master sul sito vincono
 export const STARS = {
   "Rovine del Pantheon": { d: 5, r: 5 },
@@ -248,9 +248,10 @@ export const LORE_IMG = {
 export const PLACE_IMG = {
   "Chiorgia": [STEMMA_APRILE],
   "Folat": [STEMMA_FEBBRAIO],
+  "Vornia": [STEMMA_FEBBRAIO],
 };
 export const LORE = [
-  ["Gli stemmi del Tristo Signore e dei Re", "Tre stemmi noti. Tristo Signore: un calderone che fuma su un lastricato, sotto un cielo con luna, sole e stelle. Andrij, Re di Aprile: un grappolo di glicine dal ramo spezzato da cui cade una goccia di sangue (il gruppo l'ha visto sui labari montati nel porto di Chiorgia per il suo arrivo). Re di Febbraio: una maschera da carnevale a rombi colorati con una candela accesa e dei nastri (il suo passaggio fece chiudere in casa il villaggio di Folat). Gli stemmi degli altri Re del Calendario non sono ancora noti."],
+  ["Gli stemmi del Tristo Signore e dei Re", "Tre stemmi noti. Tristo Signore: un calderone che fuma su un lastricato, sotto un cielo con luna, sole e stelle. Andrij, Re di Aprile: un grappolo di glicine dal ramo spezzato da cui cade una goccia di sangue (il gruppo l'ha visto sui labari montati nel porto di Chiorgia per il suo arrivo). Jóhan, Re di Febbraio: una maschera da carnevale a rombi colorati con una candela accesa e dei nastri (per il suo arrivo il villaggio di Folat si chiuse in casa; il gruppo ha visto il suo labaro a Vorvia, dove l'arrivo era imminente). Gli stemmi degli altri Re del Calendario non sono ancora noti."],
   ["Lingue del Magico Mondo", "Rovovoviese (la più diffusa, lingua franca). Latislantese (colta, ecclesiastica e civile di alto profilo). Gutturale (barbari delle Steppe). Sussurrale (Isola delle Nebbie). Blurbubbale (Regni Sommersi). Scintillante (Piccolo Popolo). Miceliale (segreta del Ducato di Funghi). Notturnale (segreta delle Vestali di alto rango e di alcuni circoli druidici). Traslucente (Impero-Miraggio, fuori mappa). Abissale (demoniaca, del subinferno). Teurgico (segreta casta dei Teurgi). Draconico (draghi). Bëstiale (uomini-bëstia). Potrebbero esistere altre 3-4 lingue segrete legate a caste, classi o specie particolari, ma per ora non se ne ha nozione."],
   ["Gerarchia del culto del Sole", "Sommo Gerofante del Sole: capo del Grande Tempio e del culto. Alto Gerofante del Sole: capo del Piccolo Tempio, secondo in carica almeno nominalmente (i templi sono organizzati a rete). Alto Sacerdote: sacerdote a capo di un tempio di una città almeno media, con altri sacerdoti e diaconi sotto di sé. Capo Sacerdote: a capo di un tempio di villaggio o minore di città, spesso senza sottoposti a parte sacrestani e perpetue."],
   ["Biblioteche e punti avanzamento", "Il Piccolo Tempio del Sole ha una biblioteca metafisica che dà 1 p.av. mistico; il Grande Tempio qualcosa di simile ma sul pool di punti magia. Per Vestali e Druidi è plausibile al Grande Tempio della Luna e al Gran Cerchio Druidico. Per Essenza, le maggiori biblioteche magiche sono nell'Accademia Latislanta."],
@@ -336,6 +337,7 @@ const ROUTE_RAW = [
   ["Vornia", "Dopo Folat (data non indicata)", [
     ["Nelle valli", "Scartano il Passo Ardito (sandali di corda e carri poveri). Aspettano che passi la minaccia del Re di Febbraio in un luogo riparato: rito per ripristinare la memoria di Anselmo e Piranesi. I Quattro Monaci partono per Rovovovia."],
     ["A Vorvia", "Al Tempio del Sole sentono di Zenustra e della Ziggurat dei sacrifici (Falthus li ospita e li manda a indagare). Al Tempio Segreto della Luna conoscono Agatuska; Piscitongo e Piranesi si battezzano alla Luna."],
+    ["A Vorvia", "Vedono il labaro di Jóhan, Re di Febbraio: il suo arrivo è imminente."],
   ]],
   ["Passo Pacato", "Dopo Vorvia (data non indicata)", [
     ["Traversata", "Evitano i pericoli, una carica di cinghiali in fuga da un'idra (ne sentono solo i sospiri dalla tana) e proseguono."],
@@ -388,6 +390,8 @@ const SEA_LEGS = {
 };
 // Immagini delle giocate, per tappa (indice): file in public/images/percorso, con la miniatura «-mini».
 const STAGE_PICS = {
+  0: [["aguzzo-piana", "Aguzzo Shamalor nella Piana Vetrificata"]],
+  2: [["johan-labaro", "Il labaro di Jóhan, Re di Febbraio, visto a Vorvia"]],
   10: [
     ["tifone-approdo", "Il «Tifone» all'Approdo del Piccolo Tempio"],
     ["anselmo-caramanus", "Anselmo a colloquio con Caramanus"],
