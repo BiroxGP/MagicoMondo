@@ -317,6 +317,17 @@ const SEED_POINTS = [
 // Correzioni ai punti di serie già entrati nella mappa ufficiale: si applicano una volta e solo se il master non li ha toccati
 const SEED_FIXES = [
   {
+    // «Siamo qui» da Chiorgia al Piccolo Tempio del Sole (giocata del 31/12/250), se nessuno l'ha già spostato
+    id: 'fix_20261224_qui',
+    run(map) {
+      const h = map.here;
+      if (h && h.x === 0.1673 && h.y === 0.7607) {
+        h.x = 0.3216;
+        h.y = 0.3785;
+      }
+    },
+  },
+  {
     // Cespazia: la marmotta bianca sta a nord della Foresta di Hor (il fungo era un errore): si rimette dov'era, se nessuno l'ha spostata
     id: 'fix_20261219',
     run(map) {
@@ -812,7 +823,8 @@ async function syncDateFromDiscord(cur) {
   let found = false;
   // dal messaggio più recente: il primo che contiene una data vale
   for (const m of Array.isArray(msgs) ? msgs : []) {
-    const at = Date.parse(m.timestamp) || 0;
+    // il master a volte corregge il messaggio invece di mandarne un altro: conta anche l'ora della modifica
+    const at = Math.max(Date.parse(m.timestamp) || 0, Date.parse(m.edited_timestamp) || 0);
     const dt = parseDate(String(m.content || ''), cur);
     if (!dt) continue;
     found = true;
@@ -841,7 +853,11 @@ async function logAdvance(prev, next) {
   let list = await loadList(K().DATELOG);
   const keep = list.filter((e) => e && e.to <= b);
   if (prev && b > a && b - a <= 400) {
-    keep.push({ from: a, to: b, rec: next.rec === 'half' || next.rec === 'none' || next.rec === 'full' ? next.rec : '', at: Date.now() });
+    const rec = next.rec === 'half' || next.rec === 'none' || next.rec === 'full' ? next.rec : '';
+    // anno sbagliato e poi corretto nello stesso messaggio (stesso giorno e mese): non è passato un anno, solo l'ultima notte
+    const yearFix = !!prev.msg && prev.msg === next.msg && prev.m === next.m && prev.d === next.d && next.y === prev.y + 1;
+    if (yearFix) keep.push({ from: a, to: b - 1, rec: 'none', at: Date.now() });
+    keep.push({ from: yearFix ? b - 1 : a, to: b, rec, at: Date.now() });
   }
   list = keep.slice(-80);
   await kSet(K().DATELOG, JSON.stringify(list));
