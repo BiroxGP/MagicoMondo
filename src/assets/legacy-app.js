@@ -1284,7 +1284,7 @@ encTot=mmProtTotal(o),ingC=Xip(o.primaryClassId,o.secondaryClassId,o),
 soglie=ingC.values,extra=ingC.armor||0,lvl=soglie.filter(s=>encTot>s).length;
 return{list,eo,m0,m,f,b,ing:{tot:encTot,soglie,lvl,extra,...MM_ING_PEN[lvl]}}
 }
-function mmFxName(k){const sn=mmSpellKeyName(k);if(sn)return sn;const p=String(k).split(":");return p[0]==="sp"?p[1]:p[0]==="pm"?"Punti magia":p[p.length-1]}
+function mmFxName(k){if(k==="pmF")return"Punti magia Flusso in più";if(k==="pmE")return"Punti magia Essenza in più";const sn=mmSpellKeyName(k);if(sn)return sn;const p=String(k).split(":");return p[0]==="sp"?p[1]:p[0]==="pm"?"Punti magia":p[p.length-1]}
 // Effetti ricevuti da altri PG: controllati ogni 10 secondi (e quando si torna sulla pagina).
 function mmUseInbox(id){
 const[box,setBox]=Se.useState([]),last=Se.useRef("[]"),
@@ -1698,9 +1698,9 @@ if(pool&&cost>pool.total&&!confirm("Punti magia insufficienti: ne servono "+cost
 const r=mmRoll(20),oc=mmOutcome(r,target,spent),fumble=r===20||(forced>0&&!oc.ok),short=fumble?"💀 Fumble"+(forced&&r!==20?" (incantesimo superiore fallito)":"")+": lo gestisce il master":oc.short,
 durText=instantLike||mode==="now"?curMode.label:rollDur(),tsText=mmTsText(sp,violence),
 pmKey=pool?pool.key.slice(3):poolKey,curPm=o[pmKey]!==void 0&&o[pmKey]!==""?Number(o[pmKey])||0:pool?pool.base:0,leftPm=Math.max(0,mmR2(curPm-cost)),
-ok=oc.ok&&!fumble,rtext=MM_RAISES.filter(x=>n(x[0])).map(x=>x[1]+" "+n(x[0])).concat(quiet?["Quiete "+quiet]:[]),
+ok=oc.ok&&!fumble,pmKeys=["pm:"+pmKey,...(pool&&pool.key==="pm:"+pmKey&&pools.find(p=>p.key.endsWith(realm))===pool?[realm==="Essenza"?"pmE":"pmF"]:[])],rtext=MM_RAISES.filter(x=>n(x[0])).map(x=>x[1]+" "+n(x[0])).concat(quiet?["Quiete "+quiet]:[]),
 endsConc=ok&&mode==="conc"&&o.concentration?o.concentration.name:"";
-onCast({poolKey:pmKey,pm:leftPm,conc:ok&&mode==="conc"?{spell:sp.id,name:sp.name}:null});
+onCast({poolKey:pmKey,cost,cur:curPm,keys:pmKeys,conc:ok&&mode==="conc"?{spell:sp.id,name:sp.name}:null});
 if(ok&&onEludere&&(sp.id==="cc_9"||sp.name==="Eludere"))setTimeout(onEludere,700);
 setRes({r,ok,fumble,short,color:fumble?10038562:oc.color,target,cost,leftPm:pool?mmR2(pool.total-cost):leftPm,durText,tsText,endsConc,rtext});
 const fields=[{name:"Modalità",value:curMode.label+(asMeta?" · instant aggiuntivo ("+metaName+")":""),inline:!0},{name:"Punti magia",value:(cost?"−"+cost:"nessun costo (Maestria)")+(pool?" ("+realm+": "+mmFmt(Math.max(0,pool.total-cost))+")":""),inline:!0},{name:"Soglia",value:mmFmt(base)+" − "+sp.level+" liv"+(paid?" − "+2*paid+" raise":"")+(wi.mod?" "+mmDelta(wi.mod)+" ferite":"")+(talent?" +"+talent+" talenti":"")+(mod?" "+mmDelta(mod)+" mod.":"")+" = "+mmFmt(target),inline:!1}];
@@ -1872,8 +1872,34 @@ const MM_HERBS=[
 [3,"Alga Rabatta","C","acque calde","PR","estratto","Veleno «B»: +1 dmg, -4 TS veleni, chi è colpito subisce +33% danni da Essenza","2d6 ore",{"p":"B"}],
 [4,"Lichigliana","NC","tronchi di arbusti su dune","ALL","polverizzare","permette di respirare sott'acqua (tripletta: 20+ENEx2 minuti); alla fine strizzoni, -1 a tutti i roll per il resto del giorno","10+ENE minuti",{"ene":[10,1,20,2],"end":1,"c":"poi -1 a tutti i roll"}],
 [5,"Alga Nera di Thule","R","acque fredde","IN","estratto","Veleno «D»: +2d6 dmg e confusione -2 a tutti i roll (TS veleni dimezza)","",{"p":"D"}],
-[6,"Lagrima di Froggolone","NC","spiagge","AU","tintura con resina di pino","colla ultra-adesiva, staccabile con movimenti perpendicolari: +4 a scalare e simili","",{"m":"sk:Atletica 4","c":"scalare e simili"}]
+[6,"Lagrima di Froggolone","NC","spiagge","AU","tintura con resina di pino","colla ultra-adesiva, staccabile con movimenti perpendicolari: +4 a scalare e simili","",{"m":"sk:Atletica 4","c":"scalare e simili"}],
+// Erbe speciali dei laboratorî cerusici del giardino botanico del Piccolo Tempio del Sole (sp: si imparano a blocchi)
+[1,"Speculum Solis","C","radure di montagna","PR/ES","strofinare sugli abiti","nel buio riflette i bagliori (torce, lanterne, luce magica) come un prisma: chi ce l'ha addosso ed è al buio con una luce è difficile da valutare e da mirare (-2 ai roll di valutazione e di armi da lancio su di lui)","2d6x10 minuti",{"sp":1}],
+[2,"(Fungo) Lanterna del Salmastro","NC","coste","ES/AU","schiacciare in un panno e spremere il succo","bioluminescenza fredda che tinge di blu le superfici toccate, molto difficile da pulire","2d6 giorni",{"sp":1}],
+[3,"(Lichene) Brinanera","R","foreste di conifere","IN","macerare in olio","conferisce «Senso del pericolo 11-»","3d6x10 minuti",{"sp":1}],
+[4,"(Fiore) Rosa di Cenere","R","malaterre e vulcani","ALL","essiccare e sbriciolare","assorbe odore e fumo residui di un'area o di un bersaglio, cancellando ogni traccia olfattiva o emanazione; +1 a nascondersi (contro esseri che usano soprattutto l'olfatto: +2, e +1 a furtività)","2d6 ore",{"sp":1,"m":"sk:Nascondersi 1","altLabel":"Contro chi","alt":[["Di norma","+1 Nascondersi","2d6 ore","sk:Nascondersi 1"],["Esseri che usano l'olfatto","+2 Nascondersi, +1 Furtività","2d6 ore","sk:Nascondersi 2;sk:Furtività 1"]]}],
+[5,"(Polline) Amigdapropolys","C","altopiani","PR","far lavorare alle api e poi masticare","+1 ai punti magia di Essenza per un giorno","1 giorno",{"sp":1,"m":"pmE 1"}],
+[6,"(Fiore) Scheggia di Sole","NC","paludi (sboccia solo mentre piove e poi appassisce subito)","ALL","essiccare tra due pagine di un libro di preghiere del Sole","+2 ai punti magia di Flusso dei Sacerdoti del Sole per un giorno","1 giorno",{"sp":1,"m":"pmF 2","c":"solo Sacerdoti del Sole","only":"sacerdote_sole"}]
 ];
+// Le erbe speciali si imparano a blocchi con i P.Av.: 1, oppure 0,5 studiando gli erbarî della Sacra Biblioteca.
+const MM_HERB_BLOCKS=[["t13","Livelli 1–3",/Competenza erboristica (minore|maggiore)/i,"minore"],["t46","Livelli 4–6",/Competenza erboristica maggiore/i,"maggiore"]];
+const mmHerbBlockOf=lv=>lv<=3?"t13":"t46";
+// Effetto di un'erba che dà punti magia: solo alcune classi ne beneficiano.
+function mmHerbOnly(o,h){return!h||!h.only||o.primaryClassId===h.only||o.secondaryClassId===h.only}
+function mmIsPmFx(e){return(e&&e.mods||[]).some(m=>m.k==="pmF"||m.k==="pmE")}
+function MmHerbSpecial({o,onCommit}){
+const[lib,setLib]=Se.useState(!1),have=Number(o.advancementPoints)||0,own=o.herbBlocks||{},price=lib?.5:1,
+buy=(k,label)=>{if(confirm("Imparare le erbe speciali, "+label+"? Costa "+mmFmt(price)+" P.Av. (ne hai "+mmFmt(have)+")."))onCommit({herbBlocks:{...own,[k]:price},advancementPoints:mmR2(have-price)})},
+undo=(k,label)=>{if(confirm("Togliere le erbe speciali, "+label+"? Ti tornano "+mmFmt(own[k])+" P.Av."))onCommit({herbBlocks:Object.fromEntries(Object.entries(own).filter(x=>x[0]!==k)),advancementPoints:mmR2(have+(Number(own[k])||0))})};
+return i.jsxs("div",{className:"mmh-item",style:{borderColor:"#f59e0b",background:"#fffbeb"},children:[
+i.jsx("strong",{children:"☀ Erbe speciali del Piccolo Tempio del Sole"}),
+i.jsx("div",{className:"mms-note",children:"Per trovarle o prepararle serve aver imparato il blocco. P.Av. disponibili: "+mmFmt(have)+"."}),
+MM_HERB_BLOCKS.map(([k,label,re,need])=>{const comp=mmClassHas(o,re),done=own[k]!==void 0;
+return i.jsxs("div",{style:{display:"flex",alignItems:"center",gap:"6px"},children:[
+i.jsxs("span",{style:{flex:1,minWidth:0,fontWeight:800},children:[label,i.jsx("span",{className:"mms-note",style:{display:"block"},children:done?"✓ imparato":comp?"non imparato":"serve la competenza erboristica "+need})]}),
+done?i.jsx("button",{type:"button",className:"mms-b",onClick:()=>undo(k,label),children:"Annulla"}):i.jsx("button",{type:"button",className:"mms-b go",disabled:!comp||have<price,onClick:()=>buy(k,label),children:"Impara ("+mmFmt(price)+" P.Av.)"})]},k)}),
+MM_HERB_BLOCKS.some(b=>own[b[0]]===void 0)&&i.jsxs("label",{className:"mmc-check",children:[i.jsx("input",{type:"checkbox",checked:lib,onChange:e=>setLib(e.target.checked)}),i.jsx("span",{children:"Ho studiato gli erbarî nella Sacra Biblioteca del Piccolo Tempio del Sole (0,5 P.Av.)"})]})]})
+}
 const MM_HERB_BOT=[1,3,5,7,9,11];
 const MM_GINEPRO=11; // numero di «(Fungo) San Ginepro» nell'elenco (da 1)
 function mmHerbKey(s){return String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/\([^)]*\)/g,"").replace(/[^a-z0-9]/g,"")}
@@ -1905,10 +1931,11 @@ else l.push({...item,id:"hb_"+Date.now()+"_"+Math.floor(Math.random()*1e5),qty:S
 return l
 }
 // Competenza di classe, livello e Botanica: cosa serve per trovare o preparare un'erba (usarla possono tutti).
-function mmHerbAccess(o,bot,lv){
+function mmHerbAccess(o,bot,lv,x){
 const major=mmClassHas(o,/Competenza erboristica maggiore/i),minor=mmClassHas(o,/Competenza erboristica minore/i),need=MM_HERB_BOT[lv-1],miss=[];
 if(!(major||minor&&lv<=3))miss.push(lv>3?"competenza maggiore":"competenza erboristica");
 if((o.level||1)<lv)miss.push("livello "+lv);
+if(x&&x.sp&&(o.herbBlocks||{})[mmHerbBlockOf(lv)]===void 0)miss.push("erbe speciali "+(lv<=3?"1–3":"4–6")+" da imparare");
 const find=!miss.length&&bot.find>=need,prep=!miss.length&&bot.prep>=need;
 if(!miss.length&&!find&&!prep)miss.push("Botanica "+need);
 return{find,prep,miss}
@@ -1949,7 +1976,7 @@ if(!entry||!who.length||qty<needed)return;setBusy(!0);
 const times=triple?2:1,name=entry.name,useGin=gin&&gEntry&&(!h||h.n!==MM_GINEPRO),onlyMe=who.every(p=>p.id===o.id),myMin=h&&h.ene?Math.floor((triple?h.ene[2]+h.ene[3]*(Number(ene)||0):h.ene[0]+h.ene[1]*(Number(ene)||0))*(useGin?1.5:1)):0,
 durText=h&&h.ene?(onlyMe?myMin+" minuti ("+eneForm+", ENE "+(Number(ene)||0)+(useGin?", +50%":"")+")":eneForm+(useGin?" (+50%)":"")+(who.some(p=>p.id===o.id)?" · per te "+myMin:"")):mmHerbDuration(durText0,useGin?1.5:1),
 healSpec=h&&h.h,rolled=healSpec?(()=>{const m=healSpec.match(/^(\d+)d(\d+)$/);if(!m)return{text:healSpec,total:Number(healSpec)*times};const r=Array.from({length:Number(m[1])},()=>mmRoll(Number(m[2])));return{text:healSpec+" ["+r.join(", ")+"]",total:r.reduce((a,b)=>a+b,0)*times}})():null,
-mods=mmHerbMods(h,times),others=who.filter(p=>p.id!==o.id),self=who.some(p=>p.id===o.id),
+mods=who.length===1&&who[0].id===o.id&&!mmHerbOnly(o,h)?[]:mmHerbMods(pickAlt&&pickAlt[3]!==void 0?{m:pickAlt[3]}:h,times),others=who.filter(p=>p.id!==o.id),self=who.some(p=>p.id===o.id),
 cond=pickAlt?pickAlt[1]:h&&h.c?(h.end&&triple?h.c.replace("-"+h.end,"-"+h.end*2):h.c):"",
 effect=withFx&&hasFx?{id:"erba_"+(h?h.n:mmHerbKey(name).slice(0,30)),name:(name+(cond?" ("+cond+")":"")+(triple?" ×2":"")).slice(0,60),dur:durText.slice(0,60),mods,free:!0}:null;
 let list=stock.map(x=>x.id===entry.id?{...x,qty:String(qty-needed)}:x);
@@ -2000,11 +2027,12 @@ i.jsx("div",{className:"mms-ms",style:{margin:"2px 0"},children:"Preparazione (s
 i.jsxs("div",{style:{display:"flex",gap:"6px",flexWrap:"wrap"},children:[i.jsx("button",{type:"button",className:"mms-b",onClick:()=>onRollPrep("bot"),children:"🎲 Botanica (preparazioni)"}),i.jsx("button",{type:"button",className:"mms-b",onClick:()=>onRollPrep("tec"),children:"🎲 Tecnica"})]}),
 i.jsx("div",{className:"mms-ms",style:{margin:"4px 0 2px"},children:"Dose"}),
 i.jsxs("div",{style:{display:"flex",gap:"6px",flexWrap:"wrap"},children:[chip("one",!triple,"Singola",()=>setTriple(!1)),chip("tri",triple,"Tripletta (3): effetto e malus doppi",()=>setTriple(!0),qty<3)]}),
-h&&h.alt&&i.jsx("div",{className:"mms-ms",style:{margin:"4px 0 2px"},children:"Come la prendi"}),
+h&&h.alt&&i.jsx("div",{className:"mms-ms",style:{margin:"4px 0 2px"},children:h.altLabel||"Come la prendi"}),
 h&&h.alt&&i.jsx("div",{style:{display:"flex",gap:"6px",flexWrap:"wrap"},children:h.alt.map((x,k)=>chip("a"+k,alt===k,x[0]+": "+x[1]+" · "+x[2],()=>setAlt(k)))}),
 i.jsx("div",{className:"mms-ms",style:{margin:"4px 0 2px"},children:"Chi la prende"}),
 i.jsx("div",{style:{display:"flex",gap:"6px",flexWrap:"wrap"},children:targets.map(p=>chip(p.id,who.some(t=>t.id===p.id),p.name||"PG senza nome",()=>setWho(who.some(t=>t.id===p.id)?who.filter(t=>t.id!==p.id):[...who,{id:p.id,name:p.id===o.id?o.name:p.name}])))}),
 isPoison&&i.jsx("div",{className:"mms-warn",style:{margin:0},children:"Veleno "+h.p+": si segnano solo le dosi usate, il resto lo gestisce il master."}),
+h&&h.only&&who.some(p=>p.id===o.id)&&!mmHerbOnly(o,h)&&i.jsx("div",{className:"mms-warn",style:{margin:0},children:"I punti magia li dà "+(h.c||"solo ad alcune classi")+": a te non aggiunge niente."}),
 nowMods.length>0&&i.jsx("div",{className:"mma-bonus",children:"Si somministra al momento del tiro: "+mmHerbNowText(nowMods)+" vale solo per quello."}),
 endText&&i.jsx("div",{className:"mms-warn",style:{margin:0},children:endText}),
 hasFx&&i.jsxs("label",{className:"mmc-check",children:[i.jsx("input",{type:"checkbox",checked:withFx,onChange:e=>setWithFx(e.target.checked)}),i.jsx("span",{children:"Aggiungi l'effetto temporaneo"+(h&&h.m?"":" (solo nome e durata)")})]}),
@@ -2021,7 +2049,7 @@ note&&i.jsx("div",{style:{color:"#b91c1c",fontWeight:800},children:note}),
 i.jsxs("div",{style:{display:"flex",gap:"8px"},children:[i.jsx("button",{type:"button",className:"mms-b",onClick:back,children:"← Indietro"}),i.jsx("button",{type:"button",className:"mms-b go",style:{flex:1},disabled:busy||!who.length||qty<1,onClick:doGive,children:busy?"Invio…":"Passa"})]})]
 }else{
 const words=mmQueryWords(q),has=e=>words.every(w=>mmSNorm(e).includes(w)),
-shown=MM_HERBS.map((r,ix)=>({n:ix+1,...mmHerbOf({herb:ix+1})})).filter(x=>(!lv||x.lv===lv)&&(!season||x.per==="ALL"||x.per.includes(season))&&(!words.length||has(x.name+" "+x.hab+" "+x.eff+" "+x.prep))&&(!mine||mmHerbAccess(o,bot,x.lv).miss.length===0)),
+shown=MM_HERBS.map((r,ix)=>({n:ix+1,...mmHerbOf({herb:ix+1})})).filter(x=>(!lv||x.lv===lv)&&(!season||x.per==="ALL"||x.per.includes(season))&&(!words.length||has(x.name+" "+x.hab+" "+x.eff+" "+x.prep))&&(!mine||mmHerbAccess(o,bot,x.lv,x).miss.length===0)),
 count=stock.reduce((a,e)=>a+mmHerbQty(e),0);
 body=[head("🌿 Erbe e preparati"),
 i.jsxs("div",{style:{display:"flex",gap:"6px"},children:[chip("s",tab==="stock","Scorta ("+count+")",()=>setTab("stock")),chip("c",tab==="cat","Catalogo",()=>setTab("cat"))]}),
@@ -2036,10 +2064,12 @@ i.jsx("input",{type:"search",className:"mms-in",placeholder:"Cerca per nome, hab
 i.jsx("div",{style:{display:"flex",gap:"4px",flexWrap:"wrap"},children:[0,1,2,3,4,5,6].map(v=>i.jsx("button",{type:"button",className:"mms-b"+(lv===v?" on":""),onClick:()=>setLv(v),children:v?"Liv. "+v:"Tutti"},v))}),
 i.jsx("div",{style:{display:"flex",gap:"4px",flexWrap:"wrap"},children:[["","Ogni stagione"],["PR","Primavera"],["ES","Estate"],["AU","Autunno"],["IN","Inverno"]].map(([v,l])=>i.jsx("button",{type:"button",className:"mms-b"+(season===v?" on":""),onClick:()=>setSeason(v),children:l},v||"all"))}),
 i.jsxs("label",{className:"mmc-check",children:[i.jsx("input",{type:"checkbox",checked:mine,onChange:e=>setMine(e.target.checked)}),i.jsx("span",{children:"Solo quelle che posso trovare o preparare"})]}),
+i.jsx(MmHerbSpecial,{o,onCommit}),
 i.jsx("div",{className:"mms-note",children:"Botanica: trovare "+bot.find+" · preparare "+bot.prep+". Usare un'erba possono tutti. C comune, NC non comune, R rara."}),
-shown.map(x=>{const a=mmHerbAccess(o,bot,x.lv),have=stock.filter(e=>{const y=mmHerbOf(e);return y&&y.n===x.n}).reduce((s,e)=>s+mmHerbQty(e),0),add=k=>{setStock(mmHerbAdd(stock,mmHerbEntry(x.n,k),k));setNote("🌿 +"+k+" "+x.name)};
+shown.map(x=>{const a=mmHerbAccess(o,bot,x.lv,x),have=stock.filter(e=>{const y=mmHerbOf(e);return y&&y.n===x.n}).reduce((s,e)=>s+mmHerbQty(e),0),add=k=>{setStock(mmHerbAdd(stock,mmHerbEntry(x.n,k),k));setNote("🌿 +"+k+" "+x.name)};
 return i.jsxs("div",{className:"mmh-item",children:[
 i.jsxs("div",{style:{display:"flex",alignItems:"flex-start",gap:"6px"},children:[i.jsx("span",{className:"mmc-lv",style:{background:"#047857"},children:x.lv}),i.jsx("strong",{style:{flex:1,minWidth:0},children:x.name}),have>0&&i.jsx("span",{className:"mmc-tag warn",children:"hai "+have})]}),
+x.sp&&i.jsx("div",{className:"mms-note",style:{color:"#b45309",fontWeight:800},children:"☀ Speciale del Piccolo Tempio del Sole"}),
 i.jsx("div",{style:{fontWeight:700},children:x.eff+(x.dur?" · "+x.dur:"")}),
 i.jsx("div",{className:"mms-note",children:x.rar+" · "+x.hab+" · "+x.per+" · "+x.prep}),
 i.jsxs("div",{style:{display:"flex",gap:"6px",alignItems:"center"},children:[i.jsx("span",{className:"mms-note",style:{flex:1,color:a.miss.length?"#92400e":"#166534",fontWeight:800},children:a.miss.length?"Per trovarla o prepararla: "+a.miss.join(", "):"✓ puoi "+[a.find&&"trovarla",a.prep&&"prepararla"].filter(Boolean).join(" e ")}),i.jsx("button",{type:"button",className:"mms-b",onClick:()=>add(1),children:"+1"}),i.jsx("button",{type:"button",className:"mms-b",onClick:()=>add(3),children:"+3"})]})]},x.n)}),
@@ -2050,17 +2080,18 @@ return i.jsx("div",{className:"mms-ov",onClick:onClose,children:i.jsx("div",{cla
 // Cure e dosi di erbe inviate da altri: si applicano da sole alla scheda aperta e sbloccata, poi spariscono dalla posta.
 function mmUseHeals(o,d,canEdit,box,reload){
 const[msg,setMsg]=Se.useState(""),busy=Se.useRef({}),ref=Se.useRef(o);ref.current=o;
-const mail=box.filter(e=>e.heal||e.gift),key=mail.map(e=>e.key).join("|");
+const mail=box.filter(e=>e.heal||e.gift||canEdit&&mmIsPmFx(e)),key=mail.map(e=>e.key).join("|");
 Se.useEffect(()=>{if(!canEdit)return;const todo=mail.filter(e=>!busy.current[e.key]);if(!todo.length)return;todo.forEach(e=>busy.current[e.key]=1);
 mmApi("POST","",{action:"fxDrop",id:o.id,password:mmGameCtx?mmGameCtx.getPw():"",keys:todo.map(e=>e.key)}).then(r=>{if(!r.ok){todo.forEach(e=>delete busy.current[e.key]);return}
-let w=ref.current.wounds,herbs=ref.current.herbsLog,healed=!1,got=!1;
+let w=ref.current.wounds,herbs=ref.current.herbsLog,healed=!1,got=!1,fx=Array.isArray(ref.current.tempFx)?ref.current.tempFx:[],gotFx=!1;
 const lines=todo.map(e=>{const who=(e.from&&e.from.name)||"?";
 if(e.gift){herbs=mmHerbAdd(herbs,e.gift,e.gift.qty);got=!0;return"🌿 "+e.gift.qty+(e.gift.qty===1?" dose":" dosi")+" di "+e.gift.name+" da "+who}
+if(!e.heal){const hb=/^erba_(\d+)$/.exec(e.id),no=hb&&!mmHerbOnly(ref.current,mmHerbOf({herb:Number(hb[1])})),ne={id:e.id,name:e.name,dur:e.dur,mods:no?[]:e.mods,free:!0};fx=[...fx.filter(x=>x.id!==e.id),ne];gotFx=!0;return"✨ "+e.name+" da "+who+(no?": i punti magia non valgono per la tua classe":"")}
 const[next,done]=mmHealWounds(w,e.heal);w=next;healed=!0;return"💚 "+e.name+" da "+who+": "+done+(done===1?" vita curata":" vite curate")});
-const n={...ref.current,...(healed?{wounds:w}:{}),...(got?{herbsLog:herbs}:{}),updatedAt:Date.now()};ref.current=n;d(n);setMsg(lines.join(" · "));reload()})},[key,canEdit]);
+const n={...ref.current,...(healed?{wounds:w}:{}),...(got?{herbsLog:herbs}:{}),...(gotFx?{tempFx:fx}:{}),updatedAt:Date.now()};ref.current=n;d(n);setMsg(lines.join(" · "));reload()})},[key,canEdit]);
 const heal=mail.reduce((a,e)=>a+(e.heal||0),0),doses=mail.reduce((a,e)=>a+((e.gift&&e.gift.qty)||0),0),
 pending=!canEdit&&mail.length?"In arrivo: "+[heal?"cura di "+heal+" vite":"",doses?doses+(doses===1?" dose di erbe":" dosi di erbe"):""].filter(Boolean).join(" e ")+". Sblocca il PG per riceverla.":"";
-return[box.filter(e=>!e.heal&&!e.gift),pending||msg,()=>setMsg("")]
+return[box.filter(e=>mail.indexOf(e)<0),pending||msg,()=>setMsg("")]
 }
 // Dati di un effetto nato da un incantesimo, da non perdere quando lo si modifica.
 function mmFxMeta(e){const out={};if(e)for(const k of["spell","conc","free"])if(e[k]!==void 0)out[k]=e[k];return out}
@@ -2163,7 +2194,7 @@ magicStat=(key,label,realm,has,ovKey)=>{const calc=mRoll(o,m0,realm,has),ov=o[ov
 return S({key,add:key,label,base,eff:base+(mRoll(eo,m,realm,has)-calc),keys:[key],ing:ing.other})},
 magic=[hasEss&&magicStat("rollMagico","Roll Magico (Essenza)","essence",hasEss,"rollMagicoOverride"),hasFlu&&magicStat("rollMistico","Roll Mistico (Flusso)","flow",hasFlu,"rollMisticoOverride")].filter(Boolean),
 two=!!(f&&f.spellAccess&&b&&b.spellAccess),
-pools=[["PM Flusso","pmCurrentPrimaryFlusso",pm.primaryPamFlusso,f],["PM Essenza","pmCurrentPrimaryEssenza",pm.primaryPamEssenza,f],["PM Flusso","pmCurrentSecondaryFlusso",pm.secondaryPamFlusso,b],["PM Essenza","pmCurrentSecondaryEssenza",pm.secondaryPamEssenza,b]].filter(p=>p[2]>0).map(([l,k,mx,c])=>{const label=l+(two&&c?" ("+c.name+")":"");return S({key:"pm:"+k,add:"pm:"+k,label,base:Number(o[k]!==void 0&&o[k]!==""?o[k]:mx)||0,keys:["pm:"+k],min:0,sub:"max "+mx})}),
+pools=[["PM Flusso","pmCurrentPrimaryFlusso",pm.primaryPamFlusso,f],["PM Essenza","pmCurrentPrimaryEssenza",pm.primaryPamEssenza,f],["PM Flusso","pmCurrentSecondaryFlusso",pm.secondaryPamFlusso,b],["PM Essenza","pmCurrentSecondaryEssenza",pm.secondaryPamEssenza,b]].filter(p=>p[2]>0).map(([l,k,mx,c],ix,all)=>{const label=l+(two&&c?" ("+c.name+")":""),re=/Essenza$/.test(k)?/Essenza$/:/Flusso$/,first=all.findIndex(p=>re.test(p[1]))===ix;return S({key:"pm:"+k,add:"pm:"+k,label,base:Number(o[k]!==void 0&&o[k]!==""?o[k]:mx)||0,keys:["pm:"+k,...(first?[/Essenza$/.test(k)?"pmE":"pmF"]:[])],min:0,sub:"max "+mx})}),
 // ---- Caratteristiche ----
 attrs=MM_ATTRS.map(([k,l])=>{const bonus=m["b"+k];return S({key:k,add:k,label:l,base:Number(o.attributes[k])||0,keys:[k],min:0,sub:"bonus "+(bonus>0?"+":"")+bonus,detail:mmPwApplied(o,k).parts.map(x=>["Di cui dal potere «"+x.n+"»",mmDelta(x.v)])})}),
 // ---- Abilità ----
@@ -2202,12 +2233,16 @@ togglePower=q=>q.item?commit(mmItemToggle(oRef.current,q.item)):commit({powers:m
 // ---- incantesimi: punti magia, concentrazione (una sola) e cure ----
 dropConc=l=>{l.filter(x=>x.conc&&x.to&&x.to.length).forEach(x=>send({effect:{id:x.id},remove:x.to.map(t=>t.id)}).then(r=>{if(!r.ok)alert(mmErr(r))}));return l.filter(x=>!x.conc)},
 endConc=()=>commit({tempFx:dropConc(ownNow()),concentration:null}),
-onCast=({poolKey,pm,conc})=>commit({[poolKey]:pm,...(conc?{concentration:conc,tempFx:dropConc(ownNow())}:{})}),
+// i punti magia in più degli effetti propri si consumano per primi, poi la riserva
+onCast=({poolKey,cost,cur,keys,conc})=>{let rest=cost,list=conc?dropConc(ownNow()):ownNow(),used=!1;
+list=list.map(e=>{if(e.off||rest<=0)return e;const mods=(e.mods||[]).map(m=>{if(rest>0&&keys.indexOf(m.k)>=0&&m.v>0){const t=Math.min(m.v,rest);rest=mmR2(rest-t);used=!0;return{...m,v:mmR2(m.v-t)}}return m}).filter(m=>m.v!==0);return{...e,mods}});
+commit({[poolKey]:Math.max(0,mmR2(cur-rest)),...(conc||used?{tempFx:list}:{}),...(conc?{concentration:conc}:{})})},
 // erbe: l'effetto della stessa erba sostituisce quello di prima (il doppio si ha solo con la tripletta)
 onHerbSend=(effect,{self,to,gift})=>{const ids=to.map(x=>x.id),fail=r=>{if(!r.ok)return"Non inviato: "+mmErr(r);const no=[...(r.data.missing||[]),...(r.data.full||[])];return no.length?"Non inviato a "+to.filter(x=>no.indexOf(x.id)>=0).map(x=>x.name).join(", "):""};
 if(gift)return send({effect,targets:ids}).then(fail);
 const done=sent=>{const l=ownNow(),prev=l.find(x=>x.id===effect.id),all=[...((prev&&prev.to)||[]).filter(x=>!sent.some(y=>y.id===x.id)),...sent],mine=self||!!(prev&&!prev.off),
-entry={...effect,...(all.length?{to:all}:{}),...(mine?{}:{off:!0})};
+hb=/^erba_(\d+)$/.exec(effect.id),own2=hb&&!mmHerbOnly(o,mmHerbOf({herb:Number(hb[1])}))?{...effect,mods:(effect.mods||[]).filter(m=>m.k!=="pmF"&&m.k!=="pmE")}:effect,
+entry={...own2,...(all.length?{to:all}:{}),...(mine?{}:{off:!0})};
 if(mine||all.length)saveFx(prev?l.map(x=>x.id===effect.id?entry:x):[...l,entry]);
 const names=[...(self?["te"]:[]),...sent.map(x=>x.name)];return names.length?"Effetto aggiunto a "+names.join(", "):""};
 if(!ids.length)return Promise.resolve(done([]));
@@ -2246,7 +2281,7 @@ groups=[
 ["Movimento",pairs(moves)],
 ...mmSpellGroups(),
 ["Caratteristiche",[...MM_ATTRS,["primaImpressione","1ª Impressione"]]],
-["Magia e poteri",[["rollMagico","Roll Magico (Essenza)"],["rollMistico","Roll Mistico (Flusso)"],...pairs(pools),["cosmo","Cosmo"],["spScac","Scacciare non morti"],["spEso","Esorcismo"],["pctAll","Tutte le abilità a percentuale"],...pairs(pcts)]],
+["Magia e poteri",[["rollMagico","Roll Magico (Essenza)"],["rollMistico","Roll Mistico (Flusso)"],...pairs(pools),["pmF","Punti magia Flusso in più"],["pmE","Punti magia Essenza in più"],["cosmo","Cosmo"],["spScac","Scacciare non morti"],["spEso","Esorcismo"],["pctAll","Tutte le abilità a percentuale"],...pairs(pcts)]],
 ["Check",[["chkAll","Check di tutte le caratteristiche (tiro ×2)"],...MM_ATTRS.map(([k,l])=>["chk:"+k,"Check "+l+" (tiro ×2)"])]],["Abilità",[["skAll","Tutte le skill"],["skNC","Tutte le skill non di combattimento"],...pairs(skills.filter(s=>s.owned))]],
 ["Altre skill (che non hai)",pairs(skills.filter(s=>!s.owned))]
 ].filter(g=>g[1].length),
