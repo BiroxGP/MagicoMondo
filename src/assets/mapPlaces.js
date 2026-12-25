@@ -243,6 +243,8 @@ export const STARS = {
   "Fossa Rossa": { d: 5, r: 2 },
 };
 export const LORE_IMG = {
+  "La Porta del Tramonto": [["/images/artefatti/porta-tramonto.jpg", "La Porta del Tramonto"]],
+  "La Porta dell'Alba": [["/images/artefatti/porta-alba.webp", "La Porta dell'Alba"]],
   "Gli stemmi del Tristo Signore e dei Re": [STEMMA_TRISTO, STEMMA_FEBBRAIO, STEMMA_APRILE],
 };
 export const PLACE_IMG = {
