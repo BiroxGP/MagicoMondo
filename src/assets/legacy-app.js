@@ -2779,7 +2779,14 @@ let cap=Ub(o.level||1,o.archetypeRace);
 for(const[which,id]of[["p",o.primaryClassId],["s",o.secondaryClassId]])if(id==="sapiente"){const lv=mmCL(o,which);if(lv>=3)cap+=1;if(lv>=9)cap+=1}
 return cap
 }
+// ---- Caratteristica accanto alle skill quando si sceglie (passaggio di livello), con il filtro ----
+const mmAttrOf=n=>{const s=ct.find(z=>z.name===n);return s?s.associatedAttr:""},mmSkillTag=n=>{const a=mmAttrOf(n);return a?n+" ("+a+")":n};
+function MmAttrChips({names,value,onChange}){
+const have=MM_ATTRS.filter(x=>names.some(n=>mmAttrOf(n)===x[0]));
+return i.jsx("div",{style:{display:"flex",flexWrap:"wrap",gap:"4px"},children:[["","Tutte le caratteristiche"],...have].map(([k,l])=>i.jsx("button",{type:"button",title:l,"aria-pressed":value===k,onClick:()=>onChange(k),style:{fontSize:"11px",fontWeight:800,padding:"4px 8px",borderRadius:"999px",cursor:"pointer",border:"1px solid "+(value===k?"#0f172a":"#94a3b8"),background:value===k?"#0f172a":"#fff",color:value===k?"#fcd34d":"#334155"},children:k||"Tutte"},k||"all"))})
+}
 function MmSpend({budget,cap,result,buys,setBuys}){
+const[af,setAf]=Se.useState("");
 const[f,setF]=Se.useState({t:"skill",name:"",ix:"",id:"",text:"",cost:""}),c=result.char,left=Math.round((budget-result.total)*100)/100,
 set=p=>setF({...f,...p}),
 cand=f.t==="skill"||f.t==="letter"?{t:f.t,name:f.name}:f.t==="pro"?f.ix==="__new"?{t:"pro",name:f.text}:f.ix===""?null:{t:"pro",ix:Number(f.ix)}:f.t==="talent"?f.id==="__custom"?{t:"talent",name:f.text,base:f.cost,uid:buys.length+"_"+f.text}:f.id?{t:"talent",id:f.id}:null:{t:f.t,name:f.text},
@@ -2794,8 +2801,9 @@ return i.jsxs("div",{style:{background:"#fef3c7",border:"2px solid #f59e0b",bord
 i.jsxs("div",{style:{display:"flex",justifyContent:"space-between",gap:"8px",alignItems:"baseline",fontWeight:900,fontSize:"13px"},children:[i.jsx("span",{children:"⚡ Da spendere adesso: "+mmFmt(budget)}),i.jsx("span",{style:{color:left>0?"#92400e":left<0?"#b91c1c":"#047857"},children:"restano "+mmFmt(left)})]}),
 result.items.map((x,k)=>i.jsxs("div",{style:{display:"flex",alignItems:"center",gap:"8px",background:x.error?"#fee2e2":"#fff",border:"1px solid "+(x.error?"#dc2626":"#fcd34d"),borderRadius:"8px",padding:"5px 8px",fontSize:"12px"},children:[i.jsx("span",{style:{flex:1,minWidth:0},children:x.label+(x.error?" — "+x.error:"")}),!x.error&&i.jsx("strong",{children:mmFmt(x.cost)}),i.jsx("button",{type:"button",title:"Togli questo acquisto",onClick:()=>setBuys(buys.filter((b,j)=>j!==k)),style:{cursor:"pointer",fontWeight:900,padding:"0 6px"},children:"✕"})]},k)),
 i.jsxs("select",{value:f.t,onChange:e=>setF({t:e.target.value,name:"",ix:"",id:"",text:"",cost:""}),className:sel,children:[["skill","Skill (+1, oppure nuova a 0)"],["pro","Proskill"],["letter","Lettera di combattimento"],["lang","Lingua"],["weapon","Competenza in un'arma"],["talent","Talent (costa 1 in più)"]].map(([v,l])=>i.jsx("option",{value:v,children:l},v))}),
-f.t==="skill"&&i.jsxs("select",{value:f.name,onChange:e=>set({name:e.target.value}),className:sel,children:[i.jsx("option",{value:"",children:"— scegli la skill —"}),i.jsx("optgroup",{label:"Skill che hai",children:skillNames.filter(n=>mmSkillOwned(c,n)).map(n=>option(n,n,{t:"skill",name:n}))}),i.jsx("optgroup",{label:"Skill nuove",children:skillNames.filter(n=>!mmSkillOwned(c,n)).map(n=>option(n,n,{t:"skill",name:n}))})]}),
-f.t==="letter"&&i.jsxs("select",{value:f.name,onChange:e=>set({name:e.target.value}),className:sel,children:[i.jsx("option",{value:"",children:"— scegli l'abilità di combattimento —"}),skillNames.filter(n=>An(n)&&mmSkillOwned(c,n)).map(n=>option(n,n,{t:"letter",name:n}))]}),
+f.t==="skill"&&i.jsx(MmAttrChips,{names:skillNames,value:af,onChange:setAf}),
+f.t==="skill"&&i.jsxs("select",{value:f.name,onChange:e=>set({name:e.target.value}),className:sel,children:[i.jsx("option",{value:"",children:"— scegli la skill"+(af?" ("+af+")":"")+" —"}),...[["Skill che hai",!0],["Skill nuove",!1]].map(([g,own])=>i.jsx("optgroup",{label:g,children:skillNames.filter(n=>!!mmSkillOwned(c,n)===own&&(!af||mmAttrOf(n)===af||n===f.name)).map(n=>option(n,mmSkillTag(n),{t:"skill",name:n}))},g))]}),
+f.t==="letter"&&i.jsxs("select",{value:f.name,onChange:e=>set({name:e.target.value}),className:sel,children:[i.jsx("option",{value:"",children:"— scegli l'abilità di combattimento —"}),skillNames.filter(n=>An(n)&&mmSkillOwned(c,n)).map(n=>option(n,mmSkillTag(n),{t:"letter",name:n}))]}),
 f.t==="pro"&&i.jsxs("select",{value:f.ix,onChange:e=>set({ix:e.target.value}),className:sel,children:[i.jsx("option",{value:"",children:"— scegli —"}),i.jsx("option",{value:"__new",children:"✎ Nuova proskill (grado 1)…"}),(c.proskills||[]).map((p,k)=>option(String(k),p.name,{t:"pro",ix:k}))]}),
 f.t==="pro"&&f.ix==="__new"&&input("text","Nome della proskill"),
 f.t==="lang"&&input("text","Nome della lingua"),
@@ -2817,7 +2825,7 @@ else{const b=(cls.baseSkills||{})[n]||0,c=ct.find(x=>x.name===n);sk.push({name:n
 return{skills:sk,notes}
 }
 function MmLevelModal({o,which,L,onClose,onApply,catchup,half}){
-const[conn,setConn]=Se.useState(""),[sk0,setSk0]=Se.useState(""),[pro,setPro]=Se.useState(""),[proNew,setProNew]=Se.useState(""),[buys,setBuys]=Se.useState([]),
+const[conn,setConn]=Se.useState(""),[sk0,setSk0]=Se.useState(""),[af0,setAf0]=Se.useState(""),[pro,setPro]=Se.useState(""),[proNew,setProNew]=Se.useState(""),[buys,setBuys]=Se.useState([]),
 T0=MM_LVL[L],T=half?{px:T0.px,pp:T0.pp/2,A:T0.A,B:T0.B,C:T0.C,D:T0.D,bint:T0.bint}:T0,cls=mmClsOf(o,which)||{},cat=String(cls.advancementCategory||"C").toUpperCase().charAt(0),pair=T[cat]||T.C,
 bint=T.bint?$e(o.attributes.INT,(o.attributeBonusOverrides||{}).INT):0,split=mmSplitBonus(bint),std=catchup?0:(pair[0]+split[0])/(half?2:1),rap=catchup?0:(pair[1]+split[1])/(half?2:1),
 parts=catchup?[]:mmMagicParts(cls,L,o.attributes).map(x=>half?{...x,t:x.t/2,b:x.b/2}:x),[stdN,rapN]=mmStdRap(std,rap),split2=mmSplitsMagic(o),
@@ -2862,7 +2870,7 @@ catchup&&row("⚡ Punti rapidi — già dati in Crea",mmSigned(pair[1]+split[1])
 ...parts.map(x=>{const realm=split2?mmMagicRealm(cls,x):x.k;return row("Punti Avanzamento Magici"+(realm?" — "+realm:""),mmSigned(x.t+x.b),(x.b?"Tabella "+x.t+", bonus "+x.c+" "+mmSigned(x.b)+". ":"")+(split2?"Vanno nel campo "+realm+" della scheda.":"Vanno nei Punti Avanzamento Magici della scheda."))}),
 pct.changes.length>0&&row("Abilità a percentuale","+4%",pct.changes.join(" · "))]}),
 connAuto&&connNames.length>0&&block("Connessa automatica: +1 alle skill base della classe",i.jsx("div",{className:"text-xs",style:{background:"#ecfdf5",border:"1px solid #10b981",borderRadius:"8px",padding:"6px 8px",fontWeight:700},children:connNames.map(n=>n+" ("+valOf(n)+" → "+(valOf(n)+1)+")").join(" · ")+" — si applica da sola con il livello."})),
-T.sk0&&block("Skill a 0: aggiungi una skill che non hai",i.jsxs("select",{value:sk0,onChange:e=>setSk0(e.target.value),className:sel,children:[i.jsx("option",{value:"",children:"— scegli —"}),...sk0List.map(n=>i.jsx("option",{value:n,children:n},n))]})),
+T.sk0&&block("Skill a 0: aggiungi una skill che non hai",i.jsxs("div",{className:"space-y-1",children:[i.jsx(MmAttrChips,{names:sk0List,value:af0,onChange:setAf0}),i.jsxs("select",{value:sk0,onChange:e=>setSk0(e.target.value),className:sel,children:[i.jsx("option",{value:"",children:"— scegli"+(af0?" ("+af0+")":"")+" —"}),...sk0List.filter(n=>!af0||mmAttrOf(n)===af0||n===sk0).map(n=>i.jsx("option",{value:n,children:mmSkillTag(n)},n))]})]})),
 T.pro&&block("Proskill: una nuova al grado 1, oppure +1 grado",i.jsxs("div",{className:"space-y-1",children:[i.jsxs("select",{value:pro,onChange:e=>setPro(e.target.value),className:sel,children:[i.jsx("option",{value:"",children:"— scegli —"}),i.jsx("option",{value:"__new",children:"✎ Nuova proskill (grado 1)…"}),...pros.map((p,k)=>(p.grade||0)<3&&i.jsx("option",{value:String(k),children:p.name+"  (grado "+(p.grade||0)+" → "+((p.grade||0)+1)+")"},k))]}),pro==="__new"&&i.jsx("input",{type:"text",maxLength:60,value:proNew,onChange:e=>setProNew(e.target.value),placeholder:"Nome della proskill",className:sel})]})),
 rapN>0&&i.jsx(MmSpend,{budget:rapN,cap,result:spend,buys,setBuys}),
 master.length>0&&i.jsx("div",{style:{background:"#ede9fe",border:"1px solid #7c3aed",borderRadius:"8px",padding:"6px 8px",fontSize:"11px",fontWeight:700},children:"Da fare con il master: "+master.join(", ")+"."}),
