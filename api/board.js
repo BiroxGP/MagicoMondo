@@ -515,8 +515,8 @@ async function saveChest(st) {
 // effetti veri di un potere dell'oggetto: valori fissi (chiave, valore, etichetta) e punti magia in più
 function cleanFx(f) {
   if (!f || typeof f !== 'object') return null;
-  const mods = (Array.isArray(f.mods) ? f.mods : []).slice(0, 12)
-    .map((m) => ({ k: text(m && m.k, 40).trim(), v: Math.round(num(m && m.v, -99, 99, 0) * 100) / 100, l: text(m && m.l, 60) }))
+  const mods = (Array.isArray(f.mods) ? f.mods : []).slice(0, 30)
+    .map((m) => ({ k: text(m && m.k, 40).trim(), v: Math.round(num(m && m.v, -999, 999, 0) * 100) / 100, l: text(m && m.l, 60) }))
     .filter((m) => m.k && m.v !== 0);
   const pmF = Math.round(num(f.pmF, 0, 99, 0));
   const pmE = Math.round(num(f.pmE, 0, 99, 0));
