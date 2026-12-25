@@ -165,6 +165,7 @@ export default function MmTraining({ React, o, onChange, canEdit, room, lib }) {
   const [help, setHelp] = useState(false);
   const [started, setStarted] = useState(""); // conferma scritta sotto il pulsante dopo «Inizia»
   const [showDone, setShowDone] = useState(false);
+  const [attr, setAttr] = useState(""); // filtro per caratteristica nel menu delle skill
   const L = useRef(o);
   L.current = o;
   const list = Array.isArray(o.trainings) ? o.trainings : [];
@@ -222,7 +223,8 @@ export default function MmTraining({ React, o, onChange, canEdit, room, lib }) {
         const r = lib.mmBuy(proj, { t: "skill", name: n }, cap);
         if (!r) return null;
         const cost = r.error ? null : lib.mmCost(proj, r.next);
-        return { key: n, name: n, cost, label: n + (r.error ? " — " + r.error : " · " + r.label.slice(r.label.indexOf(": ") + 2) + " · " + pts(cost)), bad: !!r.error || cost > have + 1e-9, sel: { name: n }, text: r.error ? "" : r.label };
+        const a = lib.mmAttrOf(n);
+        return { key: n, name: n, attr: a, cost, label: n + (a ? " (" + a + ")" : "") + (r.error ? " — " + r.error : " · " + r.label.slice(r.label.indexOf(": ") + 2) + " · " + pts(cost)), bad: !!r.error || cost > have + 1e-9, sel: { name: n }, text: r.error ? "" : r.label };
       };
       return [
         { group: "Skill che hai", items: names.filter((n) => lib.mmSkillOwned(proj, n)).map(row).filter(Boolean) },
@@ -592,13 +594,14 @@ export default function MmTraining({ React, o, onChange, canEdit, room, lib }) {
         <select value={f.kind} onChange={(e) => { setStarted(""); setF({ ...f, kind: e.target.value, pick: "", text: "", cost: e.target.value === "spell" ? "" : 1 }); }} style={field}>
           {KINDS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
         </select>
+        {f.kind === "skill" && <lib.MmAttrChips names={flat.map((x) => x.name)} value={attr} onChange={setAttr} />}
         {f.kind !== "text" && (
           <select value={f.pick} onChange={(e) => { setStarted(""); setF({ ...f, pick: e.target.value, cost: f.kind === "spell" ? "" : f.cost }); }} style={field}>
-            <option value="">{f.kind === "skill" ? "— scegli la skill —" : f.kind === "proskill" ? "— scegli la proskill —" : f.kind === "talent" ? "— scegli il talent —" : "— scegli la lista e lo scaglione —"}</option>
+            <option value="">{f.kind === "skill" ? "— scegli la skill" + (attr ? " (" + attr + ")" : "") + " —" : f.kind === "proskill" ? "— scegli la proskill —" : f.kind === "talent" ? "— scegli il talent —" : "— scegli la lista e lo scaglione —"}</option>
             {opts.map((g) =>
               g.group ? (
                 <optgroup key={g.group} label={g.group}>
-                  {g.items.map((x) => <option key={x.key} value={x.key} disabled={x.bad}>{x.label}</option>)}
+                  {g.items.filter((x) => f.kind !== "skill" || !attr || x.attr === attr || x.key === f.pick).map((x) => <option key={x.key} value={x.key} disabled={x.bad}>{x.label}</option>)}
                 </optgroup>
               ) : (
                 g.items.map((x) => <option key={x.key} value={x.key} disabled={x.bad}>{x.label}</option>)
