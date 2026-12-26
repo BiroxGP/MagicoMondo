@@ -157,11 +157,12 @@ function keepNewer(incoming, stored) {
   });
 }
 
-async function pgPasswordOk(rec, password) {
+// staff = false: la password developer non vale (serve per la lavagna)
+async function pgPasswordOk(rec, password, staff = true) {
   const pw = String(password || '');
   if (!pw || !rec) return false;
   if (testRoom.getStore() && validTestPass(pw)) return true;
-  if (isDev(pw)) return true;
+  if (staff && isDev(pw)) return true;
   const master = process.env.GM_PASSWORD;
   if (master) {
     const a = crypto.createHash('sha256').update(pw).digest();
@@ -1116,6 +1117,9 @@ async function tokenRole(token) {
 
 const isMaster = async (token) => !!(await tokenRole(token));
 
+// azioni che leggono o cambiano le lavagne: solo del master
+const BOARD_ONLY = new Set(['create', 'get', 'save', 'setBg', 'clearBg', 'activate', 'delete', 'npcFromToken']);
+
 async function getBoard(id) {
   const raw = id && ID_RE.test(String(id)) ? await hGet(K().BOARDS, String(id)) : null;
   return raw ? JSON.parse(raw) : null;
@@ -1850,7 +1854,8 @@ async function main(req, res) {
       if (!/^[A-Za-z0-9_-]{6,60}$/.test(pgId)) return res.status(400).json({ error: 'bad_request' });
       if ((fails.get(ip) || []).filter((x) => Date.now() - x < 600_000).length >= 10) return res.status(429).json({ error: 'rate_limited' });
       const pg = await getPg(pgId);
-      if (!pg || !(await pgPasswordOk(pg, body.password))) {
+      if (pg && isDev(body.password) && !(await pgPasswordOk(pg, body.password, false))) return res.status(403).json({ error: 'master_only' });
+      if (!pg || !(await pgPasswordOk(pg, body.password, false))) {
         limited(fails, ip, 1000, 600_000);
         return res.status(401).json({ error: 'bad_password' });
       }
@@ -1913,7 +1918,8 @@ async function main(req, res) {
       if (!/^[A-Za-z0-9_-]{6,60}$/.test(pgId) || !tokenId || !Number.isFinite(x) || !Number.isFinite(y)) return res.status(400).json({ error: 'bad_request' });
       if ((fails.get(ip) || []).filter((v) => Date.now() - v < 600_000).length >= 10) return res.status(429).json({ error: 'rate_limited' });
       const pg = await getPg(pgId);
-      if (!pg || !(await pgPasswordOk(pg, body.password))) {
+      if (pg && isDev(body.password) && !(await pgPasswordOk(pg, body.password, false))) return res.status(403).json({ error: 'master_only' });
+      if (!pg || !(await pgPasswordOk(pg, body.password, false))) {
         limited(fails, ip, 1000, 600_000);
         return res.status(401).json({ error: 'bad_password' });
       }
@@ -1947,6 +1953,11 @@ async function main(req, res) {
     if (role === 'dev' && (action === 'ping' || action === 'away' || action === 'logout')) {
       if (action === 'logout') await kSet(K().DEVLOCK, '');
       return res.status(200).json({ ok: true });
+    }
+    // la lavagna è del master: al developer restano solo gli NPC (li usa anche la cassa comune)
+    if (role !== 'master') {
+      if (action === 'list') return res.status(200).json({ boards: [], activeId: null, npcs: await listNpcs(), role });
+      if (BOARD_ONLY.has(action)) return res.status(403).json({ error: 'master_only' });
     }
 
     // segnale di presenza del master (ogni 30 secondi) e uscita
