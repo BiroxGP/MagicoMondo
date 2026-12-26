@@ -1,6 +1,6 @@
 // PG ufficiali: lettura libera per tutti, scrittura protetta da password.
 //  - ogni PG ha la sua password (scelta quando lo si rende ufficiale)
-//  - la password master (variabile d'ambiente GM_PASSWORD) può modificare/eliminare qualsiasi PG
+//  - la password master (variabile d'ambiente GM_PASSWORD) o developer (DEV_PASSWORD) può modificare/eliminare qualsiasi PG
 //  - un giocatore (campo "player") può avere un solo PG ufficiale
 //  - con la propria password un PG può mandare ad altri PG effetti temporanei (bonus/malus): stanno in un
 //    archivio a parte, non modificano le schede, e chi li riceve può toglierli
@@ -9,7 +9,7 @@
 import crypto from 'node:crypto';
 import { promisify } from 'node:util';
 import { getAll, get, put, del, hGetAll, hSet, hDel, storeKind, testRoom } from './_store.js';
-import { isMaster, makeTestPass, validTestPass } from './_test.js';
+import { isStaff, makeTestPass, validTestPass } from './_test.js';
 
 const scrypt = promisify(crypto.scrypt);
 const MAX_BYTES = 900_000;
@@ -46,7 +46,7 @@ const inTest = () => !!testRoom.getStore();
 
 async function checkPassword(rec, password) {
   const pw = String(password || '');
-  if (isMaster(pw) || (inTest() && validTestPass(pw))) return 'master';
+  if (isStaff(pw) || (inTest() && validTestPass(pw))) return 'master';
   if (!rec || !rec.salt || !pw) return null;
   const key = await scrypt(pw, rec.salt, 32);
   const stored = Buffer.from(rec.hash, 'hex');
@@ -173,7 +173,7 @@ async function main(req, res) {
     if (method === 'POST' && body.action === 'testLogin') {
       if (!process.env.GM_PASSWORD) return res.status(503).json({ error: 'no_master' });
       if (failedTooOften(ip)) return res.status(429).json({ error: 'rate_limited' });
-      if (!isMaster(body.password)) {
+      if (!isStaff(body.password)) {
         noteFailure(ip);
         return res.status(401).json({ error: 'bad_password' });
       }

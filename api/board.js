@@ -8,7 +8,7 @@ import crypto from 'node:crypto';
 import { promisify } from 'node:util';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { hGetAll, hGet, hSet, hDel, kGet, kGetMany, kSet, storeKind, testRoom, get as getPg } from './_store.js';
-import { validTestPass } from './_test.js';
+import { isDev, validTestPass } from './_test.js';
 import { SEED_NPCS } from './_npcseed.js';
 import { toAbs, parseDate, validDate, parseRecovery } from './_calendar.js';
 
@@ -26,6 +26,7 @@ const roomKeys = (prefix) => ({
   REV: prefix + 'board_rev',
   LIVE: prefix + 'board_live',
   LOCK: prefix + 'board_lock',
+  DEVLOCK: prefix + 'board_devlock',
   NPC: prefix + 'board_npcs',
   NPCSHEET: prefix + 'npc_sheets',
   NPCVOICE: prefix + 'npc_voices',
@@ -160,6 +161,7 @@ async function pgPasswordOk(rec, password) {
   const pw = String(password || '');
   if (!pw || !rec) return false;
   if (testRoom.getStore() && validTestPass(pw)) return true;
+  if (isDev(pw)) return true;
   const master = process.env.GM_PASSWORD;
   if (master) {
     const a = crypto.createHash('sha256').update(pw).digest();
@@ -1095,18 +1097,24 @@ async function dateState(force) {
   return { date: cur ? { y: cur.y, m: cur.m, d: cur.d, abs: toAbs(cur.y, cur.m, cur.d), src: cur.src || 'master', at: cur.at || 0, rec: cur.rec || '' } : null, log, assist, discord: discordDateOn(), syncError };
 }
 
-async function isMaster(token) {
-  if (!token) return false;
-  const raw = await kGet(K().LOCK);
-  if (!raw) return false;
-  try {
-    const a = Buffer.from(String(JSON.parse(raw).token));
-    const b = Buffer.from(String(token));
-    return a.length === b.length && crypto.timingSafeEqual(a, b);
-  } catch {
-    return false;
+// Chi ha questo accesso: 'master', 'dev' o nessuno. I due hanno posti separati, così il developer non butta fuori il master.
+async function tokenRole(token) {
+  if (!token) return null;
+  const [master, dev] = await kGetMany([K().LOCK, K().DEVLOCK]);
+  const b = Buffer.from(String(token));
+  for (const [raw, role] of [[master, 'master'], [dev, 'dev']]) {
+    if (!raw) continue;
+    try {
+      const a = Buffer.from(String(JSON.parse(raw).token));
+      if (a.length === b.length && crypto.timingSafeEqual(a, b)) return role;
+    } catch {
+      /* chiave rovinata: si ignora */
+    }
   }
+  return null;
 }
+
+const isMaster = async (token) => !!(await tokenRole(token));
 
 async function getBoard(id) {
   const raw = id && ID_RE.test(String(id)) ? await hGet(K().BOARDS, String(id)) : null;
@@ -1236,19 +1244,20 @@ async function main(req, res) {
       const a = crypto.createHash('sha256').update(String(body.password || '')).digest();
       const b = crypto.createHash('sha256').update(master).digest();
       // nella stanza di prova basta il pass di prova, senza riscrivere la password
-      if (!crypto.timingSafeEqual(a, b) && !(testRoom.getStore() && validTestPass(body.password))) {
+      const head = crypto.timingSafeEqual(a, b) || (!!testRoom.getStore() && validTestPass(body.password));
+      if (!head && !isDev(body.password)) {
         limited(fails, ip, 1000, 600_000);
         return res.status(401).json({ error: 'bad_password' });
       }
       const token = crypto.randomBytes(16).toString('hex');
-      await kSet(K().LOCK, JSON.stringify({ token, at: Date.now() }));
-      await kSet(K().LIVE, String(Date.now()));
-      return res.status(200).json({ token });
+      await kSet(head ? K().LOCK : K().DEVLOCK, JSON.stringify({ token, at: Date.now() }));
+      if (head) await kSet(K().LIVE, String(Date.now()));
+      return res.status(200).json({ token, role: head ? 'master' : 'dev' });
     }
 
     // ---- registro dei tiri (solo master): ultimi tiri mandati a Discord da tutti ----
     if (action === 'rollLog') {
-      if (!(await isMaster(body.token))) return res.status(403).json({ error: 'not_master' });
+      if ((await tokenRole(body.token)) !== 'master') return res.status(403).json({ error: 'not_master' });
       if (body.clear === true) await kSet('mm:rolllog', '[]');
       let list = [];
       try {
@@ -1261,9 +1270,10 @@ async function main(req, res) {
 
     // ---- data di gioco: la vedono tutti (serve per i giorni degli addestramenti), la imposta il master ----
     if (action === 'dateGet' || action === 'dateSet') {
-      const master = await isMaster(body.token);
+      const role = await tokenRole(body.token);
+      const master = !!role;
       if (action === 'dateSet') {
-        if (!master) return res.status(403).json({ error: 'not_master' });
+        if (role !== 'master') return res.status(403).json({ error: 'not_master' });
         const y = Number(body.y);
         const m = Number(body.m);
         const d = Number(body.d);
@@ -1275,7 +1285,7 @@ async function main(req, res) {
         await kSet(K().DATE, JSON.stringify(nextRec));
       }
       const st = await dateState(master && body.sync === true && action === 'dateGet');
-      return res.status(200).json({ ok: true, ...st, master });
+      return res.status(200).json({ ok: true, ...st, master, role });
     }
 
     // ---- un PG assiste un altro (+1/2 recupero a chi è assistito; chi assiste non si addestra): password del PG che assiste ----
@@ -1931,7 +1941,13 @@ async function main(req, res) {
     }
 
     // ---- da qui in poi serve essere il master in carica ----
-    if (!(await isMaster(body.token))) return res.status(401).json({ error: 'not_master' });
+    const role = await tokenRole(body.token);
+    if (!role) return res.status(401).json({ error: 'not_master' });
+    // il developer non risulta come «master collegato» ai giocatori
+    if (role === 'dev' && (action === 'ping' || action === 'away' || action === 'logout')) {
+      if (action === 'logout') await kSet(K().DEVLOCK, '');
+      return res.status(200).json({ ok: true });
+    }
 
     // segnale di presenza del master (ogni 30 secondi) e uscita
     if (action === 'ping') {

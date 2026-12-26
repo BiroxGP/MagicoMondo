@@ -143,7 +143,7 @@ export default function MmMaster({ React, room, lib, onGo, onOpenPg }) {
     call({ action: "dateGet", sync: !!sync }).then((r) => {
       if (!alive.current || !r.ok) return;
       setNow(r.data.date || null);
-      setMaster(!!r.data.master);
+      setMaster(!!r.data.master && r.data.role !== "dev");
       setChecked(true);
       setDInfo({ discord: !!r.data.discord, syncError: r.data.syncError || "" });
     });
@@ -203,7 +203,8 @@ export default function MmMaster({ React, room, lib, onGo, onOpenPg }) {
 
   const doLogin = () =>
     lib.api("POST", "", { action: "login", password: pw }).then((r) => {
-      if (r.ok && r.data.token) {
+      if (r.ok && r.data.role === "dev") setErr("Questa sezione è solo del master: la password developer vale in tutto il resto.");
+      else if (r.ok && r.data.token) {
         try {
           sessionStorage.setItem(tokenKey(room), r.data.token);
         } catch {

@@ -15,6 +15,16 @@ export function isMaster(password) {
   return crypto.timingSafeEqual(a, b);
 }
 
+const same = (a, b) => crypto.timingSafeEqual(crypto.createHash('sha256').update(String(a || '')).digest(), crypto.createHash('sha256').update(String(b)).digest());
+
+// Developer (variabile DEV_PASSWORD): fa tutto quello che fa il master, tranne la sezione Master della home.
+export function isDev(password) {
+  const dev = process.env.DEV_PASSWORD;
+  return !!dev && same(password, dev);
+}
+
+export const isStaff = (password) => isMaster(password) || isDev(password);
+
 export function makeTestPass() {
   const exp = Date.now() + DAYS * 86_400_000;
   return 'mmt.' + exp + '.' + sign(process.env.GM_PASSWORD, exp);
