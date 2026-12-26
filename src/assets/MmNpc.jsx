@@ -1046,7 +1046,7 @@ export default function MmNpcPage({ React, lib, room, onGo }) {
     const n = name.trim();
     if (!n || busy) return;
     setBusy(true);
-    call({ action: "npcSheetSave", npc: { name: n, color: "#475569", size: 1, shape: "circle" }, sheet: {} }).then((r) => {
+    call({ action: "npcSheetSave", npc: { name: n, color: "#475569", size: 0.5, shape: "circle" }, sheet: {} }).then((r) => {
       setBusy(false);
       if (!r.ok) return fail(r);
       setName("");

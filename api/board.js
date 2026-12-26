@@ -99,7 +99,8 @@ function cleanTokens(list) {
       id: text(tk.id, 40) || 't' + n,
       name: text(tk.name, 40),
       color: COLOR_RE.test(tk.color || '') ? tk.color : '#2563eb',
-      size: Math.round(num(tk.size, 1, 6, 1)),
+      // mezza casella (0,5, quella di partenza) oppure da 1 a 6 caselle
+      size: num(tk.size, 0.5, 6, 0.5) < 1 ? 0.5 : Math.round(num(tk.size, 0.5, 6, 0.5)),
       shape: tk.shape === 'square' ? 'square' : 'circle',
       x: num(tk.x, -5000, 20000, 0),
       y: num(tk.y, -5000, 20000, 0),
@@ -109,6 +110,8 @@ function cleanTokens(list) {
     // scheda NPC agganciata dalla lavagna: a differenza di npcId non fa vedere la pedina attraverso la nebbia
     if (typeof tk.sheet === 'string' && /^npc_[a-f0-9]{6,20}$/.test(tk.sheet)) out.sheet = tk.sheet;
     if (tk.hid === true) out.hid = true;
+    // solo icona: sulla mappa non si scrive il nome
+    if (tk.noName === true) out.noName = true;
     if (typeof tk.cls === 'string' && tk.cls.trim()) out.cls = text(tk.cls.trim(), 40);
     if (tk.mov !== undefined && tk.mov !== null && tk.mov !== '' && Number.isFinite(Number(tk.mov))) out.mov = Math.round(num(tk.mov, 0, 999, 0) * 10) / 10;
     if (typeof tk.wl === 'string' && tk.wl.trim()) out.wl = text(tk.wl.trim(), 24);
@@ -612,6 +615,9 @@ function cleanNpc(src, id) {
   if (t.img) out.img = t.img;
   if (t.cls) out.cls = t.cls;
   if (t.mov !== undefined) out.mov = t.mov;
+  if (t.noName) out.noName = true;
+  // «sized»: grandezza salvata dalla pedina. Senza, un NPC 1×1 è di quelli di prima e va sulla lavagna a 0,5
+  if (src && src.sized === true) out.sized = true;
   return out;
 }
 
