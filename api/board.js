@@ -1,4 +1,4 @@
-// Lavagna condivisa: la vedono tutti, la modifica solo il master (password GM_PASSWORD).
+// Lavagna condivisa: la vedono tutti, la modifica solo il master (GM_PASSWORD, o quella che il master si è scelto).
 //  - lo stato della lavagna attiva sta in una sola chiave (mm:board_public): chi guarda
 //    la legge con 1 comando e la risposta resta in cache sulla rete di Vercel per 2 secondi,
 //    quindi il numero di spettatori non fa salire il consumo del database
@@ -8,7 +8,7 @@ import crypto from 'node:crypto';
 import { promisify } from 'node:util';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { hGetAll, hGet, hSet, hDel, kGet, kGetMany, kSet, storeKind, testRoom, get as getPg } from './_store.js';
-import { isDev, validTestPass } from './_test.js';
+import { isDev, isMaster as isMasterPassword, setMasterPassword, validTestPass } from './_test.js';
 import { SEED_NPCS } from './_npcseed.js';
 import { toAbs, parseDate, validDate, parseRecovery } from './_calendar.js';
 
@@ -163,16 +163,12 @@ async function pgPasswordOk(rec, password, staff = true) {
   if (!pw || !rec) return false;
   if (testRoom.getStore() && validTestPass(pw)) return true;
   if (staff && isDev(pw)) return true;
-  const master = process.env.GM_PASSWORD;
-  if (master) {
-    const a = crypto.createHash('sha256').update(pw).digest();
-    const b = crypto.createHash('sha256').update(master).digest();
-    if (crypto.timingSafeEqual(a, b)) return true;
+  if (rec.salt && rec.hash) {
+    const key = await scrypt(pw, rec.salt, 32);
+    const stored = Buffer.from(rec.hash, 'hex');
+    if (stored.length === key.length && crypto.timingSafeEqual(stored, key)) return true;
   }
-  if (!rec.salt || !rec.hash) return false;
-  const key = await scrypt(pw, rec.salt, 32);
-  const stored = Buffer.from(rec.hash, 'hex');
-  return stored.length === key.length && crypto.timingSafeEqual(stored, key);
+  return isMasterPassword(pw);
 }
 
 // NPC fissi: pedine salvate dal master, richiamabili su ogni lavagna (solo aspetto, classe e movimento).
@@ -1240,15 +1236,12 @@ async function main(req, res) {
 
     // ---- accesso master ----
     if (action === 'login') {
-      const master = process.env.GM_PASSWORD;
-      if (!master) return res.status(503).json({ error: 'no_master' });
+      if (!process.env.GM_PASSWORD) return res.status(503).json({ error: 'no_master' });
       if ((fails.get(ip) || []).filter((t) => Date.now() - t < 600_000).length >= 10) {
         return res.status(429).json({ error: 'rate_limited' });
       }
-      const a = crypto.createHash('sha256').update(String(body.password || '')).digest();
-      const b = crypto.createHash('sha256').update(master).digest();
       // nella stanza di prova basta il pass di prova, senza riscrivere la password
-      const head = crypto.timingSafeEqual(a, b) || (!!testRoom.getStore() && validTestPass(body.password));
+      const head = (await isMasterPassword(body.password)) || (!!testRoom.getStore() && validTestPass(body.password));
       if (!head && !isDev(body.password)) {
         limited(fails, ip, 1000, 600_000);
         return res.status(401).json({ error: 'bad_password' });
@@ -1996,6 +1989,21 @@ async function main(req, res) {
         .filter(Boolean)
         .sort((x, y) => x.updatedAt - y.updatedAt);
       return res.status(200).json({ boards, activeId, npcs: await listNpcs() });
+    }
+
+    // il master si sceglie la password: serve essere entrati da master e ridare quella di adesso
+    if (action === 'masterPassword') {
+      if (role !== 'master' || testRoom.getStore()) return res.status(403).json({ error: 'master_only' });
+      if ((fails.get(ip) || []).filter((t) => Date.now() - t < 600_000).length >= 10) return res.status(429).json({ error: 'rate_limited' });
+      if (!(await isMasterPassword(body.current))) {
+        limited(fails, ip, 1000, 600_000);
+        return res.status(403).json({ error: 'bad_password' });
+      }
+      const next = String(body.next || '');
+      if (next.length < 8 || next.length > 100) return res.status(400).json({ error: 'weak_password' });
+      if (isDev(next)) return res.status(400).json({ error: 'same_as_dev' });
+      await setMasterPassword(next);
+      return res.status(200).json({ ok: true });
     }
 
     if (action === 'npcSave') {

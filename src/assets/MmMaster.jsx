@@ -114,6 +114,7 @@ export default function MmMaster({ React, room, lib, onGo, onOpenPg }) {
   ReactRef = React;
   const { useEffect, useMemo, useRef, useState } = React;
   const [token, setToken] = useState(() => readToken(room));
+  const [np, setNp] = useState(null); // cambio password: null = chiuso
   const [master, setMaster] = useState(false);
   const [checked, setChecked] = useState(false);
   const [pw, setPw] = useState("");
@@ -223,6 +224,17 @@ export default function MmMaster({ React, room, lib, onGo, onOpenPg }) {
     }
     setToken("");
     setMaster(false);
+  };
+  const changePassword = () => {
+    if (np.next.length < 8) return setNp({ ...np, msg: "La nuova password deve avere almeno 8 caratteri." });
+    if (np.next !== np.again) return setNp({ ...np, msg: "Le due password nuove non sono uguali." });
+    setNp({ ...np, msg: "Cambio…" });
+    call({ action: "masterPassword", current: np.current, next: np.next }).then((r) => {
+      if (!alive.current) return;
+      if (r.ok) return setNp({ current: "", next: "", again: "", msg: "", done: true });
+      const e = r.data && r.data.error;
+      setNp((v) => v && { ...v, msg: e === "bad_password" ? "La password di adesso non è giusta." : e === "weak_password" ? "La nuova password deve avere almeno 8 caratteri." : e === "same_as_dev" ? "Scegline una diversa dalla password developer." : "Non sono riuscito a cambiarla." });
+    });
   };
   const saveDate = () => {
     const y = Number(setDt.y);
@@ -555,6 +567,31 @@ export default function MmMaster({ React, room, lib, onGo, onOpenPg }) {
           </div>
         </div>
       </div>
+
+      {/* password del master */}
+      {!room && (
+        <div style={card}>
+          <h3 style={title}>🔑 Password master</h3>
+          <div style={sub}>Scegline una tua: la conosci solo tu, il sito ne salva solo un’impronta e nessuno la può rileggere. Se la dimentichi, chi gestisce il sito la azzera cambiando quella su Vercel.</div>
+          {np === null || np.done ? (
+            <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+              <button type="button" style={btn} onClick={() => setNp({ current: "", next: "", again: "", msg: "" })}>Cambia password</button>
+              {np && np.done && <span style={{ fontSize: 12, fontWeight: 700, color: "#86efac" }}>Password cambiata ✓ Da ora vale quella nuova.</span>}
+            </div>
+          ) : (
+            <div style={{ display: "grid", gap: 6, maxWidth: 320 }}>
+              {[["current", "Password di adesso", "current-password"], ["next", "Nuova password (almeno 8 caratteri)", "new-password"], ["again", "Ripeti la nuova", "new-password"]].map(([k, label, auto]) => (
+                <input key={k} type="password" autoComplete={auto} placeholder={label} value={np[k]} onChange={(e) => setNp({ ...np, [k]: e.target.value, msg: "" })} style={field} />
+              ))}
+              <div style={{ display: "flex", gap: 6 }}>
+                <button type="button" style={btnMain} onClick={changePassword}>Salva</button>
+                <button type="button" style={btn} onClick={() => setNp(null)}>Annulla</button>
+              </div>
+              {np.msg && <div style={{ fontSize: 12, fontWeight: 700, color: "#fca5a5" }}>{np.msg}</div>}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* registro tiri */}
       <div style={card}>

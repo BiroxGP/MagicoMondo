@@ -46,11 +46,15 @@ const inTest = () => !!testRoom.getStore();
 
 async function checkPassword(rec, password) {
   const pw = String(password || '');
-  if (isStaff(pw) || (inTest() && validTestPass(pw))) return 'master';
-  if (!rec || !rec.salt || !pw) return null;
-  const key = await scrypt(pw, rec.salt, 32);
-  const stored = Buffer.from(rec.hash, 'hex');
-  return stored.length === key.length && crypto.timingSafeEqual(stored, key) ? 'owner' : null;
+  if (!pw) return null;
+  if (inTest() && validTestPass(pw)) return 'master';
+  // prima la password del PG (il caso di tutti i giorni), poi master e developer
+  if (rec && rec.salt) {
+    const key = await scrypt(pw, rec.salt, 32);
+    const stored = Buffer.from(rec.hash, 'hex');
+    if (stored.length === key.length && crypto.timingSafeEqual(stored, key)) return 'owner';
+  }
+  return (await isStaff(pw)) ? 'master' : null;
 }
 
 function summary(id, rec) {
@@ -173,7 +177,7 @@ async function main(req, res) {
     if (method === 'POST' && body.action === 'testLogin') {
       if (!process.env.GM_PASSWORD) return res.status(503).json({ error: 'no_master' });
       if (failedTooOften(ip)) return res.status(429).json({ error: 'rate_limited' });
-      if (!isStaff(body.password)) {
+      if (!(await isStaff(body.password))) {
         noteFailure(ip);
         return res.status(401).json({ error: 'bad_password' });
       }
