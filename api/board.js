@@ -38,6 +38,7 @@ const roomKeys = (prefix) => ({
   DATE: prefix + 'date',
   DATELOG: prefix + 'datelog',
   ASSIST: prefix + 'assist',
+  PMLOG: prefix + 'pmlog',
 });
 const ROOMS = { official: roomKeys('mm:'), prova: roomKeys('mm:prova_') };
 const roomCtx = new AsyncLocalStorage();
@@ -1266,6 +1267,35 @@ async function main(req, res) {
       await kSet(head ? K().LOCK : K().DEVLOCK, JSON.stringify({ token, at: Date.now() }));
       if (head) await kSet(K().LIVE, String(Date.now()));
       return res.status(200).json({ token, role: head ? 'master' : 'dev' });
+    }
+
+    // ---- PM ripristinati per riposo personale: il giocatore li segna, il master li vede nella sua pagina ----
+    if (action === 'pmRest') {
+      const pgId = String(body.pgId || '');
+      if (!/^[A-Za-z0-9_-]{6,60}$/.test(pgId)) return res.status(400).json({ error: 'bad_request' });
+      if ((fails.get(ip) || []).filter((x) => Date.now() - x < 600_000).length >= 10) return res.status(429).json({ error: 'rate_limited' });
+      const pg = await getPg(pgId);
+      if (!pg || !(await pgPasswordOk(pg, body.password))) {
+        limited(fails, ip, 1000, 600_000);
+        return res.status(401).json({ error: 'bad_password' });
+      }
+      const num = (v) => Math.round(Math.min(9999, Math.max(0, Number(v) || 0)) * 100) / 100;
+      const items = (Array.isArray(body.items) ? body.items : [])
+        .slice(0, 4)
+        .map((x) => ({ label: text(x && x.label, 60).trim(), add: num(x && x.add), to: num(x && x.to), max: num(x && x.max) }))
+        .filter((x) => x.label && x.add > 0);
+      if (!items.length) return res.status(400).json({ error: 'bad_request' });
+      const st = await dateState(false);
+      const game = st.date ? { y: st.date.y, m: st.date.m, d: st.date.d } : null;
+      const entry = { id: rid('r_'), at: Date.now(), pgId, who: text((pg.character && pg.character.name) || '', 80), full: body.full === true, note: text(body.note, 200).trim(), game, items };
+      const list = await loadList(K().PMLOG);
+      await kSet(K().PMLOG, JSON.stringify(list.concat(entry).slice(-100)));
+      return res.status(200).json({ ok: true });
+    }
+    if (action === 'pmLog') {
+      if ((await tokenRole(body.token)) !== 'master') return res.status(403).json({ error: 'not_master' });
+      if (body.clear === true) await kSet(K().PMLOG, '[]');
+      return res.status(200).json({ ok: true, log: (await loadList(K().PMLOG)).slice().reverse() });
     }
 
     // ---- registro dei tiri (solo master): ultimi tiri mandati a Discord da tutti ----

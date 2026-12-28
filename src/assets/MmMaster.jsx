@@ -125,6 +125,7 @@ export default function MmMaster({ React, room, lib, onGo, onOpenPg }) {
   const [setRec, setSetRec] = useState("full"); // recupero dei giorni che passano quando imposti la data a mano
   const [board, setBoard] = useState(undefined);
   const [log, setLog] = useState([]);
+  const [pmLog, setPmLog] = useState([]);
   const [pgs, setPgs] = useState(null);
   const [loadingPg, setLoadingPg] = useState(false);
   const [dc, setDc] = useState({ n: 1, mod: 0, show: false, silent: false });
@@ -158,6 +159,10 @@ export default function MmMaster({ React, room, lib, onGo, onOpenPg }) {
       if (r.ok) setLog(r.data.log || []);
       else if (r.status === 403) setMaster(false);
     });
+  const loadPm = () =>
+    call({ action: "pmLog" }).then((r) => {
+      if (alive.current && r.ok) setPmLog(r.data.log || []);
+    });
   const loadMap = () =>
     call({ action: "mapGet" }).then((r) => {
       if (alive.current && r.ok) setMap(r.data.map);
@@ -188,12 +193,14 @@ export default function MmMaster({ React, room, lib, onGo, onOpenPg }) {
   useEffect(() => {
     if (!master) return;
     loadLog();
+    loadPm();
     loadPgs();
     loadMap();
     loadChest();
     const t = setInterval(() => {
       if (document.hidden) return;
       loadLog();
+      loadPm();
       loadBoard();
       loadDate(false);
       loadMap();
@@ -363,6 +370,26 @@ export default function MmMaster({ React, room, lib, onGo, onOpenPg }) {
           </div>
         </div>
 
+
+        {/* PM ripristinati dai giocatori */}
+        <div style={{ ...card, ...cardC }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+            <h3 style={title}>✨ Punti magia ripristinati</h3>
+            <button type="button" style={btn} onClick={() => confirm("Svuotare l'elenco dei ripristini?") && call({ action: "pmLog", clear: true }).then(loadPm)}>Svuota</button>
+          </div>
+          <div style={sub}>Riposo personale segnato dai giocatori (oltre al recupero automatico dei giorni).</div>
+          {pmLog.length === 0 && <div style={sub}>Ancora nessun ripristino.</div>}
+          <div style={{ display: "grid", gap: 5, maxHeight: 300, overflowY: "auto" }}>
+            {pmLog.map((e) => (
+              <div key={e.id} data-pmlog="1" style={{ border: "1px solid #7c3aed", borderRadius: 10, padding: "6px 8px", overflowWrap: "anywhere" }}>
+                <div style={{ fontSize: 13, fontWeight: 800 }}>{e.who} <span style={{ color: e.full ? "#6ee7b7" : "#fcd34d" }}>· {e.full ? "completo" : "in parte"}</span></div>
+                <div style={{ fontSize: 12, fontWeight: 700, color: "#c4b5fd" }}>{e.items.map((x) => x.label + " +" + String(x.add).replace(".", ",") + " (" + String(x.to).replace(".", ",") + "/" + String(x.max).replace(".", ",") + ")").join(" · ")}</div>
+                {e.note && <div style={{ fontSize: 12 }}>«{e.note}»</div>}
+                <div style={sub}>{new Date(e.at).toLocaleString("it-IT", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}{e.game ? " · in gioco: " + fmtDate(e.game) : ""}</div>
+              </div>
+            ))}
+          </div>
+        </div>
 
         {/* colpisci */}
                 <div style={{ ...card, ...cardC }}>
