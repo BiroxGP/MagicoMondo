@@ -84,6 +84,7 @@ function applyOne(c, t, lib) {
     const [kk, sk] = spellKeys(t.sel.which);
     const known = c[kk] || [];
     const ids = tierSpells(list, t.sel.tier).map((s) => s.id);
+    if (ids.length && ids.every((x) => known.indexOf(x) >= 0)) return { error: "Ce l'hai già" };
     const sel = c[sk] || [];
     return {
       next: { ...c, [kk]: [...known, ...ids.filter((x) => known.indexOf(x) < 0)], [sk]: sel.indexOf(list.id) < 0 ? [...sel, list.id] : sel },
@@ -146,6 +147,87 @@ function spellOptions(c, lib) {
   return out.sort((a, b) => a.list.name.localeCompare(b.list.name, "it"));
 }
 
+// Se la scheda cambia mentre ci si addestra (passaggio di livello, acquisti, master), gli addestramenti in corso si riallineano:
+// - non si può più fare (proskill già al grado 3, talent o lingua già presi, tetto di livello…): annullato e punti restituiti;
+// - ora costa di più (es. la skill è passata oltre il 10): si scala la differenza e i giorni si allungano in proporzione,
+//   oppure, se i punti non bastano, si annulla e si restituisce quanto speso;
+// - ora costa di meno: la differenza torna indietro.
+// Restituisce { next, notes }; se non c'è niente da cambiare, next è la scheda stessa.
+export function syncTrainings(o, lib) {
+  const all = Array.isArray(o.trainings) ? o.trainings : [];
+  const done = (t) => t.left !== undefined && t.left !== null && Number(t.left) <= EPS;
+  let run = all.filter((t) => t.status === "corso" && t.kind !== "text");
+  if (!run.length) return { next: o, notes: [] };
+  run = [...run.filter(done), ...run.filter((t) => !done(t))]; // chi ha già finito i giorni prende il gradino che costa meno
+  const upd = {};
+  const back = {};
+  const notes = [];
+  let costs;
+  const paid = (t) => Number(t.pa) || 0;
+  const drop = (t, why) => {
+    const field = t.pam ? t.pamKey : "advancementPoints";
+    const amount = t.pam || paid(t);
+    if (amount && field) back[field] = r2((back[field] || 0) + amount);
+    const msg = "«" + t.name + "» annullato: " + why + (amount ? ". Ti ho ridato " + fmt(amount) + " P.Av." + (t.pam ? " magici." : "") : ".");
+    upd[t.id] = { status: "finito", annullato: true, doneAbs: t.lastAbs || t.startAbs, result: msg, seen: false };
+    notes.push(msg);
+    run = run.filter((x) => x !== t);
+  };
+  for (;;) {
+    let c = o;
+    let bad = null;
+    costs = new Map();
+    for (const t of run) {
+      const r = applyOne(c, t, lib);
+      if (!r || r.error) {
+        bad = [t, String((r && r.error) || "non è più possibile")];
+        break;
+      }
+      if (t.kind !== "spell") costs.set(t, { cost: Math.max(0, r2(lib.mmCost(c, r.next))), label: r.label });
+      c = r.next;
+    }
+    if (bad) {
+      drop(bad[0], bad[1].charAt(0).toLowerCase() + bad[1].slice(1));
+      continue;
+    }
+    const diff = [...costs].reduce((a, [t, x]) => a + x.cost - paid(t), 0);
+    if (diff <= EPS || diff <= (Number(o.advancementPoints) || 0) + (back.advancementPoints || 0) + EPS) break;
+    let worst = null;
+    for (const [t, x] of costs) if (x.cost > paid(t) && (!worst || x.cost - paid(t) >= costs.get(worst).cost - paid(worst))) worst = t;
+    drop(worst, "ora costa " + fmt(costs.get(worst).cost) + " P.Av. invece di " + fmt(paid(worst)) + " e non hai i punti per la differenza");
+  }
+  // più addestramenti sulla stessa cosa si scambiano i costi senza cambiare i giorni: conta il totale
+  const key = (t) => t.kind + ":" + (t.kind === "lang" ? "" : t.kind === "talent" ? t.sel.id : String(t.sel.name || "").trim().toLowerCase());
+  const total = {};
+  for (const [t, x] of costs) total[key(t)] = (total[key(t)] || 0) + x.cost - paid(t);
+  let spent = 0;
+  for (const [t, x] of costs) {
+    const p = {};
+    const name = (t.kind === "skill" || t.kind === "proskill") && x.label ? x.label : t.name;
+    if (name !== t.name) p.name = name;
+    if (Math.abs(x.cost - paid(t)) > EPS) {
+      p.pa = x.cost;
+      spent += x.cost - paid(t);
+      if (Math.abs(total[key(t)]) > EPS) {
+        const days = Math.max(1, Math.round(paid(t) > 0 ? (Number(t.days) || 1) * (x.cost / paid(t)) : x.cost * lib.trainTime(o).per));
+        const delta = days - (Number(t.days) || 0);
+        p.days = days;
+        if (t.left !== undefined && t.left !== null) p.left = Math.max(0, r2(Number(t.left) + delta));
+        else p.end = (t.end || 0) + delta;
+        const msg = "«" + name + "» ora costa " + fmt(x.cost) + " P.Av. invece di " + fmt(paid(t)) + ": " + (x.cost > paid(t) ? "ho scalato " + fmt(x.cost - paid(t)) + " in più" : "ti ho ridato " + fmt(paid(t) - x.cost)) + "; in tutto " + days + (days === 1 ? " giorno" : " giorni") + ".";
+        p.adj = msg;
+        notes.push(msg);
+      }
+    }
+    if (Object.keys(p).length) upd[t.id] = p;
+  }
+  if (!Object.keys(upd).length) return { next: o, notes };
+  const next = { ...o, trainings: all.map((t) => (upd[t.id] ? { ...t, ...upd[t.id] } : t)), updatedAt: Date.now() };
+  for (const k of Object.keys(back)) next[k] = r2((Number(next[k]) || 0) + back[k]);
+  if (Math.abs(spent) > EPS) next.advancementPoints = r2((Number(next.advancementPoints) || 0) - spent);
+  return { next, notes };
+}
+
 export default function MmTraining({ React, o, onChange, canEdit, room, lib }) {
   ReactRef = React;
   const { useEffect, useMemo, useRef, useState } = React;
@@ -196,11 +278,15 @@ export default function MmTraining({ React, o, onChange, canEdit, room, lib }) {
   // ---- fine addestramento: il risultato finisce in scheda ----
   useEffect(() => {
     if (!canEdit || !now) return;
-    const cur = L.current;
+    const before = L.current;
+    const cur = syncTrainings(before, lib).next;
     const running = (cur.trainings || []).filter((t) => t.status === "corso");
     const due = running.filter((t) => leftOf(t, now) <= EPS);
     const migr = running.filter((t) => (t.left === undefined || t.left === null) && due.indexOf(t) < 0); // vecchio formato: da oggi si conta con le risposte
-    if (!due.length && !migr.length) return;
+    if (!due.length && !migr.length) {
+      if (cur !== before) onChange(cur);
+      return;
+    }
     let c = cur;
     const upd = {};
     for (const t of migr) upd[t.id] = { left: leftOf(t, now), lastAbs: now.abs };
@@ -212,7 +298,7 @@ export default function MmTraining({ React, o, onChange, canEdit, room, lib }) {
       } else upd[t.id] = { left: 0, status: "finito", doneAbs: now.abs, result: "Concluso, ma non si applica da solo (" + ((r && r.error) || "non più valido") + "): " + t.name + " — da sistemare a mano o col master", seen: false, manual: true };
     }
     onChange({ ...c, trainings: (cur.trainings || []).map((t) => (upd[t.id] ? { ...t, ...upd[t.id] } : t)), updatedAt: Date.now() });
-  }, [now && now.abs, list.map((t) => t.id + t.status + (t.left === undefined || t.left === null ? "e" + t.end : "l" + t.left)).join(), canEdit]);
+  }, [now && now.abs, list.map((t) => t.id + t.status + (t.left === undefined || t.left === null ? "e" + t.end : "l" + t.left)).join(), canEdit, o.updatedAt]);
 
   // ---- opzioni del modulo ----
   const proj = useMemo(() => project(o, lib), [o]);
@@ -471,14 +557,17 @@ export default function MmTraining({ React, o, onChange, canEdit, room, lib }) {
           <div>
             <strong>Quando finisce</strong>: skill, lingue, talent e incantesimi si aggiornano da soli sulla scheda e compare un avviso verde. Con «Altro» la scheda non cambia: l'avviso giallo ti ricorda di segnarlo a mano. Tutto resta in «Addestramenti conclusi».
           </div>
+          <div>
+            <strong>Se intanto la scheda cambia</strong> (passaggio di livello, acquisti): se quello che alleni ora costa di più si scala la differenza e i giorni si allungano; se i punti non bastano, o non si può più fare (es. proskill già al grado 3), l'addestramento si annulla e i punti tornano.
+          </div>
           <div style={sub}>Per avviare serve poter modificare la scheda (sbloccala con la password del PG). Il master vede gli addestramenti di tutti dalla sua pagina e può correggerne i giorni o completarli.</div>
           <div><button type="button" style={btn} onClick={() => setHelp(false)}>Chiudi</button></div>
         </div>
       )}
 
       {fresh.map((t) => (
-        <div key={t.id} role="status" style={{ display: "flex", gap: 8, alignItems: "center", justifyContent: "space-between", background: t.manual ? "#fef3c7" : "#ecfdf5", border: "2px solid " + (t.manual ? "#f59e0b" : "#10b981"), color: t.manual ? "#92400e" : "#065f46", borderRadius: 10, padding: "8px 10px", fontSize: 12, fontWeight: 800 }}>
-          <span>🎓 Addestramento finito — {t.result}</span>
+        <div key={t.id} role="status" style={{ display: "flex", gap: 8, alignItems: "center", justifyContent: "space-between", background: t.manual || t.annullato ? "#fef3c7" : "#ecfdf5", border: "2px solid " + (t.manual || t.annullato ? "#f59e0b" : "#10b981"), color: t.manual || t.annullato ? "#92400e" : "#065f46", borderRadius: 10, padding: "8px 10px", fontSize: 12, fontWeight: 800 }}>
+          <span>{t.annullato ? "⚠ Addestramento annullato — " : "🎓 Addestramento finito — "}{t.result}</span>
           <button type="button" style={{ ...btn, padding: "3px 9px" }} onClick={() => patchT(t.id, { seen: true })}>Ok</button>
         </div>
       ))}
@@ -549,6 +638,7 @@ export default function MmTraining({ React, o, onChange, canEdit, room, lib }) {
                   </div>
                   <div style={{ textAlign: "right", fontWeight: 900, fontSize: 13, whiteSpace: "nowrap", color: left !== null && left <= EPS ? "#047857" : "#92400e" }}>{left === null ? "—" : left <= EPS ? "pronto" : "mancano " + fmt(left) + (left === 1 ? " giorno" : " giorni")}</div>
                 </div>
+                {t.adj && <div style={{ fontSize: 11, fontWeight: 700, color: "#92400e", marginTop: 4 }}>⚠ {t.adj}</div>}
                 <div style={{ height: 6, background: "#e2e8f0", borderRadius: 4, margin: "6px 0" }}>
                   <div style={{ height: 6, width: pct + "%", background: "#f59e0b", borderRadius: 4 }} />
                 </div>
@@ -666,7 +756,7 @@ export default function MmTraining({ React, o, onChange, canEdit, room, lib }) {
             <div style={{ display: "grid", gap: 4, marginTop: 6 }}>
               {finished.slice(0, 30).map((t) => (
                 <div key={t.id} style={{ fontSize: 12, borderBottom: "1px solid #e2e8f0", padding: "3px 0" }}>
-                  {ICON[t.kind]} <strong>{t.name}</strong> <span style={sub}>— {t.doneAbs ? "finito il " + fmtDate(fromAbs(t.doneAbs)) : "finito"} · {t.result}</span>
+                  {ICON[t.kind]} <strong>{t.name}</strong> <span style={sub}>— {(t.annullato ? "annullato" : "finito") + (t.doneAbs && !t.annullato ? " il " + fmtDate(fromAbs(t.doneAbs)) : "")} · {t.result}</span>
                 </div>
               ))}
             </div>
