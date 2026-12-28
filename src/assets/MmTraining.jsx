@@ -268,8 +268,9 @@ export default function MmTraining({ React, o, onChange, canEdit, room, lib }) {
   const pick = flat.find((x) => x.key === f.pick) || null;
 
   const isMagic = f.kind === "spell";
+  const locked = !!(lib.mmLocked && lib.mmLocked()); // il giocatore non cambia il costo degli incantesimi (lo decidono le regole)
   const magicKey = pick && pick.magic;
-  const price = f.kind === "text" ? r2(f.cost) : pick ? (isMagic ? r2(f.cost === "" || f.cost === undefined ? pick.cost : f.cost) : pick.cost) : 0;
+  const price = f.kind === "text" ? Math.max(0, r2(f.cost)) : pick ? (isMagic ? Math.max(0, r2(locked || f.cost === "" || f.cost === undefined ? pick.cost : f.cost)) : pick.cost) : 0;
   const haveMagic = isMagic && magicKey ? Number(o[magicKey]) || 0 : 0;
   const days = Math.max(0, Math.floor(Number(f.days) || 0));
   const target = f.kind === "text" ? f.text.trim() : pick ? pick.name : "";
@@ -615,7 +616,7 @@ export default function MmTraining({ React, o, onChange, canEdit, room, lib }) {
         {f.kind === "text" && <input type="text" maxLength={120} value={f.text} placeholder="Cosa ti alleni a fare / imparare" onChange={(e) => setF({ ...f, text: e.target.value })} style={field} />}
         <input type="text" maxLength={120} value={f.note} placeholder="Note (maestro, luogo… facoltative)" onChange={(e) => setF({ ...f, note: e.target.value })} style={field} />
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
-          {(f.kind === "text" || isMagic) && (
+          {(f.kind === "text" || (isMagic && !locked)) && (
             <label style={{ fontSize: 12, fontWeight: 700, display: "flex", alignItems: "center", gap: 6 }}>
               {isMagic ? "Costo P.Av. magici" : "Costo P.Av."}
               <span style={{ width: 70 }}>
