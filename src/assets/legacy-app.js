@@ -1630,13 +1630,13 @@ short&&i.jsx("span",{title:sp.description,style:{fontWeight:500,fontSize:"10px",
 i.jsx("button",{type:"button","data-nav":"1","aria-expanded":open,title:sp.description,onClick:()=>setOpen(!open),style:{pointerEvents:"auto",background:"none",border:0,padding:"2px 0",fontSize:"10px",fontWeight:800,color:"#6d28d9",textDecoration:"underline",cursor:"pointer"},children:open?"chiudi il testo":"testo completo"})]}),
 open&&i.jsx("p",{className:"text-[11px] text-slate-700 whitespace-pre-wrap",style:{marginTop:"2px"},children:sp.description})]})
 }
-// Riga dell'elenco «Lancia»: si sceglie l'incantesimo, con ⓘ si legge tutto anche se è troppo alto per lanciarlo.
+// Riga dell'elenco «Lancia»: si sceglie l'incantesimo, con «testo completo» si legge tutto anche se è troppo alto per lanciarlo.
 function MmSpellPick({x,onPick}){
 const[open,setOpen]=Se.useState(!1),over=x.sp.level-x.lv;
 return i.jsxs("div",{children:[
 i.jsxs("div",{style:{display:"flex",gap:"6px",alignItems:"stretch"},children:[
 i.jsxs("button",{type:"button",className:"mmc-sp",style:{flex:1,minWidth:0},title:x.sp.description,disabled:over>1,onClick:()=>onPick(x.sp.id),children:[i.jsx("span",{className:"mmc-lv",children:x.sp.level}),i.jsxs("span",{style:{flex:1,minWidth:0,textAlign:"left"},children:[x.sp.name,mmSpellTags(x.ls,x.sp),i.jsx("span",{className:"mmc-short",children:mmSpellShort(x.sp)})]}),over===1&&i.jsx("span",{className:"mmc-tag warn",children:"3 raise"}),over>1&&i.jsx("span",{className:"mmc-tag",children:"troppo alto"})]}),
-i.jsx("button",{type:"button","data-nav":"1",className:"mms-b"+(open?" on":""),style:{marginTop:"4px",width:"40px",flexShrink:0,padding:0,fontSize:"17px"},"aria-expanded":open,"aria-label":"Testo completo di "+x.sp.name,title:"Testo completo",onClick:()=>setOpen(!open),children:"ⓘ"})]}),
+i.jsx("button",{type:"button","data-nav":"1",className:"mms-b"+(open?" on":""),style:{marginTop:"4px",width:"62px",flexShrink:0,padding:"2px",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",lineHeight:1.15},"aria-expanded":open,"aria-label":(open?"Chiudi il testo di ":"Testo completo di ")+x.sp.name,title:"Testo completo",onClick:()=>setOpen(!open),children:[i.jsx("span",{style:{fontSize:"15px"},children:open?"▴":"ⓘ"}),i.jsx("span",{style:{fontSize:"9px",fontWeight:800},children:open?"chiudi":"testo completo"})]})]}),
 open&&i.jsxs("div",{className:"mms-ab-txt",children:[x.sp.description,x.ls.note?i.jsx("div",{className:"mms-note",style:{marginTop:"4px"},children:x.ls.note}):null]})]})
 }
 function MmStep({label,sub,value,min,max,onChange,disabled}){
