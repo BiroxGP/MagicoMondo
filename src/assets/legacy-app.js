@@ -1399,7 +1399,7 @@ const MM_SPELL_TIME={"pur_1":"d:1:giorno:0","pur_7":"d:1:giorno:0","solap_1":"d:
 // Come si può lanciare: concentrazione, a tempo, instant, abort, permanente; se non c'è scritto niente, immediato (MM_SPELL_NOW) oppure 3d6 round.
 function mmSpellModes(ls,sp){
 const d=sp.description,modes=[],add=(id,label,x={})=>{if(!modes.some(m=>m.id===id))modes.push({id,label,...x})};
-if(ls.id==="flusso_circoli_protezione"){add("t0","Attivo: 1 round × livello",{dur:{num:"1",unit:"round",per:!0}});add("t1","Passivo: 1 ora × livello",{dur:{num:"1",unit:"ore",per:!0}});add("instant","Instant (1 round)");return modes}
+if(ls.id==="flusso_circoli_protezione"){add("t0","Attivo: 1 round × livello",{dur:{num:"1",unit:"round",per:!0}});add("t1","Passivo: 1 ora × livello",{dur:{num:"1",unit:"ore",per:!0}});add("conc","Concentrazione");add("instant","Instant (1 round)");return modes}
 if(sp.level>=11){sp.level===15?add("t0","1 minuto × livello",{dur:{num:"1",unit:"minuti",per:!0}}):add("now","Incantesimo");return modes}
 const std={id:"std",label:"A tempo: 3d6 round (standard)",dur:{num:"3d6",unit:"round",per:!1}},fixed=MM_SPELL_TIME[sp.id];
 if(fixed){for(const tk of fixed.split(" ")){
