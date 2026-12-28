@@ -313,6 +313,16 @@ const SEED_POINTS = [
     stato: 'aperta',
   },
   {
+    id: 'm_vasella',
+    x: 0.9399,
+    y: 0.775,
+    label: 'Missione personale: Vasella',
+    note: 'Da sempre tra i popoli delle steppe, il cui sangue ti scorre nelle vene, vi è un tabù: l’altopiano rossastro che da sempre domina il panorama delle steppe, non a caso denominato da millenni “Altopiano Tabù”. Si mormora che un tempo gli antichi re delle stirpi – e solo loro – vi andassero per conferire col loro antico dio, che risiedeva nei cieli. La tua missione è sederti sulla pietra di quell’altopiano, e da lì guardare alle stirpi sotto.',
+    color: '#f59e0b',
+    size: 30,
+    stato: 'aperta',
+  },
+  {
     // passaggio sotterraneo della missione della Gilda, a metà strada tra Chiorgia e Latislanta
     id: 'd_passaggio',
     x: 0.15,
@@ -423,7 +433,7 @@ function cleanMap(src) {
       x: c01(o.x),
       y: c01(o.y),
       label: text(o.label, 40).trim(),
-      note: text(o.note, 400).trim(),
+      note: text(o.note, 700).trim(),
       color: COLOR_RE.test(String(o.color || '')) ? String(o.color) : '#f59e0b',
       // dimensione del segnaposto in pixel (0 = quella normale)
       size: Number(o.size) > 0 ? Math.round(Math.min(48, Math.max(6, Number(o.size)))) : 0,

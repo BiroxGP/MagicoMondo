@@ -501,7 +501,7 @@ export default function MmMapPage({ api, room, React }) {
     const e = edit;
     if (!e) return;
     const label = e.label.trim().slice(0, 40);
-    const note = e.note.trim().slice(0, 400);
+    const note = e.note.trim().slice(0, 700);
     if (e.kind !== "here" && !label && !note) {
       setMsg("Scrivi almeno un titolo o una nota.");
       return;
@@ -1134,7 +1134,7 @@ export default function MmMapPage({ api, room, React }) {
             </label>
             <label style={{ display: "block", fontSize: 11, fontWeight: 700, marginBottom: 6 }}>
               Nota
-              <textarea value={edit.note} maxLength={400} rows={3} placeholder="Appunti, cosa è successo qui, chi c'è…" onChange={(e) => setEdit({ ...edit, note: e.target.value })} style={{ ...field, resize: "vertical" }} />
+              <textarea value={edit.note} maxLength={700} rows={3} placeholder="Appunti, cosa è successo qui, chi c'è…" onChange={(e) => setEdit({ ...edit, note: e.target.value })} style={{ ...field, resize: "vertical" }} />
             </label>
             {edit.kind === "note" && (
               <label style={{ display: "block", fontSize: 11, fontWeight: 700, marginBottom: 6 }}>
