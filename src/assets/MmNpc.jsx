@@ -195,7 +195,7 @@ function RollDialog({ lib, cfg, name, sheet, onClose }) {
 
   return (
     <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.65)", zIndex: 120, display: "flex", alignItems: "center", justifyContent: "center", padding: 14 }}>
-      <div onClick={(e) => e.stopPropagation()} style={{ ...card, background: "#0f172a", width: "100%", maxWidth: 340, maxHeight: "90vh", overflowY: "auto" }}>
+      <div onClick={(e) => e.stopPropagation()} style={{ ...card, background: "#0f172a", width: "100%", maxWidth: 340, maxHeight: "90dvh", overflowY: "auto" }}>
         <h4 style={{ ...title, fontSize: 15 }}>🎲 {cfg.title}</h4>
         <div style={sub}>
           {name}
@@ -401,7 +401,7 @@ function VoicePanel({ lib, room, voice, hook, onChanged, onDeleted }) {
       </div>
       {check && (
         <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.75)", zIndex: 130, display: "flex", alignItems: "center", justifyContent: "center", padding: 14 }}>
-          <div style={{ ...card, background: "#0f172a", width: "100%", maxWidth: 440, maxHeight: "90vh", overflowY: "auto" }}>
+          <div style={{ ...card, background: "#0f172a", width: "100%", maxWidth: 440, maxHeight: "90dvh", overflowY: "auto" }}>
             <h4 style={{ ...title, fontSize: 15 }}>Così comparirà su Discord</h4>
             <div style={{ background: "#313338", color: "#dbdee1", borderRadius: 10, padding: 10, display: "flex", gap: 9, alignItems: "flex-start", fontSize: 13, lineHeight: 1.35 }}>
               <Face v={v} size={36} />
@@ -460,7 +460,7 @@ function VoiceDialog({ lib, room, id, onClose }) {
   const v = data && data.voices.find((x) => x.id === id);
   return (
     <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.7)", zIndex: 120, display: "flex", alignItems: "center", justifyContent: "center", padding: 12 }}>
-      <div style={{ ...card, background: "#0f172a", width: "100%", maxWidth: 460, maxHeight: "92vh", overflowY: "auto" }}>
+      <div style={{ ...card, background: "#0f172a", width: "100%", maxWidth: 460, maxHeight: "92dvh", overflowY: "auto" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
           <h4 style={{ ...title, fontSize: 15 }}>💬 Parla su Discord</h4>
           <button type="button" style={btnSmall} onClick={onClose}>Chiudi</button>
