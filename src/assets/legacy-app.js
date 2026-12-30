@@ -3359,7 +3359,7 @@ i.jsxs("span",{className:"min-w-0",children:[i.jsx("strong",{className:"text-eme
 canEdit&&i.jsx("button",{type:"button",onClick:()=>d({...o,movFix:{v:1,old:0},updatedAt:Date.now()}),className:"shrink-0 px-3 py-1 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold cursor-pointer",children:"Ok"})]})
 }
 // Correzione una tantum: P.Av. magici diversi da tabella del manuale meno liste prese (id del PG -> [punti da togliere, contatore]; un numero negativo li aggiunge). Controllo del 30/12/2026.
-const MM_PAM_FIX={pg_1cd702a519f4:[1],pg_bfe07657f756:[3],pg_91fd3325cc5e:[1],pg_c1f91717d258:[9],pg_b05ae30bbd02:[-3,"advancementPointsMagicEssence"]};
+const MM_PAM_FIX={pg_1cd702a519f4:[1],pg_bfe07657f756:[3],pg_91fd3325cc5e:[1],pg_b05ae30bbd02:[-3,"advancementPointsMagicEssence"]};
 function MmPamFix({o,d,canEdit}){
 const pf=o.pamFix,run=canEdit&&!!MM_PAM_FIX[o.id]&&!(pf&&pf.v>=1),L=Se.useRef(o);L.current=o;
 Se.useEffect(()=>{if(!run)return;const t=setTimeout(()=>{const c=L.current;if(c.pamFix&&c.pamFix.v>=1)return;const[q,k="advancementPointsMagic"]=MM_PAM_FIX[c.id],from=Number(c[k])||0,to=Math.max(0,mmR2m(from-q));d({...c,[k]:to,pamFix:{v:1,from,to,realm:/Essence/.test(k)?"Essenza":"",seen:from===to},updatedAt:Date.now()})},1000);return()=>clearTimeout(t)},[run]);
