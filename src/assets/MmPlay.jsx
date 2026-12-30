@@ -133,6 +133,11 @@ export function Menu(props) {
         {!token.pgId && (
           <>
             <button type="button" style={item} onClick={act(() => props.onSheet(token))}>📋 Scheda NPC</button>
+            {token.img ? (
+              <button type="button" style={item} onClick={act(() => props.onPatch(token.id, { img: undefined }))}>🖼 Togli l'icona</button>
+            ) : (
+              props.hasNpc(token) && <button type="button" style={item} onClick={act(() => props.onIcon(token.id))}>🖼 Metti l'icona del PNG</button>
+            )}
             <button type="button" style={item} onClick={act(() => props.onPatch(token.id, { hid: token.hid ? undefined : true }))}>{token.hid ? "👁 Mostra ai giocatori" : "🙈 Nascondi ai giocatori"}</button>
             <button type="button" style={item} onClick={act(() => props.onDup(token.id))}>⧉ Duplica</button>
           </>
