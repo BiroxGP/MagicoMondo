@@ -91,6 +91,27 @@ function cleanGrid(g) {
   };
 }
 
+// Quello che sa solo il master di una pedina (danni veri, OCV, DCV, appunti): ai giocatori non viene mai mandato.
+const GM_WOUNDS = ['lieveBoxes', 'graveBoxes', 'criticaBoxes', 'mortale0Boxes', 'mortale1Boxes', 'mortale2Boxes', 'mortale3Boxes', 'mortale4Boxes', 'mortale5Boxes', 'mortale6Boxes'];
+function cleanGm(src) {
+  if (!src || typeof src !== 'object') return null;
+  const out = {};
+  for (const k of ['ocv', 'dcv']) {
+    if (src[k] !== undefined && src[k] !== null && src[k] !== '' && Number.isFinite(Number(src[k]))) out[k] = Math.round(num(src[k], -99, 999, 0));
+  }
+  const dmg = text(src.dmg, 40);
+  if (dmg) out.dmg = dmg;
+  const note = text(src.note, 200);
+  if (note) out.note = note;
+  const w = {};
+  for (const k of GM_WOUNDS) {
+    const n = Math.round(num(src.w && src.w[k], 0, 99, 0));
+    if (n > 0) w[k] = n;
+  }
+  if (Object.keys(w).length) out.w = w;
+  return Object.keys(out).length ? out : null;
+}
+
 function cleanTokens(list) {
   if (!Array.isArray(list)) return [];
   let withImg = 0;
@@ -111,6 +132,8 @@ function cleanTokens(list) {
     // scheda NPC agganciata dalla lavagna: a differenza di npcId non fa vedere la pedina attraverso la nebbia
     if (typeof tk.sheet === 'string' && /^npc_[a-f0-9]{6,20}$/.test(tk.sheet)) out.sheet = tk.sheet;
     if (tk.hid === true) out.hid = true;
+    const gm = cleanGm(tk.gm);
+    if (gm) out.gm = gm;
     // solo icona: sulla mappa non si scrive il nome
     if (tk.noName === true) out.noName = true;
     if (typeof tk.cls === 'string' && tk.cls.trim()) out.cls = text(tk.cls.trim(), 40);
@@ -672,6 +695,7 @@ function cleanSheet(src) {
     attr: Object.fromEntries(NPC_ATTR.map((k) => [k, optNum(attr[k])])),
     ts: Object.fromEntries(NPC_TS.map((k) => [k, optNum(ts[k])])),
     ini: optNum(s.ini),
+    dcv: optNum(s.dcv),
     vdd: optNum(s.vdd),
     crit: optNum(s.crit),
     rollMagico: optNum(s.rollMagico),
@@ -1011,6 +1035,8 @@ function playerOf(rec) {
     const half = (gs * t.size) / 2;
     return fogRevealed(pub.fog.strokes, t.x + half, t.y + half);
   });
+  // danni veri e valori del master restano fuori
+  pub.tokens = pub.tokens.map(({ gm, ...t }) => t);
   // simboli e testi: via quelli nascosti dal master e quelli sotto la nebbia
   pub.marks = (rec.marks || []).filter((m) => {
     if (m.hid) return false;

@@ -1,0 +1,376 @@
+/** @jsxRuntime classic */
+/** @jsx h */
+/** @jsxFrag Fragment */
+// Lavagna in modalità «Gioco», solo per il master: ferite apparenti e danni veri delle pedine, e l'attacco
+// di una pedina contro un'altra (tiro, dove colpisce, danni). I dati vengono dalla scheda NPC o da quella del PG.
+
+// React arriva dal programma principale (una seconda copia non funzionerebbe).
+let ReactRef = null;
+const h = (...a) => ReactRef.createElement(...a);
+const Fragment = Symbol.for("react.fragment");
+
+const box = { background: "rgba(15,23,42,0.97)", border: "1px solid #334155", borderRadius: 12, padding: 10, color: "#e2e8f0", display: "flex", flexDirection: "column", gap: 7, boxShadow: "0 6px 18px rgba(0,0,0,0.55)", textAlign: "left" };
+const btn = { padding: "5px 9px", borderRadius: 8, border: "1px solid #475569", background: "#1e293b", color: "#fcd34d", fontWeight: 700, fontSize: 11, cursor: "pointer" };
+const btnOn = { ...btn, background: "#f59e0b", color: "#0f172a", borderColor: "#f59e0b" };
+const field = { boxSizing: "border-box", background: "#020617", border: "1px solid #475569", borderRadius: 8, padding: "5px 7px", fontSize: 12, color: "#e2e8f0", minWidth: 0, width: "100%" };
+const small = { ...field, width: 58, textAlign: "center" };
+const lab = { fontSize: 11, fontWeight: 800, color: "#94a3b8" };
+const note = { fontSize: 11, color: "#94a3b8", lineHeight: 1.4 };
+const row = { display: "flex", gap: 5, alignItems: "center", flexWrap: "wrap" };
+const secret = { border: "1px dashed #a78bfa", borderRadius: 10, padding: 7, display: "flex", flexDirection: "column", gap: 5 };
+const result = { background: "#020617", border: "1px solid #334155", borderRadius: 10, padding: "6px 8px", textAlign: "center" };
+
+// gradi dei danni veri, gli stessi casellini vita delle schede
+const GRADES = [["lieveBoxes", "Lieve", "L"], ["graveBoxes", "Grave", "G"], ["criticaBoxes", "Critica", "C"], ["mortale0Boxes", "Mortale 0", "M0"], ["mortale1Boxes", "Mortale 1", "M1"], ["mortale2Boxes", "Mortale 2", "M2"], ["mortale3Boxes", "Mortale 3", "M3"], ["mortale4Boxes", "Mortale 4", "M4"], ["mortale5Boxes", "Mortale 5", "M5"], ["mortale6Boxes", "Mortale 6", "M6"]];
+// malus alle azioni del grado peggiore (Lieve e Grave danno solo bonus al TS)
+const ACTION_MOD = [0, 0, 0, -2, -3, -4, -5, -6, -7, -8];
+export const DROPS = [[0, "Illeso"], [1, "🩸 Leggere"], [2, "🩸🩸 Serie"], [3, "🩸🩸🩸 Sanguinanti"]];
+const VIS_KEY = "mm_npc_roll_vis";
+const VIS = [["silent", "🤫 Solo a schermo"], ["announce", "🎲 «Il master ha lanciato…»"], ["public", "📣 Tutto su Discord"]];
+
+const has = (v) => v !== "" && v !== null && v !== undefined;
+const signed = (v) => (v > 0 ? "+" : "") + v;
+const int = (v) => {
+  const n = parseInt(v, 10);
+  return Number.isFinite(n) ? n : 0;
+};
+
+const worstIx = (...maps) => {
+  for (let k = GRADES.length - 1; k >= 0; k--) if (maps.some((w) => w && (w[GRADES[k][0]] || 0) > 0)) return k;
+  return -1;
+};
+// sigla del danno peggiore, per il segnalino sulla pedina (lo vede solo il master)
+export const shortWound = (token) => {
+  const k = worstIx(token && token.gm && token.gm.w);
+  return k < 0 ? "" : GRADES[k][2];
+};
+
+const sheetIdOf = (t, npcs) => (t && !t.pgId ? [t.npcId, t.sheet].find((x) => x && npcs.some((n) => n.id === x)) || "" : "");
+
+const fromNpc = (sheet) => ({
+  rows: (sheet.attacks || []).map((r, k) => ({ id: "a" + k, name: r.n || "Attacco", ocv: has(r.v) ? int(r.v) : null, dmg: r.dmg || "", note: r.note || "", crit: int(sheet.crit) > 0 ? Math.min(19, int(sheet.crit)) : 1 })),
+  dcv: has(sheet.dcv) ? int(sheet.dcv) : null,
+  sheetWounds: sheet.wounds || {},
+  zone: (loc) => {
+    const prot = (sheet.prot || []).filter((p) => !p.off && (p.locs || []).indexOf(loc) >= 0);
+    return { vp: prot.reduce((a, p) => a + int(p.vp), 0), what: prot.map((p) => p.n + " " + int(p.vp) + (p.ap ? " (annulla AP)" : "")).join(", ") };
+  },
+});
+
+// scheda della pedina (NPC o PG): si legge quando serve e si rilegge poco dopo, se la si è appena cambiata
+function useData(lib, npcs, token) {
+  const { useEffect, useState } = ReactRef;
+  const sid = sheetIdOf(token, npcs);
+  const key = !token ? "" : token.pgId ? "pg:" + token.pgId : sid ? "npc:" + sid : "";
+  const [got, setGot] = useState({ key: "", data: null });
+  useEffect(() => {
+    if (!key) return undefined;
+    let dead = false;
+    const load = () => {
+      const p = key.startsWith("pg:") ? lib.pg(key.slice(3)) : lib.api("POST", "", { action: "npcGet", npcId: key.slice(4), token: lib.token() }).then((r) => (r.ok ? fromNpc(r.data.sheet || {}) : null));
+      p.then((data) => !dead && data && setGot({ key, data })).catch(() => {});
+    };
+    load();
+    const t = setTimeout(load, 1500);
+    return () => {
+      dead = true;
+      clearTimeout(t);
+    };
+  }, [key]);
+  return got.key === key ? got.data : null;
+}
+
+function Drops({ token, onPatch }) {
+  return (
+    <div style={row}>
+      {DROPS.map(([v, l]) => (
+        <button key={v} type="button" style={(token.wound || 0) === v ? btnOn : btn} onClick={() => onPatch(token.id, { wound: v, wl: undefined, ...(token.pgId ? { syncAt: (token.syncAt || 0) + 1 } : {}) })}>{l}</button>
+      ))}
+    </div>
+  );
+}
+
+const setGm = (token, onPatch, patch) => {
+  const gm = { ...(token.gm || {}), ...patch };
+  Object.keys(gm).forEach((k) => !has(gm[k]) && delete gm[k]);
+  onPatch(token.id, { gm: Object.keys(gm).length ? gm : undefined });
+};
+const addWound = (token, onPatch, key, d) => {
+  const w = { ...((token.gm && token.gm.w) || {}) };
+  w[key] = Math.max(0, (w[key] || 0) + d);
+  if (!w[key]) delete w[key];
+  setGm(token, onPatch, { w: Object.keys(w).length ? w : undefined });
+};
+
+const numInput = (value, placeholder, onChange, label) => (
+  <input type="text" inputMode="numeric" aria-label={label} value={has(value) ? value : ""} placeholder={has(placeholder) ? String(placeholder) : "—"} onFocus={(e) => e.target.select()}
+    onChange={(e) => {
+      const v = e.target.value.replace(/[^0-9-]/g, "").slice(0, 3);
+      onChange(v === "" ? undefined : v === "-" ? "-" : int(v));
+    }} style={small} />
+);
+
+// il riquadro che vede solo il master: casellini segnati, DCV, appunti
+function Damage({ token, onPatch, sheet }) {
+  const { useState } = ReactRef;
+  const [all, setAll] = useState(false);
+  const gm = token.gm || {};
+  const w = gm.w || {};
+  const worst = worstIx(w);
+  const onSheet = sheet ? worstIx(sheet.sheetWounds) : -1;
+  const shown = GRADES.filter(([k], n) => all || n < 4 || w[k]);
+  return (
+    <div style={secret}>
+      <div style={{ ...lab, color: "#c4b5fd" }}>🔒 Danni veri (solo tu)</div>
+      {token.pgId ? (
+        <div style={note}>Le ferite del PG le segna chi lo gioca sulla sua scheda{token.wl ? ": ora è a " + token.wl : ""}.</div>
+      ) : (
+        <>
+          <div style={{ fontSize: 12, fontWeight: 800, color: worst < 0 ? "#6ee7b7" : "#fcd34d" }}>
+            {worst < 0 ? "Illeso" : "Peggiore: " + GRADES[worst][1] + (ACTION_MOD[worst] ? " (" + ACTION_MOD[worst] + " ai tiri)" : "")}
+            {onSheet >= 0 && <span style={note}> · sulla scheda: {GRADES[onSheet][1]}</span>}
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 4 }}>
+            {shown.map(([k, l]) => (
+              <div key={k} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 3, border: "1px solid " + (w[k] ? "#f59e0b" : "#334155"), borderRadius: 8, padding: "2px 4px" }}>
+                <span style={{ fontSize: 11 }}>{l}</span>
+                <span style={{ display: "flex", alignItems: "center", gap: 2 }}>
+                  <button type="button" style={{ ...btn, padding: "2px 7px" }} aria-label={l + " meno"} disabled={!w[k]} onClick={() => addWound(token, onPatch, k, -1)}>−</button>
+                  <strong style={{ fontSize: 12, width: 14, textAlign: "center" }}>{w[k] || 0}</strong>
+                  <button type="button" style={{ ...btn, padding: "2px 7px" }} aria-label={l + " più"} onClick={() => addWound(token, onPatch, k, 1)}>+</button>
+                </span>
+              </div>
+            ))}
+          </div>
+          <button type="button" style={{ ...btn, alignSelf: "flex-start" }} onClick={() => setAll(!all)}>{all ? "Meno gradi" : "Tutti i gradi"}</button>
+          <input type="text" aria-label="Appunti su questa pedina" placeholder="Appunti (stordito, sanguina…)" maxLength={200} value={gm.note || ""} onChange={(e) => setGm(token, onPatch, { note: e.target.value })} style={field} />
+        </>
+      )}
+      <label style={{ ...row, ...lab }}>
+        DCV {numInput(gm.dcv, sheet && sheet.dcv, (v) => setGm(token, onPatch, { dcv: v }), "DCV di questa pedina")}
+      </label>
+    </div>
+  );
+}
+
+// solo il riquadro dei danni veri, per la modalità di preparazione
+export function MmDamagePrivate({ React, token, onPatch }) {
+  ReactRef = React;
+  return <Damage key={token.id} token={token} onPatch={onPatch} />;
+}
+
+// l'ultima scheda aperta resta quella anche passando da una pedina all'altra
+let lastTab = "atk";
+
+function Fight({ lib, token, tokens, npcs, mem, setMem, picking, setPicking, onPatch, onSheet }) {
+  const { useState } = ReactRef;
+  const [tab, setTabNow] = useState(lastTab);
+  const setTab = (v) => {
+    lastTab = v;
+    setTabNow(v);
+  };
+  const [vis, setVis] = useState(() => {
+    try {
+      return localStorage.getItem(VIS_KEY) || "silent";
+    } catch {
+      return "silent";
+    }
+  });
+  const target = tokens.find((t) => t.id === mem.target && t.id !== token.id) || null;
+  const mine = useData(lib, npcs, token);
+  const theirs = useData(lib, npcs, target);
+  const up = (patch) => setMem({ ...mem, ...patch });
+  const clear = { roll: null, hit: null, dmg: null, done: "" };
+
+  if (picking) {
+    return (
+      <div style={box}>
+        <div style={{ fontSize: 13, fontWeight: 800, color: "#fca5a5" }}>🎯 Tocca sulla mappa il bersaglio di {token.name || "questa pedina"}</div>
+        <button type="button" style={btn} onClick={() => setPicking(false)}>Annulla</button>
+      </div>
+    );
+  }
+
+  const rows = (mine && mine.rows) || [];
+  const weapon = rows.find((r) => r.id === mem.wid) || rows.find((r) => r.mine) || rows[0] || null;
+  const gm = token.gm || {};
+  const tgm = (target && target.gm) || {};
+  const sheetW = mine && mine.sheetWounds;
+  const ix = worstIx(gm.w, sheetW);
+  const wound = token.pgId ? (mine && mine.wound ? mine.wound.mod : 0) : ix < 0 ? 0 : ACTION_MOD[ix];
+  const baseOcv = weapon ? weapon.ocv : has(gm.ocv) ? int(gm.ocv) : null;
+  const mod = mem.mod || 0;
+  const ocv = baseOcv === null ? null : baseOcv + wound + mod;
+  const formula = weapon ? weapon.dmg : gm.dmg || "";
+  const dcv = !target ? null : has(tgm.dcv) ? int(tgm.dcv) : theirs && theirs.dcv !== null && theirs.dcv !== undefined ? theirs.dcv : null;
+  const who = token.name || "PNG";
+  const at = target ? target.name || "bersaglio" : "";
+  const what = weapon ? weapon.name : "";
+
+  const chooseVis = (v) => {
+    setVis(v);
+    try {
+      localStorage.setItem(VIS_KEY, v);
+    } catch {
+      /* resta per questa volta */
+    }
+  };
+  // su Discord non vanno mai DCV, VP e danni veri
+  const send = (publicText, announced) => {
+    if (vis === "silent") return;
+    lib.send({ username: vis === "public" ? who : "Master", content: vis === "public" ? publicText : "🎲 Il master ha lanciato " + announced });
+  };
+
+  const rollHit = () => {
+    const r = lib.mmRoll(20);
+    const critTo = (weapon && weapon.crit) || 1;
+    const fumble = r === 20;
+    const crit = !fumble && r <= critTo;
+    const ranged = !!(weapon && weapon.ranged);
+    const ok = ranged && ocv !== null ? !fumble && (crit || r <= ocv) : null;
+    const tag = fumble ? "💀 Fallimento critico" : crit ? "🌟 Critico" : ok === null ? "" : ok ? "✅ A segno" : "❌ Mancato";
+    up({ ...clear, roll: { r, ocv, dcv, ranged, tag, critTo } });
+    send("**" + who + "** attacca" + (at ? " **" + at + "**" : "") + (what ? " con **" + what + "**" : "") + "\n🎲 d20 **" + r + "**" + (ocv !== null ? " · " + (ranged ? "soglia" : "OCV") + " **" + ocv + "**" : "") + (tag ? "\n**" + tag + "**" : ""), "1d20");
+  };
+  const rollWhere = () => {
+    const dice = [lib.mmRoll(6), lib.mmRoll(6), lib.mmRoll(6)];
+    const sum = dice[0] + dice[1] + dice[2];
+    const locs = lib.locs.filter((l) => l.split(" ")[0].split("-").map(Number).indexOf(sum) >= 0);
+    const side = locs.length > 1 ? lib.mmRoll(2) : 0;
+    const loc = locs[side ? side - 1 : 0] || "";
+    const zone = loc.slice(loc.indexOf(" ") + 1);
+    up({ hit: { dice, sum, loc, zone, head: /Testa/.test(loc) } });
+    send("**" + who + "** colpisce" + (at ? " **" + at + "**" : "") + "\n🎲 3d6 **" + sum + "** → **" + zone + "**", "3d6 (dove arriva il colpo)");
+  };
+  const rollDamage = () => {
+    const q = lib.parseDmg(formula);
+    if (!q) return up({ done: "Non trovo i dadi nei danni: scrivili come 2d6+3." });
+    const r = lib.rollDmg(q, 0);
+    up({ dmg: { total: r.total, text: r.text, tag: r.tag || "" }, done: "" });
+    send("**" + who + "** tira i danni" + (what ? " di **" + what + "**" : "") + "\n🎲 " + r.text + " = **" + r.total + "**" + (r.tag ? " " + r.tag : ""), formula);
+  };
+  // la protezione si legge dalla scheda del bersaglio al momento di mostrarla
+  const armor = mem.hit && theirs ? theirs.zone(mem.hit.loc) : null;
+
+  return (
+    <div style={box}>
+      <div style={{ ...row, justifyContent: "space-between" }}>
+        <strong style={{ fontSize: 14, color: "#fde68a", overflowWrap: "anywhere" }}>{who}</strong>
+        <span style={note}>{token.pgId ? "PG" : sheetIdOf(token, npcs) ? "con scheda" : "senza scheda"}</span>
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 4 }}>
+        {[["atk", "⚔ Attacco"], ["hp", "🩸 Ferite" + (shortWound(token) ? " · " + shortWound(token) : "")]].map(([v, l]) => (
+          <button key={v} type="button" aria-pressed={tab === v} style={{ ...(tab === v ? btnOn : btn), padding: 7, fontSize: 12 }} onClick={() => setTab(v)}>{l}</button>
+        ))}
+      </div>
+      {tab === "hp" ? (
+        <>
+          <div style={lab}>Ferite apparenti (le vedono tutti)</div>
+          <Drops token={token} onPatch={onPatch} />
+          <Damage key={token.id} token={token} onPatch={onPatch} sheet={mine} />
+        </>
+      ) : (
+        <>
+      <div style={{ ...row, flexWrap: "nowrap" }}>
+        <select aria-label="Bersaglio" value={target ? target.id : ""} onChange={(e) => up({ ...clear, target: e.target.value })} style={field}>
+          <option value="">— bersaglio —</option>
+          {tokens.filter((t) => t.id !== token.id).map((t) => <option key={t.id} value={t.id}>{t.name || "Pedina"}{t.hid ? " 🙈" : ""}</option>)}
+        </select>
+        <button type="button" style={btn} title="Scegli il bersaglio toccandolo sulla mappa" onClick={() => setPicking(true)}>🎯</button>
+      </div>
+      {rows.length > 0 ? (
+        <select aria-label="Arma o mossa" value={weapon ? weapon.id : ""} onChange={(e) => up({ ...clear, wid: e.target.value })} style={field}>
+          {rows.map((r) => <option key={r.id} value={r.id}>{r.name + (r.ocv !== null ? " (" + (r.ranged ? "tiro " : "OCV ") + r.ocv + ")" : "") + (r.dmg ? " · " + r.dmg : "")}</option>)}
+        </select>
+      ) : (
+        <div style={row}>
+          <span style={lab}>OCV</span>
+          {numInput(gm.ocv, "", (v) => setGm(token, onPatch, { ocv: v }), "OCV di questa pedina")}
+          <span style={lab}>Danni</span>
+          <input type="text" aria-label="Danni" placeholder="2d6+3" maxLength={40} value={gm.dmg || ""} onChange={(e) => setGm(token, onPatch, { dmg: e.target.value })} style={{ ...field, flex: "1 1 70px", width: "auto" }} />
+        </div>
+      )}
+      {weapon && weapon.note && <div style={note}>{weapon.note}</div>}
+      <div style={row}>
+        <span style={lab}>Mod.</span>
+        <button type="button" style={btn} onClick={() => up({ mod: mod - 1 })}>−</button>
+        <strong style={{ width: 26, textAlign: "center", fontSize: 12 }}>{signed(mod)}</strong>
+        <button type="button" style={btn} onClick={() => up({ mod: mod + 1 })}>+</button>
+        {wound !== 0 && <span style={note}>ferite {signed(wound)}</span>}
+      </div>
+      <div style={{ fontSize: 12, fontWeight: 700 }}>
+        {weapon && weapon.ranged ? "Soglia" : "OCV"} {ocv === null ? "?" : ocv}
+        {target && <span> · DCV di {at}: {dcv === null ? "?" : dcv}</span>}
+      </div>
+      <button type="button" style={{ ...btnOn, padding: 9, fontSize: 13 }} onClick={rollHit}>🎲 Tira per colpire</button>
+      {mem.roll && (
+        <div style={result}>
+          <div style={{ fontSize: 34, fontWeight: 900, lineHeight: 1.05, color: "#fcd34d" }}>{mem.roll.r}</div>
+          <div style={{ fontSize: 12, fontWeight: 700 }}>
+            {(mem.roll.ranged ? "soglia " : "OCV ") + (mem.roll.ocv === null ? "?" : mem.roll.ocv) + (mem.roll.dcv !== null ? " · DCV " + mem.roll.dcv : "") + (mem.roll.critTo > 1 ? " · critico 1–" + mem.roll.critTo : "")}
+          </div>
+          {mem.roll.tag && <div style={{ fontSize: 13, fontWeight: 900 }}>{mem.roll.tag}</div>}
+        </div>
+      )}
+      <div style={row}>
+        <button type="button" style={{ ...btn, flex: 1 }} onClick={rollWhere}>📍 Dove colpisce</button>
+        <button type="button" style={{ ...btn, flex: 1, opacity: formula ? 1 : 0.45 }} disabled={!formula} onClick={rollDamage}>💥 Danni</button>
+      </div>
+      {mem.hit && (
+        <div style={result}>
+          <div style={{ fontSize: 20, fontWeight: 900, color: "#fcd34d" }}>{mem.hit.zone}</div>
+          <div style={{ fontSize: 11 }}>3d6: {mem.hit.dice.join(" + ")} = {mem.hit.sum}{mem.hit.head ? " · alla testa i danni raddoppiano" : ""}</div>
+          {target && <div style={{ fontSize: 12, fontWeight: 700 }}>{armor ? "VP " + armor.vp + (armor.what ? " (" + armor.what + ")" : " (nessuna protezione)") : "Protezioni di " + at + " non note"}</div>}
+        </div>
+      )}
+      {mem.dmg && (
+        <div style={result}>
+          <div style={{ fontSize: 28, fontWeight: 900, color: "#fca5a5" }}>{mem.dmg.total}</div>
+          <div style={{ fontSize: 11 }}>{mem.dmg.text} {mem.dmg.tag}</div>
+        </div>
+      )}
+      {mem.done && <div style={note}>{mem.done}</div>}
+
+      {target && (
+        <div style={secret}>
+          <div style={{ ...lab, color: "#c4b5fd" }}>Segna su {at}</div>
+          {target.pgId ? (
+            <div style={note}>È un PG: le ferite le segna chi lo gioca.</div>
+          ) : (
+            <>
+              <div style={row}>
+                {GRADES.map(([k, l, s]) => (
+                  <button key={k} type="button" style={btn} title={"Segna un casellino " + l} onClick={() => addWound(target, onPatch, k, 1)}>
+                    {s}{tgm.w && tgm.w[k] ? " " + tgm.w[k] : ""}
+                  </button>
+                ))}
+              </div>
+              <div style={note}>Per togliere un casellino tocca la sua pedina, scheda Ferite.</div>
+              <Drops token={target} onPatch={onPatch} />
+            </>
+          )}
+        </div>
+      )}
+
+      <select value={vis} onChange={(e) => chooseVis(e.target.value)} style={field} aria-label="Dove vanno i tiri">
+        {VIS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+      </select>
+        </>
+      )}
+      {!token.pgId && (
+        <div style={{ ...row, justifyContent: "space-between" }}>
+          <button type="button" style={btn} onClick={onSheet}>📋 Scheda NPC</button>
+          <label style={{ ...row, fontSize: 11 }}>
+            <input type="checkbox" checked={!!token.hid} onChange={(e) => onPatch(token.id, { hid: e.target.checked ? true : undefined })} />
+            🙈 Nascosta
+          </label>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function MmFight(props) {
+  ReactRef = props.React;
+  return <Fight key={props.token.id} {...props} />;
+}

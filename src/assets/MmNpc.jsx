@@ -43,7 +43,7 @@ const readToken = (room) => {
 };
 const emptySheet = () => ({
   titles: "", marks: "", role: "", level: "", place: "", att: "neutrale", other: "", bg: "", gmNotes: "", powers: "", spells: "",
-  attr: {}, ts: {}, ini: "", vdd: "", crit: "", rollMagico: "", rollMistico: "", pm: "", pmMax: "", wounds: {},
+  attr: {}, ts: {}, ini: "", dcv: "", vdd: "", crit: "", rollMagico: "", rollMistico: "", pm: "", pmMax: "", wounds: {},
   skills: [], attacks: [], prot: [], inv: [],
 });
 const fill = (s) => ({ ...emptySheet(), ...(s || {}) });
@@ -708,6 +708,7 @@ function Sheet({ lib, room, npcId, onClose, onDeleted, onWound, onNpc, closeLabe
         {has(s.rollMagico) && <button type="button" style={btn} onClick={() => d20("Roll magico", s.rollMagico, { raise: true })}>Roll magico {s.rollMagico}</button>}
         {has(s.rollMistico) && <button type="button" style={btn} onClick={() => d20("Roll mistico", s.rollMistico, { raise: true })}>Roll mistico {s.rollMistico}</button>}
       </div>
+      {(has(s.dcv) || has(s.vdd)) && <div style={sub}>{[has(s.dcv) ? "DCV " + s.dcv : "", has(s.vdd) ? "VDD " + s.vdd : ""].filter(Boolean).join(" · ")}</div>}
       {attrs.length > 0 && <div style={sub}>Caratteristiche (check: valore × 2)</div>}
       {attrs.length > 0 && (
         <div style={grid(58)}>
@@ -871,7 +872,7 @@ function Sheet({ lib, room, npcId, onClose, onDeleted, onWound, onNpc, closeLabe
           {TS.map(([k, l]) => <label key={k} style={{ display: "grid", gap: 2 }}><span style={{ ...sub, textAlign: "center" }}>{l}</span><Num label={l} value={s.ts[k]} onChange={(v) => up({ ts: { ...s.ts, [k]: v } })} /></label>)}
         </div>
         <div style={grid(74)}>
-          {[["ini", "INI"], ["vdd", "VDD"], ["crit", "Critici"], ["pmMax", "PM massimi"], ["rollMagico", "Roll magico"], ["rollMistico", "Roll mistico"]].map(([k, l]) => (
+          {[["ini", "INI"], ["dcv", "DCV"], ["vdd", "VDD"], ["crit", "Critici"], ["pmMax", "PM massimi"], ["rollMagico", "Roll magico"], ["rollMistico", "Roll mistico"]].map(([k, l]) => (
             <label key={k} style={{ display: "grid", gap: 2 }}><span style={{ ...sub, textAlign: "center" }}>{l}</span><Num label={l} value={s[k]} onChange={(v) => up({ [k]: v })} /></label>
           ))}
         </div>
