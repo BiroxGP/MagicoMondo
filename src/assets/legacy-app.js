@@ -3222,7 +3222,7 @@ else{const b=(cls.baseSkills||{})[n]||0,c=ct.find(x=>x.name===n);sk.push({name:n
 return{skills:sk,notes}
 }
 function MmLevelModal({o,which,L,onClose,onApply,catchup,half}){
-const[conn,setConn]=Se.useState(""),[sk0,setSk0]=Se.useState(""),[af0,setAf0]=Se.useState(""),[pro,setPro]=Se.useState(""),[proNew,setProNew]=Se.useState(""),[buys,setBuys]=Se.useState([]),[thief,setThief]=Se.useState({}),
+const[conn,setConn]=Se.useState(""),[sk0,setSk0]=Se.useState(""),[af0,setAf0]=Se.useState(""),[pro,setPro]=Se.useState(""),[proNew,setProNew]=Se.useState(""),[buys,setBuys]=Se.useState([]),[thief,setThief]=Se.useState({}),[rec,setRec]=Se.useState(""),[pmFirst,setPmFirst]=Se.useState(""),
 T0=MM_LVL[L],T=half?{px:T0.px,pp:T0.pp/2,A:T0.A,B:T0.B,C:T0.C,D:T0.D,bint:T0.bint}:T0,cls=mmClsOf(o,which)||{},cat=String(cls.advancementCategory||"C").toUpperCase().charAt(0),pair=T[cat]||T.C,
 perm=mmPermMods(o),bint=T.bint?$e(mmPermAttrs(o).INT,(o.attributeBonusOverrides||{}).INT):0,split=mmSplitBonus(bint),std=catchup?0:(pair[0]+split[0])/(half?2:1),rap=catchup?0:(pair[1]+split[1])/(half?2:1),
 parts=catchup?[]:mmMagicParts(cls,L,mmPermAttrs(o)).map(x=>half?{...x,t:x.t/2,b:x.b/2}:x),[stdN,rapN]=mmStdRap(std,rap),split2=mmSplitsMagic(o),
@@ -3244,13 +3244,22 @@ return{...after,skills:sk,proskills:pk}},
 spend=mmReplay(rewarded(),buys,cap),left=r1(rapN-spend.total),
 pct=half?{patch:{},changes:[]}:mmPctUp(catchup?mmLvlBase(o,which,L):o),
 thiefStep=cls.id==="ladro"&&(L===3&&!mmThiefHas(o,MM_THIEF3)||L===9&&mmThiefHas(o,MM_THIEF3)&&!mmThiefHas(o,MM_THIEF9))?L:0,
+// Recupero del solo passaggio di livello, a scelta: la barra di ferite peggiore, oppure PM pari al livello. Si chiede solo se servono tutti e due.
+wix=catchup?-1:mmWoundIx(o),pmMiss=catchup?[]:mmPmMax(after).filter(x=>/^pmCurrent(Primary|Secondary)/.test(x[0])).map(([k,mx,label])=>({k,label,cur:mmPmCur(o,k,mx),miss:Math.max(0,mmR2(mx-mmPmCur(o,k,mx)))})).filter(x=>x.miss>0),
+recBoth=wix>=0&&pmMiss.length>0,recPick=recBoth?rec:wix>=0?"heal":pmMiss.length?"pm":"",
+pmGain=mmR2(Math.min(L,pmMiss.reduce((a,x)=>a+x.miss,0))),
+healed=wix<0?null:(()=>{const w={...o.wounds,[MM_WOUND[wix][0]]:0},left=mmWoundIx({wounds:w});return{w,from:MM_WOUND[wix][2],to:left<0?"illeso":"a "+MM_WOUND[left][2]}})(),
+recPatch=()=>{if(recPick==="heal")return{wounds:healed.w,...(mmWoundCount(healed.w)?{}:{healAcc:0})};if(recPick!=="pm")return{};const out={};let left=L;[...pmMiss].sort((a,b)=>(b.k===pmFirst)-(a.k===pmFirst)).forEach(x=>{const add=Math.min(x.miss,left);if(add>0){out[x.k]=mmR2(x.cur+add);left=mmR2(left-add)}});return out},
+recText=recPick==="heal"?"🩹 Barra "+(healed.from)+" curata: ora "+(healed.to==="illeso"?"sei illeso":"sei "+healed.to):recPick==="pm"?"✨ Recuperati "+mmFmt(pmGain)+" punti magia":"",
 doApply=()=>{
+if(recBoth&&!rec){alert("Scegli che cosa recuperare con il passaggio di livello: la barra di ferite o i punti magia.");return}
 if(thiefStep&&!mmThiefOk(thiefStep,thief)){alert("Distribuisci esattamente i punti delle abilità del ladro, né uno di più né uno di meno.");return}
 const miss=[];if(T.sk0&&sk0List.length&&!sk0)miss.push("la skill a 0");if(T.pro&&(!pro||(pro==="__new"&&!proNew.trim())))miss.push("la proskill");
 if(spend.bad||left<0){alert("Controlla gli acquisti segnati in rosso o oltre i punti disponibili: toglili e rifalli.");return}
 if(miss.length&&!confirm("Non hai scelto "+miss.join(", ")+".\nDa questa maschera non si potrà recuperare. Applicare lo stesso?"))return;
 if(left>0&&!confirm("Punti rapidi non spesi: "+mmFmt(left)+".\nVanno nei Punti Avanzamento. Applicare il livello?"))return;
-onApply(mmKeepGrades(o,(x=>thiefStep?mmThiefApply(x,thiefStep,thief):x)({...spend.char,...pct.patch,characterPoints:r1((Number(o.characterPoints)||0)+T.pp),advancementPoints:r1((Number(o.advancementPoints)||0)+stdN+left),...mmAddMagic(o,cls,parts),lvlGranted:catchup||half?mmGranted(o):L,...(half?{}:{connDone:{...(o.connDone||{}),[which]:Math.max(L,(o.connDone||{})[which]||0)}}),...(half?{minorGranted:{...(o.minorGranted||{}),[which]:L}}:{}),updatedAt:Date.now()})))
+catchup||setTimeout(()=>window.MmOhhh&&window.MmOhhh({level:L,name:[o.name,cls.name].filter(Boolean).join(" · "),lines:recText?[recText]:[]}),150);
+onApply(mmKeepGrades(o,(x=>thiefStep?mmThiefApply(x,thiefStep,thief):x)({...spend.char,...pct.patch,...recPatch(),characterPoints:r1((Number(o.characterPoints)||0)+T.pp),advancementPoints:r1((Number(o.advancementPoints)||0)+stdN+left),...mmAddMagic(o,cls,parts),lvlGranted:catchup||half?mmGranted(o):L,...(half?{}:{connDone:{...(o.connDone||{}),[which]:Math.max(L,(o.connDone||{})[which]||0)}}),...(half?{minorGranted:{...(o.minorGranted||{}),[which]:L}}:{}),updatedAt:Date.now()})))
 },
 sel="w-full bg-white border border-slate-400 rounded-lg px-2 py-1.5 text-xs",
 row=(label,val,note)=>i.jsxs("div",{className:"flex items-start justify-between gap-3 border-b border-slate-200 py-1",children:[i.jsxs("div",{children:[i.jsx("div",{className:"text-xs font-bold",children:label}),note&&i.jsx("div",{className:"text-[10px] text-slate-500",children:note})]}),i.jsx("div",{className:"text-sm font-mono font-black",children:val})]}),
@@ -3268,6 +3277,9 @@ catchup&&row("⚡ Punti rapidi — già dati in Crea",mmSigned(pair[1]+split[1])
 ...(catchup?mmMagicParts(cls,L,mmPermAttrs(o)).map(x=>row("Punti Avanzamento Magici — già dati in Crea"+((split2?mmMagicRealm(cls,x):x.k)?" ("+(split2?mmMagicRealm(cls,x):x.k)+")":""),mmSigned(x.t+x.b),"Già nel totale della Creazione.")):[]),
 ...parts.map(x=>{const realm=split2?mmMagicRealm(cls,x):x.k;return row("Punti Avanzamento Magici"+(realm?" — "+realm:""),mmSigned(x.t+x.b),(x.b?"Tabella "+x.t+", bonus "+x.c+" "+mmSigned(x.b)+". ":"")+(split2?"Vanno nel campo "+realm+" della scheda.":"Vanno nei Punti Avanzamento Magici della scheda."))}),
 pct.changes.length>0&&row("Abilità a percentuale","+4%",pct.changes.join(" · "))]}),
+recPick||recBoth?block(recBoth?"Recupero del passaggio di livello: scegline uno":"Recupero del passaggio di livello",i.jsxs("div",{className:"space-y-1",children:[
+recBoth?i.jsx("div",{className:"grid grid-cols-2 gap-2",children:[["heal","🩹 Cura la barra "+healed.from,"Torni "+healed.to+"."],["pm","✨ "+mmFmt(pmGain)+" punti magia","Pari al livello ("+L+"), fino al massimo."]].map(([v,n,h])=>i.jsxs("button",{type:"button","data-rec":v,"aria-pressed":rec===v,onClick:()=>setRec(v),className:"rounded-lg border px-2 py-2 text-left cursor-pointer "+(rec===v?"bg-amber-400 border-amber-600":"bg-white border-slate-400"),children:[i.jsx("div",{className:"text-xs font-extrabold",children:n}),i.jsx("div",{className:"text-[10px] text-slate-700",children:h})]},v))}):i.jsx("div",{className:"text-xs",style:{background:"#ecfdf5",border:"1px solid #10b981",borderRadius:"8px",padding:"6px 8px",fontWeight:700},children:recPick==="heal"?"🩹 La barra "+healed.from+" si cura da sola con il livello: torni "+healed.to+".":"✨ Recuperi "+mmFmt(pmGain)+" punti magia con il livello."}),
+recPick==="pm"&&pmMiss.length>1&&i.jsxs("label",{className:"text-[11px] flex items-center gap-2",children:["Riempi prima",i.jsx("select",{value:pmFirst||pmMiss[0].k,onChange:e=>setPmFirst(e.target.value),className:sel,children:pmMiss.map(x=>i.jsx("option",{value:x.k,children:x.label+" (mancano "+mmFmt(x.miss)+")"},x.k))})]})]})):null,
 thiefStep>0&&block("Abilità del ladro: scegli dove mettere i punti",i.jsx(MmThiefPick,{step:thiefStep,vals:thief,setVals:setThief})),
 connAuto&&connNames.length>0&&block("Connessa automatica: +1 alle skill base della classe",i.jsx("div",{className:"text-xs",style:{background:"#ecfdf5",border:"1px solid #10b981",borderRadius:"8px",padding:"6px 8px",fontWeight:700},children:connNames.map(n=>n+" ("+valOf(n)+" → "+(valOf(n)+1)+")").join(" · ")+" — si applica da sola con il livello."})),
 T.sk0&&block("Skill a 0: aggiungi una skill che non hai",i.jsxs("div",{className:"space-y-1",children:[i.jsx(MmAttrChips,{names:sk0List,value:af0,onChange:setAf0}),i.jsxs("select",{value:sk0,onChange:e=>setSk0(e.target.value),className:sel,children:[i.jsx("option",{value:"",children:"— scegli"+(af0?" ("+af0+")":"")+" —"}),...sk0List.filter(n=>!af0||mmAttrOf(n)===af0||n===sk0).map(n=>i.jsx("option",{value:n,children:mmSkillTag(n)},n))]})]})),

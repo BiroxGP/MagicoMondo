@@ -7,8 +7,11 @@ import * as mmRest from './assets/mmRest.js';
 import MmSettings from './assets/MmSettings.jsx';
 import MmFight, { MmDamagePrivate, MmStatesPanel, openAttack, shortWound, stateList, tickStates } from './assets/MmFight.jsx';
 import * as mmPlay from './assets/MmPlay.jsx';
+import { ohhh } from './assets/mmOhhh.js';
 import './assets/legacy-app.js';
 
+// il «Ohhh!» del passaggio di livello
+(window as unknown as { MmOhhh: typeof ohhh }).MmOhhh = ohhh;
 // la pagina «Mappa» è scritta a parte: il codice principale la prende da qui quando serve
 (window as unknown as { MmMapPage: typeof MmMapPage }).MmMapPage = MmMapPage;
 // la pagina «Addestramento» della scheda in Gioca, anche lei a parte
