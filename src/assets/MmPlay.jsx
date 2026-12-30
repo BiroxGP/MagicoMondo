@@ -38,6 +38,7 @@ export function longPress(e, fn) {
   const move = (ev) => Math.hypot(ev.clientX - x, ev.clientY - y) > 8 && stop();
   const timer = setTimeout(() => {
     stop();
+    window.getSelection()?.removeAllRanges(); // se il telefono ha già iniziato a selezionare, si annulla
     fn();
   }, 500);
   window.addEventListener("pointermove", move, true);
@@ -157,7 +158,7 @@ export function Menu(props) {
     );
   }
   return (
-    <div ref={ref} onContextMenu={(e) => e.preventDefault()} style={{ ...panel, position: "fixed", left: pos.left, top: pos.top, zIndex: 130, width: 232, maxHeight: "calc(100dvh - 12px)", overflowY: "auto", boxSizing: "border-box" }}>
+    <div ref={ref} onContextMenu={(e) => e.preventDefault()} style={{ ...panel, position: "fixed", left: pos.left, top: pos.top, zIndex: 130, userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none", width: 232, maxHeight: "calc(100dvh - 12px)", overflowY: "auto", boxSizing: "border-box" }}>
       {body}
     </div>
   );
