@@ -57,6 +57,90 @@ const fromNpc = (sheet) => ({
   },
 });
 
+// stati e effetti segnati sulle pedine: [chiave, icona, nome, round di partenza]
+// Durate e DCV vengono dal manuale: stordito −2 DCV per 1 round, svenuto 7 round, svenuto/addormentato/immobilizzato/paralizzato DCV 0.
+const STATES = [["buff", "✨", "Potenziato"], ["debuff", "🔻", "Indebolito"], ["shield", "🛡️", "Protetto"], ["conc", "🌀", "Concentrato"], ["invis", "👻", "Invisibile"], ["stun", "⚡", "Stordito", 1], ["ko", "💫", "Svenuto", 7], ["sleep", "💤", "Addormentato"], ["par", "🗿", "Paralizzato"], ["imm", "⛓️", "Immobilizzato"], ["blind", "🕶️", "Accecato"], ["fear", "😱", "Spaventato"], ["poison", "☠️", "Avvelenato"], ["sick", "🤢", "Malato"], ["bleed", "🩹", "Emorragia"], ["fire", "🔥", "In fiamme"], ["other", "⭐", "Altro"]];
+const DCV_ZERO = ["ko", "sleep", "par", "imm"];
+const stateOf = (k) => STATES.find((s) => s[0] === k);
+const stateName = (s) => ((stateOf(s.k) || [])[2] || "Stato") + (s.n ? ": " + s.n : "") + (s.r ? " (" + s.r + " round)" : "");
+export const stateList = (token) => ((token && token.st) || []).filter((s) => stateOf(s.k)).map((s) => ({ k: s.k, icon: stateOf(s.k)[1], text: stateName(s), secret: !!s.h }));
+// a ogni nuovo round le durate calano di uno; chi arriva a zero si toglie
+export const tickStates = (tokens) => {
+  const ended = [];
+  const next = tokens.map((t) => {
+    if (!t.st || !t.st.some((s) => s.r)) return t;
+    const st = t.st.map((s) => (s.r ? { ...s, r: s.r - 1 } : s)).filter((s, i) => {
+      if (!t.st[i].r || s.r > 0) return true;
+      ended.push(((stateOf(s.k) || [])[2] || "Stato") + " (" + (t.name || "pedina") + ")");
+      return false;
+    });
+    return { ...t, st: st.length ? st : undefined };
+  });
+  return { tokens: next, ended };
+};
+// la DCV con gli stati addosso
+const dcvWith = (token, dcv) => {
+  const keys = ((token && token.st) || []).map((s) => s.k);
+  const zero = keys.find((k) => DCV_ZERO.includes(k));
+  if (zero) return { dcv: 0, why: stateOf(zero)[2].toLowerCase() };
+  if (keys.includes("stun") && dcv !== null) return { dcv: dcv - 2, why: "stordito −2" };
+  return { dcv, why: "" };
+};
+
+function States({ token, onPatch }) {
+  const list = token.st || [];
+  const put = (next) => onPatch(token.id, { st: next.length ? next : undefined });
+  const toggle = ([k, , , r]) => put(list.some((s) => s.k === k) ? list.filter((s) => s.k !== k) : [...list, { k, ...(r ? { r } : {}) }]);
+  const set = (k, patch) =>
+    put(list.map((s) => {
+      if (s.k !== k) return s;
+      const out = { ...s, ...patch };
+      Object.keys(out).forEach((x) => !out[x] && delete out[x]);
+      return out;
+    }));
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 3 }}>
+        {STATES.map((s) => {
+          const on = list.some((x) => x.k === s[0]);
+          return (
+            <button key={s[0]} type="button" aria-pressed={on} style={{ ...(on ? btnOn : btn), textAlign: "left", padding: "4px 6px" }} onClick={() => toggle(s)}>{s[1]} {s[2]}</button>
+          );
+        })}
+      </div>
+      {list.filter((s) => stateOf(s.k)).map((s) => (
+        <div key={s.k} style={{ border: "1px solid " + (s.h ? "#a78bfa" : "#334155"), borderStyle: s.h ? "dashed" : "solid", borderRadius: 8, padding: 5, display: "flex", flexDirection: "column", gap: 4 }}>
+          <div style={{ ...row, justifyContent: "space-between" }}>
+            <strong style={{ fontSize: 12 }}>{stateOf(s.k)[1]} {stateOf(s.k)[2]}</strong>
+            <span style={{ ...row, gap: 3 }}>
+              <button type="button" style={{ ...btn, padding: "2px 7px" }} aria-label="Un round in meno" disabled={!s.r} onClick={() => set(s.k, { r: s.r - 1 })}>−</button>
+              <span style={{ fontSize: 11, minWidth: 48, textAlign: "center" }}>{s.r ? s.r + " round" : "∞"}</span>
+              <button type="button" style={{ ...btn, padding: "2px 7px" }} aria-label="Un round in più" onClick={() => set(s.k, { r: Math.min(99, (s.r || 0) + 1) })}>+</button>
+            </span>
+          </div>
+          <input type="text" aria-label={"Nota su " + stateOf(s.k)[2]} placeholder="Nota (es. Benedizione +1)" maxLength={60} value={s.n || ""} onChange={(e) => set(s.k, { n: e.target.value })} style={field} />
+          <label style={{ ...row, fontSize: 11 }}>
+            <input type="checkbox" checked={!!s.h} onChange={(e) => set(s.k, { h: e.target.checked })} />
+            🔒 Lo vedo solo io
+          </label>
+        </div>
+      ))}
+      <div style={note}>Le icone compaiono sopra la pedina. Con un numero di round calano da sole a ogni nuovo round dei turni.</div>
+    </div>
+  );
+}
+
+// solo gli stati, per la modalità di preparazione
+export function MmStatesPanel({ React, token, onPatch }) {
+  ReactRef = React;
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+      <div style={lab}>Stati ed effetti</div>
+      <States token={token} onPatch={onPatch} />
+    </div>
+  );
+}
+
 // scheda della pedina (NPC o PG): si legge quando serve e si rilegge poco dopo, se la si è appena cambiata
 function useData(lib, npcs, token) {
   const { useEffect, useState } = ReactRef;
@@ -202,7 +286,10 @@ function Fight({ lib, token, tokens, npcs, mem, setMem, picking, setPicking, onP
   const mod = mem.mod || 0;
   const ocv = baseOcv === null ? null : baseOcv + wound + mod;
   const formula = weapon ? weapon.dmg : gm.dmg || "";
-  const dcv = !target ? null : has(tgm.dcv) ? int(tgm.dcv) : theirs && theirs.dcv !== null && theirs.dcv !== undefined ? theirs.dcv : null;
+  const baseDcv = !target ? null : has(tgm.dcv) ? int(tgm.dcv) : theirs && theirs.dcv !== null && theirs.dcv !== undefined ? theirs.dcv : null;
+  const { dcv, why: dcvWhy } = dcvWith(target, baseDcv);
+  const mineStates = stateList(token);
+  const theirStates = stateList(target);
   const who = token.name || "PNG";
   const at = target ? target.name || "bersaglio" : "";
   const what = weapon ? weapon.name : "";
@@ -258,12 +345,14 @@ function Fight({ lib, token, tokens, npcs, mem, setMem, picking, setPicking, onP
         <strong style={{ fontSize: 14, color: "#fde68a", overflowWrap: "anywhere" }}>{who}</strong>
         <span style={note}>{token.pgId ? "PG" : sheetIdOf(token, npcs) ? "con scheda" : "senza scheda"}</span>
       </div>
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 4 }}>
-        {[["atk", "⚔ Attacco"], ["hp", "🩸 Ferite" + (shortWound(token) ? " · " + shortWound(token) : "")]].map(([v, l]) => (
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 4 }}>
+        {[["atk", "⚔ Attacco"], ["hp", "🩸 Ferite" + (shortWound(token) ? " · " + shortWound(token) : "")], ["st", "✨ Stati" + (mineStates.length ? " · " + mineStates.length : "")]].map(([v, l]) => (
           <button key={v} type="button" aria-pressed={tab === v} style={{ ...(tab === v ? btnOn : btn), padding: 7, fontSize: 12 }} onClick={() => setTab(v)}>{l}</button>
         ))}
       </div>
-      {tab === "hp" ? (
+      {tab === "st" ? (
+        <States key={token.id} token={token} onPatch={onPatch} />
+      ) : tab === "hp" ? (
         <>
           <div style={lab}>Ferite apparenti (le vedono tutti)</div>
           <Drops token={token} onPatch={onPatch} />
@@ -271,6 +360,7 @@ function Fight({ lib, token, tokens, npcs, mem, setMem, picking, setPicking, onP
         </>
       ) : (
         <>
+      {mineStates.length > 0 && <div style={{ fontSize: 11 }}>{mineStates.map((s) => s.icon + " " + s.text).join(" · ")}</div>}
       <div style={{ ...row, flexWrap: "nowrap" }}>
         <select aria-label="Bersaglio" value={target ? target.id : ""} onChange={(e) => up({ ...clear, target: e.target.value })} style={field}>
           <option value="">— bersaglio —</option>
@@ -300,8 +390,9 @@ function Fight({ lib, token, tokens, npcs, mem, setMem, picking, setPicking, onP
       </div>
       <div style={{ fontSize: 12, fontWeight: 700 }}>
         {weapon && weapon.ranged ? "Soglia" : "OCV"} {ocv === null ? "?" : ocv}
-        {target && <span> · DCV di {at}: {dcv === null ? "?" : dcv}</span>}
+        {target && <span> · DCV di {at}: {dcv === null ? "?" : dcv}{dcvWhy ? " (" + dcvWhy + ")" : ""}</span>}
       </div>
+      {theirStates.length > 0 && <div style={note}>{at}: {theirStates.map((s) => s.icon + " " + s.text).join(" · ")}</div>}
       <button type="button" style={{ ...btnOn, padding: 9, fontSize: 13 }} onClick={rollHit}>🎲 Tira per colpire</button>
       {mem.roll && (
         <div style={result}>

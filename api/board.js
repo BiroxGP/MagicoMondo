@@ -112,6 +112,22 @@ function cleanGm(src) {
   return Object.keys(out).length ? out : null;
 }
 
+// Stati ed effetti sulle pedine (icone): chiave, round che restano, nota; h = lo vede solo il master.
+const STATE_KEYS = ['buff', 'debuff', 'shield', 'conc', 'invis', 'stun', 'ko', 'sleep', 'par', 'imm', 'blind', 'fear', 'poison', 'sick', 'bleed', 'fire', 'other'];
+function cleanStates(src) {
+  if (!Array.isArray(src)) return null;
+  const seen = new Set();
+  const out = [];
+  for (const s of src.slice(0, STATE_KEYS.length)) {
+    if (!s || !STATE_KEYS.includes(s.k) || seen.has(s.k)) continue;
+    seen.add(s.k);
+    const r = Math.round(num(s.r, 0, 99, 0));
+    const n = text(s.n, 60);
+    out.push({ k: s.k, ...(r > 0 ? { r } : {}), ...(n ? { n } : {}), ...(s.h === true ? { h: true } : {}) });
+  }
+  return out.length ? out : null;
+}
+
 function cleanTokens(list) {
   if (!Array.isArray(list)) return [];
   let withImg = 0;
@@ -134,6 +150,8 @@ function cleanTokens(list) {
     if (tk.hid === true) out.hid = true;
     const gm = cleanGm(tk.gm);
     if (gm) out.gm = gm;
+    const st = cleanStates(tk.st);
+    if (st) out.st = st;
     // solo icona: sulla mappa non si scrive il nome
     if (tk.noName === true) out.noName = true;
     if (typeof tk.cls === 'string' && tk.cls.trim()) out.cls = text(tk.cls.trim(), 40);
@@ -1036,7 +1054,10 @@ function playerOf(rec) {
     return fogRevealed(pub.fog.strokes, t.x + half, t.y + half);
   });
   // danni veri e valori del master restano fuori
-  pub.tokens = pub.tokens.map(({ gm, ...t }) => t);
+  pub.tokens = pub.tokens.map(({ gm, st, ...t }) => {
+    const open = (st || []).filter((s) => !s.h);
+    return open.length ? { ...t, st: open } : t;
+  });
   // simboli e testi: via quelli nascosti dal master e quelli sotto la nebbia
   pub.marks = (rec.marks || []).filter((m) => {
     if (m.hid) return false;

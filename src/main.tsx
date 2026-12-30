@@ -4,7 +4,7 @@ import MmTraining, { syncTrainings } from './assets/MmTraining.jsx';
 import MmMaster from './assets/MmMaster.jsx';
 import MmNpcPage, { MmNpcOverlay } from './assets/MmNpc.jsx';
 import * as mmRest from './assets/mmRest.js';
-import MmFight, { MmDamagePrivate, shortWound } from './assets/MmFight.jsx';
+import MmFight, { MmDamagePrivate, MmStatesPanel, shortWound, stateList, tickStates } from './assets/MmFight.jsx';
 import './assets/legacy-app.js';
 
 // la pagina «Mappa» è scritta a parte: il codice principale la prende da qui quando serve
@@ -20,7 +20,7 @@ import './assets/legacy-app.js';
 (window as unknown as { MmNpcPage: typeof MmNpcPage }).MmNpcPage = MmNpcPage;
 (window as unknown as { MmNpcOverlay: typeof MmNpcOverlay }).MmNpcOverlay = MmNpcOverlay;
 // la lavagna in modalità «Gioco»: attacchi e danni veri (solo master)
-(window as unknown as { MmFight: object }).MmFight = { Panel: MmFight, Damage: MmDamagePrivate, short: shortWound };
+(window as unknown as { MmFight: object }).MmFight = { Panel: MmFight, Damage: MmDamagePrivate, short: shortWound, States: MmStatesPanel, list: stateList, tick: tickStates };
 
 // Touchpad: lo scorrimento laterale non deve far tornare alla pagina precedente (il tasto «indietro» resta come prima)
 document.documentElement.style.overscrollBehaviorX = 'none';
