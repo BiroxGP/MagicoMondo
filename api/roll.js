@@ -1,7 +1,8 @@
 // Inoltra i tiri di dadi al canale Discord del gruppo.
-// Il webhook sta nella variabile d'ambiente DISCORD_WEBHOOK_URL (Vercel), mai nel codice.
+// Il webhook è quello indicato nella pagina Impostazioni, altrimenti la variabile DISCORD_WEBHOOK_URL (Vercel): mai nel codice.
 
 import { kGet, kSet, storeKind } from './_store.js';
+import { rollHook } from './_hooks.js';
 
 const MAX_PER_WINDOW = 20;
 const WINDOW_MS = 60_000;
@@ -50,8 +51,6 @@ export default async function handler(req, res) {
     res.setHeader('Allow', 'POST');
     return res.status(405).json({ error: 'method_not_allowed' });
   }
-
-  const hook = process.env.DISCORD_WEBHOOK_URL;
 
   const origin = req.headers.origin;
   if (origin) {
@@ -107,6 +106,7 @@ export default async function handler(req, res) {
   }
 
   await logRoll(payload.username, content, payload.embeds && payload.embeds[0]);
+  const hook = await rollHook();
   if (!hook) return res.status(503).json({ error: 'not_configured' });
 
   try {

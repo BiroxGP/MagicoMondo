@@ -376,7 +376,7 @@ function VoicePanel({ lib, room, voice, hook, general, onChanged, onDeleted }) {
         setTxt("");
         setNote("");
         setSt(where === "gen" ? "Mandato in «Generale» ✓" : "Mandato nel canale dei PNG ✓");
-      } else setSt(r.data && r.data.error === "no_hook" ? "Manca il canale Discord degli NPC: collegalo nella scheda «Discord»." : "Non inviato: controlla il canale e riprova.");
+      } else setSt(r.data && r.data.error === "no_hook" ? "Manca il canale Discord degli NPC: va collegato in ⚙ Impostazioni." : "Non inviato: controlla il canale e riprova.");
     });
   };
 
@@ -416,7 +416,7 @@ function VoicePanel({ lib, room, voice, hook, general, onChanged, onDeleted }) {
         <span style={sub}>Scrivo in:</span>
         <button type="button" aria-pressed={!where} style={!where ? btnMain : btn} onClick={() => pick("")}>🎭 Canale PNG</button>
         <button type="button" aria-pressed={where === "gen"} style={where === "gen" ? btnMain : { ...btn, opacity: general ? 1 : 0.5 }} disabled={!general} onClick={() => pick("gen")}>🏞️ Generale</button>
-        {!general && <span style={{ ...sub, fontSize: 11 }}>da collegare in NPC → Discord</span>}
+        {!general && <span style={{ ...sub, fontSize: 11 }}>da collegare in Impostazioni</span>}
       </div>
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
         <button type="button" style={{ ...btnMain, padding: "9px 16px" }} disabled={busy || !txt.trim() || !linked} onClick={ask}>👁 Anteprima e pubblica</button>
@@ -438,7 +438,7 @@ function VoicePanel({ lib, room, voice, hook, general, onChanged, onDeleted }) {
           </div>
         </div>
       )}
-      {!linked && <div style={{ fontSize: 12, color: "#fbbf24" }}>Prima di mandare va collegato il canale (NPC → Discord).</div>}
+      {!linked && <div style={{ fontSize: 12, color: "#fbbf24" }}>Prima di mandare va collegato il canale (⚙ Impostazioni).</div>}
       {st && <div style={{ ...sub, fontWeight: 700 }}>{st}</div>}
 
       <details style={{ borderTop: "1px solid #334155", paddingTop: 6 }}>
@@ -561,6 +561,19 @@ function Voices({ lib, room, onLocked }) {
     );
   return (
     <Fragment>
+      {!room && (
+        <div style={card}>
+          <h3 style={title}>Canali Discord</h3>
+          <div style={{ fontSize: 12, fontWeight: 700 }}>
+            <span style={{ color: data.hook ? "#6ee7b7" : "#fbbf24" }}>Canale PNG {data.hook ? "collegato ✓" : "non collegato"}</span>
+            {" · "}
+            <span style={{ color: data.general ? "#6ee7b7" : "#fbbf24" }}>«Generale» {data.general ? "collegato ✓" : "non collegato"}</span>
+          </div>
+          <div style={sub}>Li gestisce lo sviluppatore in ⚙ Impostazioni, dalla home.</div>
+          {msg && <div style={{ fontSize: 12, fontWeight: 700, color: "#fcd34d" }}>{msg}</div>}
+        </div>
+      )}
+      {room && (
       <div style={card}>
         <h3 style={title}>Canale Discord degli NPC</h3>
         {data.hook && !editHook ? (
@@ -600,6 +613,7 @@ function Voices({ lib, room, onLocked }) {
         </div>
         {msg && <div style={{ fontSize: 12, fontWeight: 700, color: "#fcd34d" }}>{msg}</div>}
       </div>
+      )}
       <div style={card}>
         <h3 style={title}>Chi parla?</h3>
         {list(data.voices.filter((x) => x.npc), "NPC con la scheda")}

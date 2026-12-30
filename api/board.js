@@ -11,6 +11,7 @@ import { hGetAll, hGet, hSet, hDel, kGet, kGetMany, kSet, storeKind, testRoom, g
 import { isDev, isMaster as isMasterPassword, setMasterPassword, validTestPass } from './_test.js';
 import { SEED_NPCS } from './_npcseed.js';
 import { toAbs, parseDate, validDate, parseRecovery } from './_calendar.js';
+import { rollHook, ROLL_HOOK_KEY } from './_hooks.js';
 
 const scrypt = promisify(crypto.scrypt);
 
@@ -808,7 +809,7 @@ function cleanVoice(src) {
 }
 
 // l'area di prova non usa mai da sola il canale vero: lì serve un canale indicato apposta
-const voiceHook = async () => (await kGet(K().NPCHOOK)) || (K() === ROOMS.official && process.env.DISCORD_WEBHOOK_URL) || '';
+const voiceHook = async () => (await kGet(K().NPCHOOK)) || (K() === ROOMS.official && (await rollHook())) || '';
 // secondo canale, «Generale»: per le scene d'ambiente. Si scrive lì solo se il master l'ha collegato.
 const generalHook = async () => (await kGet(K().NPCHOOKGEN)) || '';
 
@@ -826,7 +827,7 @@ async function voiceList() {
       return { id, npc: false, name: v.name || '', style: v.style || '', caps: !!v.caps, beast: v.beast || '', phrases: v.phrases || [], img: v.pic || '', color: '#475569' };
     })
     .sort((a, b) => a.name.localeCompare(b.name, 'it'));
-  return { voices: [...voices, ...extra], hook: !!(await voiceHook()), custom: !!(await kGet(K().NPCHOOK)), general: !!(await generalHook()), rolls: K() === ROOMS.official && !!process.env.DISCORD_WEBHOOK_URL };
+  return { voices: [...voices, ...extra], hook: !!(await voiceHook()), custom: !!(await kGet(K().NPCHOOK)), general: !!(await generalHook()), rolls: K() === ROOMS.official && !!(await rollHook()) };
 }
 
 // manda un messaggio nel canale degli NPC con il nome e il volto della voce
@@ -1330,6 +1331,11 @@ async function main(req, res) {
       if (!process.env.GM_PASSWORD) return res.status(503).json({ error: 'no_master' });
       if ((fails.get(ip) || []).filter((t) => Date.now() - t < 600_000).length >= 10) {
         return res.status(429).json({ error: 'rate_limited' });
+      }
+      // le Impostazioni sono solo dello sviluppatore: con un'altra password non si apre nessuna sessione
+      if (body.devOnly && !isDev(body.password)) {
+        limited(fails, ip, 1000, 600_000);
+        return res.status(401).json({ error: 'bad_password' });
       }
       // nella stanza di prova basta il pass di prova, senza riscrivere la password
       const head = (await isMasterPassword(body.password)) || (!!testRoom.getStore() && validTestPass(body.password));
@@ -2060,6 +2066,21 @@ async function main(req, res) {
       return res.status(200).json({ ok: true, pv, rev: b.rev });
     }
 
+    // ---- impostazioni del sito: solo lo sviluppatore (valgono per il sito vero) ----
+    if (action === 'settingsGet' || action === 'settingsHook') {
+      if ((await tokenRole(body.token)) !== 'dev') return res.status(401).json({ error: 'not_dev' });
+      const keys = { roll: ROLL_HOOK_KEY, png: ROOMS.official.NPCHOOK, gen: ROOMS.official.NPCHOOKGEN };
+      if (action === 'settingsHook') {
+        const key = Object.prototype.hasOwnProperty.call(keys, body.which) ? keys[body.which] : '';
+        const url = String(body.url || '').trim();
+        if (!key) return res.status(400).json({ error: 'bad_request' });
+        if (url && !HOOK_RE.test(url)) return res.status(400).json({ error: 'bad_hook' });
+        await kSet(key, url);
+      }
+      const [roll, png, gen] = await kGetMany(Object.values(keys));
+      return res.status(200).json({ roll: { custom: !!roll, env: !!process.env.DISCORD_WEBHOOK_URL }, png: { custom: !!png }, gen: !!gen });
+    }
+
     // ---- da qui in poi serve essere il master in carica ----
     const role = await tokenRole(body.token);
     if (!role) return res.status(401).json({ error: 'not_master' });
@@ -2222,6 +2243,8 @@ async function main(req, res) {
     }
 
     if (action === 'voiceHook') {
+      // nel sito vero i canali si gestiscono solo dalle Impostazioni (sviluppatore)
+      if (!testRoom.getStore() && role !== 'dev') return res.status(403).json({ error: 'dev_only' });
       const url = String(body.url || '').trim();
       if (url && !HOOK_RE.test(url)) return res.status(400).json({ error: 'bad_hook' });
       await kSet(body.where === 'gen' ? K().NPCHOOKGEN : K().NPCHOOK, url);

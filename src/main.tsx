@@ -4,6 +4,7 @@ import MmTraining, { syncTrainings } from './assets/MmTraining.jsx';
 import MmMaster from './assets/MmMaster.jsx';
 import MmNpcPage, { MmNpcOverlay } from './assets/MmNpc.jsx';
 import * as mmRest from './assets/mmRest.js';
+import MmSettings from './assets/MmSettings.jsx';
 import MmFight, { MmDamagePrivate, MmStatesPanel, shortWound, stateList, tickStates } from './assets/MmFight.jsx';
 import './assets/legacy-app.js';
 
@@ -16,6 +17,8 @@ import './assets/legacy-app.js';
 (window as unknown as { mmRest: typeof mmRest }).mmRest = mmRest;
 // e la pagina del master
 (window as unknown as { MmMasterPage: typeof MmMaster }).MmMasterPage = MmMaster;
+// le impostazioni del sito (solo sviluppatore)
+(window as unknown as { MmSettingsPage: typeof MmSettings }).MmSettingsPage = MmSettings;
 // le schede NPC: la pagina e la scheda che si apre sopra la lavagna
 (window as unknown as { MmNpcPage: typeof MmNpcPage }).MmNpcPage = MmNpcPage;
 (window as unknown as { MmNpcOverlay: typeof MmNpcOverlay }).MmNpcOverlay = MmNpcOverlay;
