@@ -63,7 +63,19 @@ const STATES = [["buff", "✨", "Potenziato"], ["debuff", "🔻", "Indebolito"],
 const DCV_ZERO = ["ko", "sleep", "par", "imm"];
 const stateOf = (k) => STATES.find((s) => s[0] === k);
 const stateName = (s) => ((stateOf(s.k) || [])[2] || "Stato") + (s.n ? ": " + s.n : "") + (s.r ? " (" + s.r + " round)" : "");
-export const stateList = (token) => ((token && token.st) || []).filter((s) => stateOf(s.k)).map((s) => ({ k: s.k, icon: stateOf(s.k)[1], text: stateName(s), secret: !!s.h }));
+// quelli dei PG letti dalla loro scheda (campo «fx»): si aggiornano da soli
+const AUTO = { conc: ["🌀", "Concentrato"], buff: ["✨", "Potenziato"], debuff: ["🔻", "Indebolito"], magic: ["🔮", "Effetto in corso"] };
+export const stateList = (token) => {
+  const out = ((token && token.st) || []).filter((s) => stateOf(s.k)).map((s) => ({ k: s.k, icon: stateOf(s.k)[1], text: stateName(s), secret: !!s.h }));
+  for (const a of (token && token.fx) || []) {
+    if (!AUTO[a.k]) continue;
+    const text = AUTO[a.k][1] + ": " + a.n;
+    const same = out.find((s) => s.k === a.k && !s.secret);
+    if (same) same.text += " · dalla scheda: " + a.n;
+    else out.push({ k: "auto_" + a.k, icon: AUTO[a.k][0], text, secret: false });
+  }
+  return out;
+};
 // a ogni nuovo round le durate calano di uno; chi arriva a zero si toglie
 export const tickStates = (tokens) => {
   const ended = [];
@@ -100,6 +112,11 @@ function States({ token, onPatch }) {
     }));
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+      {token.pgId && (
+        <div style={{ ...note, border: "1px solid #334155", borderRadius: 8, padding: "4px 7px" }}>
+          Dalla scheda, da soli: {(token.fx || []).length ? token.fx.filter((a) => AUTO[a.k]).map((a) => AUTO[a.k][0] + " " + a.n).join(" · ") : "nessun effetto attivo"}
+        </div>
+      )}
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 3 }}>
         {STATES.map((s) => {
           const on = list.some((x) => x.k === s[0]);

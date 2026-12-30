@@ -152,6 +152,11 @@ function cleanTokens(list) {
     if (gm) out.gm = gm;
     const st = cleanStates(tk.st);
     if (st) out.st = st;
+    // effetti attivi del PG, copiati dalla sua scheda
+    if (out.pgId && Array.isArray(tk.fx)) {
+      const fx = tk.fx.slice(0, 4).map((a) => ({ k: a && a.k, n: text(a && a.n, 80) })).filter((a) => ['conc', 'buff', 'debuff', 'magic'].includes(a.k) && a.n);
+      if (fx.length) out.fx = fx;
+    }
     // solo icona: sulla mappa non si scrive il nome
     if (tk.noName === true) out.noName = true;
     if (typeof tk.cls === 'string' && tk.cls.trim()) out.cls = text(tk.cls.trim(), 40);
