@@ -301,8 +301,25 @@ function Face({ v, size }) {
 }
 
 // scrivere come un personaggio
-function VoicePanel({ lib, room, voice, hook, onChanged, onDeleted }) {
+function VoicePanel({ lib, room, voice, hook, general, onChanged, onDeleted }) {
   const { useEffect, useRef, useState } = ReactRef;
+  // in quale canale scrivere: il solito dei PNG o «Generale» (si ricorda l'ultima scelta)
+  const [picked, setPicked] = useState(() => {
+    try {
+      return localStorage.getItem("mm_npc_say_where") === "gen" ? "gen" : "";
+    } catch {
+      return "";
+    }
+  });
+  const where = picked === "gen" && general ? "gen" : "";
+  const linked = where === "gen" ? general : hook;
+  const pick = (w) => {
+    setPicked(w);
+    setSt("");
+    try {
+      localStorage.setItem("mm_npc_say_where", w);
+    } catch {}
+  };
   const [v, setV] = useState(voice);
   const [txt, setTxt] = useState("");
   const [note, setNote] = useState("");
@@ -353,12 +370,12 @@ function VoicePanel({ lib, room, voice, hook, onChanged, onDeleted }) {
     save();
     setBusy(true);
     setSt("Invio…");
-    call({ action: "voiceSay", voiceId: v.id, content }).then((r) => {
+    call({ action: "voiceSay", voiceId: v.id, content, where }).then((r) => {
       setBusy(false);
       if (r.ok) {
         setTxt("");
         setNote("");
-        setSt("Mandato su Discord ✓");
+        setSt(where === "gen" ? "Mandato in «Generale» ✓" : "Mandato nel canale dei PNG ✓");
       } else setSt(r.data && r.data.error === "no_hook" ? "Manca il canale Discord degli NPC: collegalo nella scheda «Discord»." : "Non inviato: controlla il canale e riprova.");
     });
   };
@@ -395,14 +412,20 @@ function VoicePanel({ lib, room, voice, hook, onChanged, onDeleted }) {
           {txt.trim() ? preview(content) : <div style={{ color: "#949ba4" }}>L'anteprima compare qui mentre scrivi.</div>}
         </div>
       </div>
+      <div style={{ display: "flex", gap: 4, flexWrap: "wrap", alignItems: "center" }} role="group" aria-label="Canale in cui scrivere">
+        <span style={sub}>Scrivo in:</span>
+        <button type="button" aria-pressed={!where} style={!where ? btnMain : btn} onClick={() => pick("")}>🎭 Canale PNG</button>
+        <button type="button" aria-pressed={where === "gen"} style={where === "gen" ? btnMain : { ...btn, opacity: general ? 1 : 0.5 }} disabled={!general} onClick={() => pick("gen")}>🏞️ Generale</button>
+        {!general && <span style={{ ...sub, fontSize: 11 }}>da collegare in NPC → Discord</span>}
+      </div>
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-        <button type="button" style={{ ...btnMain, padding: "9px 16px" }} disabled={busy || !txt.trim() || !hook} onClick={ask}>👁 Anteprima e pubblica</button>
+        <button type="button" style={{ ...btnMain, padding: "9px 16px" }} disabled={busy || !txt.trim() || !linked} onClick={ask}>👁 Anteprima e pubblica</button>
         {!growl && <button type="button" style={btn} disabled={!txt.trim() || v.phrases.indexOf(txt.trim()) >= 0} onClick={() => change({ phrases: [...v.phrases, txt.trim()] })}>＋ Salva come frase pronta</button>}
       </div>
       {check && (
         <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.75)", zIndex: 130, display: "flex", alignItems: "center", justifyContent: "center", padding: 14 }}>
           <div style={{ ...card, background: "#0f172a", width: "100%", maxWidth: 440, maxHeight: "90dvh", overflowY: "auto" }}>
-            <h4 style={{ ...title, fontSize: 15 }}>Così comparirà su Discord</h4>
+            <h4 style={{ ...title, fontSize: 15 }}>Così comparirà su Discord {where === "gen" ? "in «Generale»" : "nel canale dei PNG"}</h4>
             <div style={{ background: "#313338", color: "#dbdee1", borderRadius: 10, padding: 10, display: "flex", gap: 9, alignItems: "flex-start", fontSize: 13, lineHeight: 1.35 }}>
               <Face v={v} size={36} />
               <div style={{ minWidth: 0, flex: 1 }}>
@@ -415,7 +438,7 @@ function VoicePanel({ lib, room, voice, hook, onChanged, onDeleted }) {
           </div>
         </div>
       )}
-      {!hook && <div style={{ fontSize: 12, color: "#fbbf24" }}>Prima di mandare va collegato il canale (NPC → Discord).</div>}
+      {!linked && <div style={{ fontSize: 12, color: "#fbbf24" }}>Prima di mandare va collegato il canale (NPC → Discord).</div>}
       {st && <div style={{ ...sub, fontWeight: 700 }}>{st}</div>}
 
       <details style={{ borderTop: "1px solid #334155", paddingTop: 6 }}>
@@ -467,7 +490,7 @@ function VoiceDialog({ lib, room, id, onClose }) {
         </div>
         {!data && <div style={sub}>Carico…</div>}
         {data && !v && <div style={sub}>Non sono riuscito ad aprire la voce.</div>}
-        {v && <VoicePanel lib={lib} room={room} voice={v} hook={data.hook} />}
+        {v && <VoicePanel lib={lib} room={room} voice={v} hook={data.hook} general={data.general} />}
       </div>
     </div>
   );
@@ -480,6 +503,8 @@ function Voices({ lib, room, onLocked }) {
   const [sel, setSel] = useState("");
   const [url, setUrl] = useState("");
   const [editHook, setEditHook] = useState(false);
+  const [genUrl, setGenUrl] = useState("");
+  const [editGen, setEditGen] = useState(false);
   const [name, setName] = useState("");
   const [msg, setMsg] = useState("");
   const call = (body) => lib.api("POST", "", { ...body, token: readToken(room) });
@@ -499,6 +524,14 @@ function Voices({ lib, room, onLocked }) {
       setUrl("");
       setEditHook(false);
       setMsg(r.data.custom ? "Ora scrivono nel canale che hai indicato ✓" : "Canale di serie ripristinato.");
+      load();
+    });
+  const saveGeneral = (value) =>
+    call({ action: "voiceHook", url: value, where: "gen" }).then((r) => {
+      if (!r.ok) return setMsg(r.data && r.data.error === "bad_hook" ? "Non sembra l'indirizzo di un webhook Discord." : "Non riuscito: riprova.");
+      setGenUrl("");
+      setEditGen(false);
+      setMsg(value ? "Canale «Generale» collegato ✓" : "Canale «Generale» scollegato.");
       load();
     });
   const create = () => {
@@ -546,6 +579,25 @@ function Voices({ lib, room, onLocked }) {
             </div>
           </Fragment>
         )}
+        <div style={{ borderTop: "1px solid #334155", paddingTop: 8, display: "grid", gap: 6 }}>
+          <h3 style={title}>Canale «Generale» (scene d'ambiente)</h3>
+          {data.general && !editGen ? (
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+              <span style={{ fontSize: 12, fontWeight: 700, color: "#6ee7b7" }}>Collegato ✓</span>
+              <button type="button" style={btnSmall} onClick={() => setEditGen(true)}>Cambia</button>
+              <button type="button" style={btnSmall} onClick={() => confirm("Scollegare il canale «Generale»?") && saveGeneral("")}>Scollega</button>
+            </div>
+          ) : (
+            <Fragment>
+              <div style={sub}>In Discord: ingranaggio del canale «Generale» → Integrazioni → Webhook → Nuovo webhook → «Copia URL», poi incollalo qui.</div>
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                <input type="password" autoComplete="off" value={genUrl} placeholder="https://discord.com/api/webhooks/…" aria-label="Indirizzo del webhook di Generale" onChange={(e) => setGenUrl(e.target.value)} style={{ ...field, flex: "1 1 200px", width: "auto" }} />
+                <button type="button" style={btnMain} disabled={!genUrl.trim()} onClick={() => saveGeneral(genUrl.trim())}>Collega</button>
+                {editGen && <button type="button" style={btn} onClick={() => setEditGen(false)}>Annulla</button>}
+              </div>
+            </Fragment>
+          )}
+        </div>
         {msg && <div style={{ fontSize: 12, fontWeight: 700, color: "#fcd34d" }}>{msg}</div>}
       </div>
       <div style={card}>
@@ -560,7 +612,7 @@ function Voices({ lib, room, onLocked }) {
       {v && (
         <div style={card}>
           <h3 style={title}>{voiceName(v)}</h3>
-          <VoicePanel key={v.id} lib={lib} room={room} voice={v} hook={data.hook}
+          <VoicePanel key={v.id} lib={lib} room={room} voice={v} hook={data.hook} general={data.general}
             onChanged={(x) => setData((d) => d && { ...d, voices: d.voices.map((y) => (y.id === x.id ? x : y)) })}
             onDeleted={() => { setSel(""); load(); }} />
         </div>

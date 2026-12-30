@@ -31,6 +31,7 @@ const roomKeys = (prefix) => ({
   NPCSHEET: prefix + 'npc_sheets',
   NPCVOICE: prefix + 'npc_voices',
   NPCHOOK: prefix + 'npc_hook',
+  NPCHOOKGEN: prefix + 'npc_hook_gen',
   NPCFACE: prefix + 'npc_faces',
   NPCSEED: prefix + 'npc_seeded',
   CHEST: prefix + 'chest',
@@ -808,6 +809,8 @@ function cleanVoice(src) {
 
 // l'area di prova non usa mai da sola il canale vero: lì serve un canale indicato apposta
 const voiceHook = async () => (await kGet(K().NPCHOOK)) || (K() === ROOMS.official && process.env.DISCORD_WEBHOOK_URL) || '';
+// secondo canale, «Generale»: per le scene d'ambiente. Si scrive lì solo se il master l'ha collegato.
+const generalHook = async () => (await kGet(K().NPCHOOKGEN)) || '';
 
 async function voiceList() {
   const stored = await hGetAll(K().NPCVOICE);
@@ -823,12 +826,12 @@ async function voiceList() {
       return { id, npc: false, name: v.name || '', style: v.style || '', caps: !!v.caps, beast: v.beast || '', phrases: v.phrases || [], img: v.pic || '', color: '#475569' };
     })
     .sort((a, b) => a.name.localeCompare(b.name, 'it'));
-  return { voices: [...voices, ...extra], hook: !!(await voiceHook()), custom: !!(await kGet(K().NPCHOOK)), rolls: K() === ROOMS.official && !!process.env.DISCORD_WEBHOOK_URL };
+  return { voices: [...voices, ...extra], hook: !!(await voiceHook()), custom: !!(await kGet(K().NPCHOOK)), general: !!(await generalHook()), rolls: K() === ROOMS.official && !!process.env.DISCORD_WEBHOOK_URL };
 }
 
 // manda un messaggio nel canale degli NPC con il nome e il volto della voce
-async function voiceSay(req, id, content) {
-  const hook = await voiceHook();
+async function voiceSay(req, id, content, where) {
+  const hook = await (where === 'gen' ? generalHook() : voiceHook());
   if (!hook) return { status: 400, error: 'no_hook' };
   const voice = parseJson(await hGet(K().NPCVOICE, id)) || {};
   const npc = NPC_ID_RE.test(id) ? parseJson(await hGet(K().NPC, id)) : null;
@@ -2221,14 +2224,14 @@ async function main(req, res) {
     if (action === 'voiceHook') {
       const url = String(body.url || '').trim();
       if (url && !HOOK_RE.test(url)) return res.status(400).json({ error: 'bad_hook' });
-      await kSet(K().NPCHOOK, url);
+      await kSet(body.where === 'gen' ? K().NPCHOOKGEN : K().NPCHOOK, url);
       return res.status(200).json({ ok: true, custom: !!url });
     }
 
     if (action === 'voiceSay') {
       const content = text(body.content, 2000).trim();
       if (!content) return res.status(400).json({ error: 'bad_request' });
-      const r = await voiceSay(req, String(body.voiceId || ''), content);
+      const r = await voiceSay(req, String(body.voiceId || ''), content, body.where);
       return res.status(r.status).json(r.error ? { error: r.error, code: r.code } : { ok: true });
     }
 
