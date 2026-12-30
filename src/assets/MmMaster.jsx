@@ -209,8 +209,8 @@ export default function MmMaster({ React, room, lib, onGo, onOpenPg }) {
     return () => clearInterval(t);
   }, [master]);
 
-  const doLogin = () =>
-    lib.api("POST", "", { action: "login", password: pw }).then((r) => {
+  const doLogin = (given) =>
+    lib.api("POST", "", { action: "login", password: typeof given === "string" ? given : pw }).then((r) => {
       if (r.ok && r.data.role === "dev") setErr("Questa sezione è solo del master: la password developer vale in tutto il resto.");
       else if (r.ok && r.data.token) {
         try {
@@ -223,7 +223,15 @@ export default function MmMaster({ React, room, lib, onGo, onOpenPg }) {
         setErr("");
       } else setErr(r.data && r.data.error === "bad_password" ? "Password master non corretta." : r.data && r.data.error === "no_master" ? "La password master non è impostata sul server." : "Non sono riuscito ad accedere.");
     });
+  // nell'Area di prova si entra da soli, col pass di prova (sul sito vero serve la password master)
+  const auto = useRef(false);
+  useEffect(() => {
+    if (!room || !lib.testPass || !checked || master || auto.current) return;
+    auto.current = true;
+    doLogin(lib.testPass);
+  }, [checked, master]);
   const logout = () => {
+    auto.current = true; // dopo «Esci» non si rientra da soli
     try {
       sessionStorage.removeItem(tokenKey(room));
     } catch {

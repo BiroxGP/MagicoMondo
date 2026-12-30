@@ -4356,7 +4356,7 @@ function MmLootRoot({view,onGo}){const room=mmRoom();return i.jsx(MmErrBox,{chil
 
 function MmBoardRoot(){const room=mmRoom();return i.jsx(MmBoardPage,{room},room||"uff")}
 // Pagina del master (scritta a parte in MmMaster.jsx)
-function MmMasterRoot({onGo,onOpenPg}){const room=mmRoom();return i.jsx(MmErrBox,{children:i.jsx(window.MmMasterPage,{React:Se,room,onGo,onOpenPg,lib:{api:(m,q,b)=>mmBoardApi(m,q,b,room),pg:(m,q,b)=>mmApi(m,q,b),mmRoll,MmDecimal,hit:mmMasterHit,state:mmPgState,send:p=>mmSendDiscord("",p)}},room||"uff")})}
+function MmMasterRoot({onGo,onOpenPg}){const room=mmRoom();return i.jsx(MmErrBox,{children:i.jsx(window.MmMasterPage,{React:Se,room,onGo,onOpenPg,lib:{testPass:room?mmTest():"",api:(m,q,b)=>mmBoardApi(m,q,b,room),pg:(m,q,b)=>mmApi(m,q,b),mmRoll,MmDecimal,hit:mmMasterHit,state:mmPgState,send:p=>mmSendDiscord("",p)}},room||"uff")})}
 // Schede NPC (solo master): stessa dotazione per la pagina e per la scheda aperta dalla lavagna.
 function mmNpcLib(room){return{api:(m,q,b)=>mmBoardApi(m,q,b,room),send:p=>mmSendDiscord("",p),mmRoll,outcome:mmOutcome,parseDmg:mmParseDmg,rollDmg:mmRollDmg,locs:Op.map(x=>x.location),skills:ct.map(x=>x.name)}}
 // Effetti attivi su un PG (incantesimi propri e ricevuti, poteri e abilità accesi, concentrazione), per le icone sulla lavagna
