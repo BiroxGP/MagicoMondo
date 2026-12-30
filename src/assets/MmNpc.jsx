@@ -1092,7 +1092,7 @@ export default function MmNpcPage({ React, lib, room, onGo }) {
         setMsg("");
         setLocked(false);
         setToken(r.data.token);
-      } else setMsg(r.data && r.data.error === "bad_password" ? "Password master non corretta." : "Non sono riuscito ad accedere.");
+      } else setMsg(r.data && r.data.error === "bad_password" ? "Password non corretta." : "Non sono riuscito ad accedere.");
     });
 
   const create = () => {
@@ -1157,9 +1157,9 @@ export default function MmNpcPage({ React, lib, room, onGo }) {
   if (locked)
     return (
       <div style={{ maxWidth: 420, margin: "30px auto", ...card }}>
-        <h3 style={title}>🎭 NPC (solo master)</h3>
+        <h3 style={title}>🎭 NPC (master o sviluppatore)</h3>
         <div style={{ display: "flex", gap: 6 }}>
-          <input type="password" value={pw} placeholder="Password master" onChange={(e) => setPw(e.target.value)} onKeyDown={(e) => e.key === "Enter" && login()} style={{ ...field, flex: 1 }} />
+          <input type="password" value={pw} placeholder="Password master o developer" onChange={(e) => setPw(e.target.value)} onKeyDown={(e) => e.key === "Enter" && login()} style={{ ...field, flex: 1 }} />
           <button type="button" style={btnMain} onClick={login}>Entra</button>
         </div>
         {msg && <div style={{ fontSize: 12, fontWeight: 700, color: "#fca5a5" }}>{msg}</div>}
