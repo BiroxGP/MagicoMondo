@@ -152,6 +152,8 @@ function cleanTokens(list) {
     if (tk.hid === true) out.hid = true;
     // ha già usato l'instant in questo round
     if (tk.inst === true) out.inst = true;
+    const instAt = Math.round(num(tk.instAt, 0, 9e15, 0));
+    if (instAt > 0) out.instAt = instAt;
     const gm = cleanGm(tk.gm);
     if (gm) out.gm = gm;
     const st = cleanStates(tk.st);
@@ -199,6 +201,12 @@ function keepNewer(incoming, stored) {
     if ((o.iniAt || 0) > (t.iniAt || 0)) {
       r.iniAt = o.iniAt;
       if (o.ini !== undefined) r.ini = o.ini;
+    }
+    // instant lanciato dal giocatore dopo l'ultima lettura del master
+    if ((o.instAt || 0) > (t.instAt || 0)) {
+      r.instAt = o.instAt;
+      if (o.inst) r.inst = true;
+      else delete r.inst;
     }
     if ((o.syncAt || 0) > (t.syncAt || 0)) {
       r.syncAt = o.syncAt;
@@ -1985,6 +1993,16 @@ async function main(req, res) {
       if (typeof body.wl === 'string') upd.wl = text(body.wl.trim(), 24);
       if (typeof body.cls === 'string') upd.cls = text(body.cls.trim(), 40);
       if (body.mov !== undefined && Number.isFinite(Number(body.mov))) upd.mov = Math.round(num(body.mov, 0, 999, 0) * 10) / 10;
+      // instant usato: vale per il combattimento in corso, quindi si segna solo sulla lavagna attiva
+      let activeId = null;
+      if (body.inst === true) {
+        upd.inst = true;
+        try {
+          activeId = JSON.parse(await kGet(K().PUBLIC)).id;
+        } catch {
+          activeId = null;
+        }
+      }
       const now = Date.now();
       let updated = 0;
       for (const raw of Object.values(await hGetAll(K().BOARDS))) {
@@ -1995,9 +2013,14 @@ async function main(req, res) {
           continue;
         }
         if (!(b.tokens || []).some((x) => x.pgId === pgId)) continue;
+        if (upd.inst && b.id !== activeId) continue;
         b.tokens = b.tokens.map((x) => {
           if (x.pgId !== pgId) return x;
           const n = { ...x };
+          if (upd.inst) {
+            n.inst = true;
+            n.instAt = now;
+          }
           if (upd.ini !== undefined) {
             n.ini = upd.ini;
             n.iniAt = now;
