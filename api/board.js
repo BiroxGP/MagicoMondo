@@ -154,6 +154,8 @@ function cleanTokens(list) {
     if (tk.inst === true) out.inst = true;
     const instAt = Math.round(num(tk.instAt, 0, 9e15, 0));
     if (instAt > 0) out.instAt = instAt;
+    const concAt = Math.round(num(tk.concAt, 0, 9e15, 0));
+    if (concAt > 0) out.concAt = concAt;
     const gm = cleanGm(tk.gm);
     if (gm) out.gm = gm;
     const st = cleanStates(tk.st);
@@ -201,6 +203,13 @@ function keepNewer(incoming, stored) {
     if ((o.iniAt || 0) > (t.iniAt || 0)) {
       r.iniAt = o.iniAt;
       if (o.ini !== undefined) r.ini = o.ini;
+    }
+    // concentrazione iniziata o finita dalla scheda dopo l'ultima lettura del master
+    if ((o.concAt || 0) > (t.concAt || 0)) {
+      r.concAt = o.concAt;
+      const fx = [...(o.tfx || []).filter((a) => a.k === 'conc'), ...(t.tfx || []).filter((a) => a.k !== 'conc')];
+      if (fx.length) r.tfx = fx;
+      else delete r.tfx;
     }
     // instant lanciato dal giocatore dopo l'ultima lettura del master
     if ((o.instAt || 0) > (t.instAt || 0)) {
@@ -1993,10 +2002,12 @@ async function main(req, res) {
       if (typeof body.wl === 'string') upd.wl = text(body.wl.trim(), 24);
       if (typeof body.cls === 'string') upd.cls = text(body.cls.trim(), 40);
       if (body.mov !== undefined && Number.isFinite(Number(body.mov))) upd.mov = Math.round(num(body.mov, 0, 999, 0) * 10) / 10;
-      // instant usato: vale per il combattimento in corso, quindi si segna solo sulla lavagna attiva
+      // instant usato e concentrazione: valgono per quello che si sta giocando, quindi solo sulla lavagna attiva
+      if (body.inst === true) upd.inst = true;
+      if (typeof body.conc === 'string') upd.conc = text(body.conc.trim(), 80);
+      const liveOnly = upd.inst === true || upd.conc !== undefined;
       let activeId = null;
-      if (body.inst === true) {
-        upd.inst = true;
+      if (liveOnly) {
         try {
           activeId = JSON.parse(await kGet(K().PUBLIC)).id;
         } catch {
@@ -2013,10 +2024,17 @@ async function main(req, res) {
           continue;
         }
         if (!(b.tokens || []).some((x) => x.pgId === pgId)) continue;
-        if (upd.inst && b.id !== activeId) continue;
+        if (liveOnly && b.id !== activeId) continue;
         b.tokens = b.tokens.map((x) => {
           if (x.pgId !== pgId) return x;
           const n = { ...x };
+          if (upd.conc !== undefined) {
+            const rest = (n.tfx || []).filter((a) => a.k !== 'conc');
+            const fx = upd.conc ? [{ k: 'conc', n: upd.conc }, ...rest].slice(0, 4) : rest;
+            if (fx.length) n.tfx = fx;
+            else delete n.tfx;
+            n.concAt = now;
+          }
           if (upd.inst) {
             n.inst = true;
             n.instAt = now;
