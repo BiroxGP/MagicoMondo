@@ -59,7 +59,7 @@ const fromNpc = (sheet) => ({
 
 // stati e effetti segnati sulle pedine: [chiave, icona, nome, round di partenza]
 // Durate e DCV vengono dal manuale: stordito −2 DCV per 1 round, svenuto 7 round, svenuto/addormentato/immobilizzato/paralizzato DCV 0.
-const STATES = [["buff", "✨", "Potenziato"], ["debuff", "🔻", "Indebolito"], ["shield", "🛡️", "Protetto"], ["conc", "🌀", "Concentrato"], ["invis", "👻", "Invisibile"], ["stun", "⚡", "Stordito", 1], ["ko", "💫", "Svenuto", 7], ["sleep", "💤", "Addormentato"], ["par", "🗿", "Paralizzato"], ["imm", "⛓️", "Immobilizzato"], ["blind", "🕶️", "Accecato"], ["fear", "😱", "Spaventato"], ["poison", "☠️", "Avvelenato"], ["sick", "🤢", "Malato"], ["bleed", "🩹", "Emorragia"], ["fire", "🔥", "In fiamme"], ["other", "⭐", "Altro"]];
+const STATES = [["buff", "✨", "Potenziato"], ["debuff", "🔻", "Indebolito"], ["shield", "🛡️", "Protetto"], ["conc", "🌀", "Concentrato"], ["invis", "👻", "Invisibile"], ["stun", "😵", "Stordito", 1], ["ko", "💫", "Svenuto", 7], ["sleep", "💤", "Addormentato"], ["par", "🗿", "Paralizzato"], ["imm", "⛓️", "Immobilizzato"], ["blind", "🕶️", "Accecato"], ["fear", "😱", "Spaventato"], ["poison", "☠️", "Avvelenato"], ["sick", "🤢", "Malato"], ["bleed", "🩹", "Emorragia"], ["fire", "🔥", "In fiamme"], ["other", "⭐", "Altro"]];
 const DCV_ZERO = ["ko", "sleep", "par", "imm"];
 const stateOf = (k) => STATES.find((s) => s[0] === k);
 const stateName = (s) => ((stateOf(s.k) || [])[2] || "Stato") + (s.n ? ": " + s.n : "") + (s.r ? " (" + s.r + " round)" : "");
@@ -79,7 +79,8 @@ export const stateList = (token) => {
 // a ogni nuovo round le durate calano di uno; chi arriva a zero si toglie
 export const tickStates = (tokens) => {
   const ended = [];
-  const next = tokens.map((t) => {
+  const next = tokens.map((token) => {
+    const t = token.inst ? { ...token, inst: undefined } : token;
     if (!t.st || !t.st.some((s) => s.r)) return t;
     const st = t.st.map((s) => (s.r ? { ...s, r: s.r - 1 } : s)).filter((s, i) => {
       if (!t.st[i].r || s.r > 0) return true;
@@ -98,6 +99,18 @@ const dcvWith = (token, dcv) => {
   if (keys.includes("stun") && dcv !== null) return { dcv: dcv - 2, why: "stordito −2" };
   return { dcv, why: "" };
 };
+
+// l'instant del giro: si segna quando è usato e torna da solo al nuovo round
+function Instant({ token, onPatch, label }) {
+  const used = !!token.inst;
+  return (
+    <button type="button" aria-pressed={used} style={{ ...btn, padding: 7, fontSize: 12, width: "100%", ...(used ? { background: "#450a0a", borderColor: "#f87171", color: "#fecaca" } : { borderColor: "#4ade80", color: "#bbf7d0" }) }}
+      title={used ? "Tocca per renderlo di nuovo disponibile" : "Tocca quando lo usa"} onClick={() => onPatch(token.id, { inst: used ? undefined : true })}>
+      {used ? "⚡✕ Instant già usato" : "⚡ Instant disponibile"}
+      {label ? " (" + label + ")" : ""}
+    </button>
+  );
+}
 
 function States({ token, onPatch }) {
   const list = token.st || [];
@@ -152,6 +165,7 @@ export function MmStatesPanel({ React, token, onPatch }) {
   ReactRef = React;
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+      <Instant token={token} onPatch={onPatch} />
       <div style={lab}>Stati ed effetti</div>
       <States token={token} onPatch={onPatch} />
     </div>
@@ -362,6 +376,7 @@ function Fight({ lib, token, tokens, npcs, mem, setMem, picking, setPicking, onP
         <strong style={{ fontSize: 14, color: "#fde68a", overflowWrap: "anywhere" }}>{who}</strong>
         <span style={note}>{token.pgId ? "PG" : sheetIdOf(token, npcs) ? "con scheda" : "senza scheda"}</span>
       </div>
+      <Instant token={token} onPatch={onPatch} />
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 4 }}>
         {[["atk", "⚔ Attacco"], ["hp", "🩸 Ferite" + (shortWound(token) ? " · " + shortWound(token) : "")], ["st", "✨ Stati" + (mineStates.length ? " · " + mineStates.length : "")]].map(([v, l]) => (
           <button key={v} type="button" aria-pressed={tab === v} style={{ ...(tab === v ? btnOn : btn), padding: 7, fontSize: 12 }} onClick={() => setTab(v)}>{l}</button>
@@ -442,6 +457,7 @@ function Fight({ lib, token, tokens, npcs, mem, setMem, picking, setPicking, onP
       {target && (
         <div style={secret}>
           <div style={{ ...lab, color: "#c4b5fd" }}>Segna su {at}</div>
+          <Instant token={target} onPatch={onPatch} label={at} />
           {target.pgId ? (
             <div style={note}>È un PG: le ferite le segna chi lo gioca.</div>
           ) : (
