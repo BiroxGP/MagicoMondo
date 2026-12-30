@@ -4359,8 +4359,9 @@ function MmBoardRoot(){const room=mmRoom();return i.jsx(MmBoardPage,{room},room|
 function MmMasterRoot({onGo,onOpenPg}){const room=mmRoom();return i.jsx(MmErrBox,{children:i.jsx(window.MmMasterPage,{React:Se,room,onGo,onOpenPg,lib:{testPass:room?mmTest():"",api:(m,q,b)=>mmBoardApi(m,q,b,room),pg:(m,q,b)=>mmApi(m,q,b),mmRoll,MmDecimal,hit:mmMasterHit,state:mmPgState,send:p=>mmSendDiscord("",p)}},room||"uff")})}
 // Schede NPC (solo master): stessa dotazione per la pagina e per la scheda aperta dalla lavagna.
 function mmNpcLib(room){return{api:(m,q,b)=>mmBoardApi(m,q,b,room),send:p=>mmSendDiscord("",p),mmRoll,outcome:mmOutcome,parseDmg:mmParseDmg,rollDmg:mmRollDmg,locs:Op.map(x=>x.location),skills:ct.map(x=>x.name)}}
-// Effetti attivi su un PG (incantesimi propri e ricevuti, poteri e abilità accesi, concentrazione), per le icone sulla lavagna
-function mmPgAuto(c,inbox){const all=[...(Array.isArray(c.tempFx)?c.tempFx:[]).filter(e=>!e.off),...(inbox||[]).filter(e=>!e.heal&&!e.gift),...mmPowersAll(c).filter(p=>p.active&&p.on),...mmActAbil(c).filter(a=>a.on&&a.avail).map(a=>({name:a.name,mods:a.mods.map(([k,v])=>({k,v}))}))],g={conc:[],buff:[],debuff:[],magic:[]};
+// Icone sulla lavagna: solo gli effetti temporanei del PG (propri e incantesimi ricevuti) e la concentrazione.
+// Poteri, oggetti (es. Porta dell'Alba) e abilità accese restano sulla scheda: in lavagna non servono.
+function mmPgAuto(c,inbox){const all=[...(Array.isArray(c.tempFx)?c.tempFx:[]).filter(e=>!e.off),...(inbox||[]).filter(e=>!e.heal&&!e.gift)],g={conc:[],buff:[],debuff:[],magic:[]};
 if(c.concentration&&c.concentration.name)g.conc.push(String(c.concentration.name));
 for(const e of all){const nm=String(e.name||e.label||"Effetto").trim(),m=e.mods||[],k=!m.length?"magic":m.some(x=>Number(x.v)>0)?"buff":"debuff";g[k].indexOf(nm)<0&&g[k].push(nm)}
 return["conc","buff","debuff","magic"].filter(k=>g[k].length).map(k=>({k,n:g[k].join(", ").slice(0,80).trim()}))}
