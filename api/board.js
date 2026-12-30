@@ -115,7 +115,7 @@ function cleanGm(src) {
 }
 
 // Stati ed effetti sulle pedine (icone): chiave, round che restano, nota; h = lo vede solo il master.
-const STATE_KEYS = ['buff', 'debuff', 'shield', 'conc', 'invis', 'stun', 'ko', 'sleep', 'par', 'imm', 'blind', 'fear', 'poison', 'sick', 'bleed', 'fire', 'other'];
+const STATE_KEYS = ['buff', 'debuff', 'shield', 'conc', 'invis', 'stun', 'ko', 'sleep', 'par', 'imm', 'blind', 'fear', 'calm', 'poison', 'sick', 'bleed', 'fire', 'other'];
 function cleanStates(src) {
   if (!Array.isArray(src)) return null;
   const seen = new Set();

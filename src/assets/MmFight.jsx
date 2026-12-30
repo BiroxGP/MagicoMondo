@@ -21,9 +21,9 @@ const secret = { border: "1px dashed #a78bfa", borderRadius: 10, padding: 7, dis
 const result = { background: "#020617", border: "1px solid #334155", borderRadius: 10, padding: "6px 8px", textAlign: "center" };
 
 // gradi dei danni veri, gli stessi casellini vita delle schede
-const GRADES = [["lieveBoxes", "Lieve", "L"], ["graveBoxes", "Grave", "G"], ["criticaBoxes", "Critica", "C"], ["mortale0Boxes", "Mortale 0", "M0"], ["mortale1Boxes", "Mortale 1", "M1"], ["mortale2Boxes", "Mortale 2", "M2"], ["mortale3Boxes", "Mortale 3", "M3"], ["mortale4Boxes", "Mortale 4", "M4"], ["mortale5Boxes", "Mortale 5", "M5"], ["mortale6Boxes", "Mortale 6", "M6"]];
+export const GRADES = [["lieveBoxes", "Lieve", "L"], ["graveBoxes", "Grave", "G"], ["criticaBoxes", "Critica", "C"], ["mortale0Boxes", "Mortale 0", "M0"], ["mortale1Boxes", "Mortale 1", "M1"], ["mortale2Boxes", "Mortale 2", "M2"], ["mortale3Boxes", "Mortale 3", "M3"], ["mortale4Boxes", "Mortale 4", "M4"], ["mortale5Boxes", "Mortale 5", "M5"], ["mortale6Boxes", "Mortale 6", "M6"]];
 // malus alle azioni del grado peggiore (Lieve e Grave danno solo bonus al TS)
-const ACTION_MOD = [0, 0, 0, -2, -3, -4, -5, -6, -7, -8];
+export const ACTION_MOD = [0, 0, 0, -2, -3, -4, -5, -6, -7, -8];
 export const DROPS = [[0, "Illeso"], [1, "🩸 Leggere"], [2, "🩸🩸 Serie"], [3, "🩸🩸🩸 Sanguinanti"]];
 const VIS_KEY = "mm_npc_roll_vis";
 const VIS = [["silent", "🤫 Solo a schermo"], ["announce", "🎲 «Il master ha lanciato…»"], ["public", "📣 Tutto su Discord"]];
@@ -35,7 +35,7 @@ const int = (v) => {
   return Number.isFinite(n) ? n : 0;
 };
 
-const worstIx = (...maps) => {
+export const worstIx = (...maps) => {
   for (let k = GRADES.length - 1; k >= 0; k--) if (maps.some((w) => w && (w[GRADES[k][0]] || 0) > 0)) return k;
   return -1;
 };
@@ -45,7 +45,7 @@ export const shortWound = (token) => {
   return k < 0 ? "" : GRADES[k][2];
 };
 
-const sheetIdOf = (t, npcs) => (t && !t.pgId ? [t.npcId, t.sheet].find((x) => x && npcs.some((n) => n.id === x)) || "" : "");
+export const sheetIdOf = (t, npcs) => (t && !t.pgId ? [t.npcId, t.sheet].find((x) => x && npcs.some((n) => n.id === x)) || "" : "");
 
 const fromNpc = (sheet) => ({
   rows: (sheet.attacks || []).map((r, k) => ({ id: "a" + k, name: r.n || "Attacco", ocv: has(r.v) ? int(r.v) : null, dmg: r.dmg || "", note: r.note || "", crit: int(sheet.crit) > 0 ? Math.min(19, int(sheet.crit)) : 1 })),
@@ -59,7 +59,7 @@ const fromNpc = (sheet) => ({
 
 // stati e effetti segnati sulle pedine: [chiave, icona, nome, round di partenza]
 // Durate e DCV vengono dal manuale: stordito −2 DCV per 1 round, svenuto 7 round, svenuto/addormentato/immobilizzato/paralizzato DCV 0.
-const STATES = [["buff", "✨", "Potenziato"], ["debuff", "🔻", "Indebolito"], ["shield", "🛡️", "Protetto"], ["conc", "🌀", "Concentrato"], ["invis", "👻", "Invisibile"], ["stun", "😵", "Stordito", 1], ["ko", "💫", "Svenuto", 7], ["sleep", "💤", "Addormentato"], ["par", "🗿", "Paralizzato"], ["imm", "⛓️", "Immobilizzato"], ["blind", "🕶️", "Accecato"], ["fear", "😱", "Spaventato"], ["poison", "☠️", "Avvelenato"], ["sick", "🤢", "Malato"], ["bleed", "🩹", "Emorragia"], ["fire", "🔥", "In fiamme"], ["other", "⭐", "Altro"]];
+export const STATES = [["buff", "✨", "Potenziato"], ["debuff", "🔻", "Indebolito"], ["shield", "🛡️", "Protetto"], ["conc", "🌀", "Concentrato"], ["invis", "👻", "Invisibile"], ["stun", "😵", "Stordito", 1], ["ko", "💫", "Svenuto", 7], ["sleep", "💤", "Addormentato"], ["par", "🗿", "Paralizzato"], ["imm", "⛓️", "Immobilizzato"], ["blind", "🕶️", "Accecato"], ["fear", "😱", "Spaventato"], ["calm", "😌", "Calmato"], ["poison", "☠️", "Avvelenato"], ["sick", "🤢", "Malato"], ["bleed", "🩹", "Emorragia"], ["fire", "🔥", "In fiamme"], ["other", "⭐", "Altro"]];
 const DCV_ZERO = ["ko", "sleep", "par", "imm"];
 const stateOf = (k) => STATES.find((s) => s[0] === k);
 const stateName = (s) => ((stateOf(s.k) || [])[2] || "Stato") + (s.n ? ": " + s.n : "") + (s.r ? " (" + s.r + " round)" : "");
@@ -348,6 +348,7 @@ function Fight({ lib, token, tokens, npcs, mem, setMem, picking, setPicking, onP
     const ok = ranged && ocv !== null ? !fumble && (crit || r <= ocv) : null;
     const tag = fumble ? "💀 Fallimento critico" : crit ? "🌟 Critico" : ok === null ? "" : ok ? "✅ A segno" : "❌ Mancato";
     up({ ...clear, roll: { r, ocv, dcv, ranged, tag, critTo } });
+    if (lib.log) lib.log(["⚔ " + who + " attacca" + (at ? " " + at : "") + (what ? " con " + what : "") + ": d20 " + r + (ocv !== null ? " su " + ocv : "") + (tag ? " " + tag : "")]);
     send("**" + who + "** attacca" + (at ? " **" + at + "**" : "") + (what ? " con **" + what + "**" : "") + "\n🎲 d20 **" + r + "**" + (ocv !== null ? " · " + (ranged ? "soglia" : "OCV") + " **" + ocv + "**" : "") + (tag ? "\n**" + tag + "**" : ""), "1d20");
   };
   const rollWhere = () => {
@@ -358,6 +359,7 @@ function Fight({ lib, token, tokens, npcs, mem, setMem, picking, setPicking, onP
     const loc = locs[side ? side - 1 : 0] || "";
     const zone = loc.slice(loc.indexOf(" ") + 1);
     up({ hit: { dice, sum, loc, zone, head: /Testa/.test(loc) } });
+    if (lib.log) lib.log(["📍 " + who + " colpisce" + (at ? " " + at : "") + ": " + zone]);
     send("**" + who + "** colpisce" + (at ? " **" + at + "**" : "") + "\n🎲 3d6 **" + sum + "** → **" + zone + "**", "3d6 (dove arriva il colpo)");
   };
   const rollDamage = () => {
@@ -365,6 +367,7 @@ function Fight({ lib, token, tokens, npcs, mem, setMem, picking, setPicking, onP
     if (!q) return up({ done: "Non trovo i dadi nei danni: scrivili come 2d6+3." });
     const r = lib.rollDmg(q, 0);
     up({ dmg: { total: r.total, text: r.text, tag: r.tag || "" }, done: "" });
+    if (lib.log) lib.log(["💥 " + who + " danni" + (what ? " (" + what + ")" : "") + ": " + r.total + (at ? " su " + at : "")]);
     send("**" + who + "** tira i danni" + (what ? " di **" + what + "**" : "") + "\n🎲 " + r.text + " = **" + r.total + "**" + (r.tag ? " " + r.tag : ""), formula);
   };
   // la protezione si legge dalla scheda del bersaglio al momento di mostrarla
@@ -493,6 +496,11 @@ function Fight({ lib, token, tokens, npcs, mem, setMem, picking, setPicking, onP
     </div>
   );
 }
+
+// il menu rapido apre il riquadro direttamente sull'attacco
+export const openAttack = () => {
+  lastTab = "atk";
+};
 
 export default function MmFight(props) {
   ReactRef = props.React;

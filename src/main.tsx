@@ -5,7 +5,8 @@ import MmMaster from './assets/MmMaster.jsx';
 import MmNpcPage, { MmNpcOverlay } from './assets/MmNpc.jsx';
 import * as mmRest from './assets/mmRest.js';
 import MmSettings from './assets/MmSettings.jsx';
-import MmFight, { MmDamagePrivate, MmStatesPanel, shortWound, stateList, tickStates } from './assets/MmFight.jsx';
+import MmFight, { MmDamagePrivate, MmStatesPanel, openAttack, shortWound, stateList, tickStates } from './assets/MmFight.jsx';
+import * as mmPlay from './assets/MmPlay.jsx';
 import './assets/legacy-app.js';
 
 // la pagina «Mappa» è scritta a parte: il codice principale la prende da qui quando serve
@@ -23,7 +24,9 @@ import './assets/legacy-app.js';
 (window as unknown as { MmNpcPage: typeof MmNpcPage }).MmNpcPage = MmNpcPage;
 (window as unknown as { MmNpcOverlay: typeof MmNpcOverlay }).MmNpcOverlay = MmNpcOverlay;
 // la lavagna in modalità «Gioco»: attacchi e danni veri (solo master)
-(window as unknown as { MmFight: object }).MmFight = { Panel: MmFight, Damage: MmDamagePrivate, short: shortWound, States: MmStatesPanel, list: stateList, tick: tickStates };
+(window as unknown as { MmFight: object }).MmFight = { Panel: MmFight, Damage: MmDamagePrivate, short: shortWound, States: MmStatesPanel, list: stateList, tick: tickStates, openAttack };
+// gli strumenti della modalità «Gioco»
+(window as unknown as { MmPlay: typeof mmPlay }).MmPlay = mmPlay;
 
 // Touchpad: lo scorrimento laterale non deve far tornare alla pagina precedente (il tasto «indietro» resta come prima)
 document.documentElement.style.overscrollBehaviorX = 'none';
