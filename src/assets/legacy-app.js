@@ -3358,14 +3358,14 @@ return i.jsxs("div",{"data-movfix":"1",className:"bg-emerald-950/40 border borde
 i.jsxs("span",{className:"min-w-0",children:[i.jsx("strong",{className:"text-emerald-300",children:"✔ Movimento sistemato: "}),"tolto il +"+mf.old+" scritto a mano, ora è quello calcolato. Se deve aumentare, si aggiunge un potere."]}),
 canEdit&&i.jsx("button",{type:"button",onClick:()=>d({...o,movFix:{v:1,old:0},updatedAt:Date.now()}),className:"shrink-0 px-3 py-1 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold cursor-pointer",children:"Ok"})]})
 }
-// Correzione una tantum: P.Av. magici avuti in più rispetto alla tabella del manuale (id del PG -> punti da togliere dal contatore). Controllo del 30/12/2026.
-const MM_PAM_FIX={pg_1cd702a519f4:1,pg_bfe07657f756:3,pg_91fd3325cc5e:1};
+// Correzione una tantum: P.Av. magici diversi da tabella del manuale meno liste prese (id del PG -> [punti da togliere, contatore]; un numero negativo li aggiunge). Controllo del 30/12/2026.
+const MM_PAM_FIX={pg_1cd702a519f4:[1],pg_bfe07657f756:[3],pg_91fd3325cc5e:[1],pg_c1f91717d258:[9],pg_b05ae30bbd02:[-3,"advancementPointsMagicEssence"]};
 function MmPamFix({o,d,canEdit}){
 const pf=o.pamFix,run=canEdit&&!!MM_PAM_FIX[o.id]&&!(pf&&pf.v>=1),L=Se.useRef(o);L.current=o;
-Se.useEffect(()=>{if(!run)return;const t=setTimeout(()=>{const c=L.current;if(c.pamFix&&c.pamFix.v>=1)return;const from=Number(c.advancementPointsMagic)||0,to=Math.max(0,mmR2m(from-MM_PAM_FIX[c.id]));d({...c,advancementPointsMagic:to,pamFix:{v:1,from,to,seen:from===to},updatedAt:Date.now()})},1000);return()=>clearTimeout(t)},[run]);
+Se.useEffect(()=>{if(!run)return;const t=setTimeout(()=>{const c=L.current;if(c.pamFix&&c.pamFix.v>=1)return;const[q,k="advancementPointsMagic"]=MM_PAM_FIX[c.id],from=Number(c[k])||0,to=Math.max(0,mmR2m(from-q));d({...c,[k]:to,pamFix:{v:1,from,to,realm:/Essence/.test(k)?"Essenza":"",seen:from===to},updatedAt:Date.now()})},1000);return()=>clearTimeout(t)},[run]);
 if(!pf||pf.seen)return null;
 return i.jsxs("div",{"data-pamfix":"1",className:"bg-emerald-950/40 border border-emerald-500/50 rounded-2xl p-3 text-xs text-emerald-100 flex flex-wrap items-start justify-between gap-2",children:[
-i.jsxs("span",{className:"min-w-0",children:[i.jsx("strong",{className:"text-emerald-300",children:"✔ Punti magia controllati: "}),"i Punti Avanzamento Magici passano da "+mmFmt(pf.from)+" a "+mmFmt(pf.to)+". Ne avevi più di quanti ne dà la tabella del manuale per il tuo livello."]}),
+i.jsxs("span",{className:"min-w-0",children:[i.jsx("strong",{className:"text-emerald-300",children:"✔ Punti magia controllati: "}),"i Punti Avanzamento Magici"+(pf.realm?" di "+pf.realm:"")+" passano da "+mmFmt(pf.from)+" a "+mmFmt(pf.to)+". "+(pf.to<pf.from?"Ne avevi più":"Ne avevi meno")+" di quanti ne restano dalla tabella del manuale tolte le liste che hai preso."]}),
 canEdit&&i.jsx("button",{type:"button",onClick:()=>d({...o,pamFix:{...pf,seen:!0},updatedAt:Date.now()}),className:"shrink-0 px-3 py-1 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold cursor-pointer",children:"Ok"})]})
 }
 function MmAtkFix({o,d,canEdit}){
