@@ -63,11 +63,11 @@ export const STATES = [["buff", "✨", "Potenziato"], ["debuff", "🔻", "Indebo
 const DCV_ZERO = ["ko", "sleep", "par", "imm"];
 const stateOf = (k) => STATES.find((s) => s[0] === k);
 const stateName = (s) => ((stateOf(s.k) || [])[2] || "Stato") + (s.n ? ": " + s.n : "") + (s.r ? " (" + s.r + " round)" : "");
-// quelli dei PG letti dalla loro scheda (campo «fx»): si aggiornano da soli
+// quelli dei PG letti dalla loro scheda (campo «tfx»): si aggiornano da soli
 const AUTO = { conc: ["🌀", "Concentrato"], buff: ["✨", "Potenziato"], debuff: ["🔻", "Indebolito"], magic: ["🔮", "Effetto in corso"] };
 export const stateList = (token) => {
   const out = ((token && token.st) || []).filter((s) => stateOf(s.k)).map((s) => ({ k: s.k, icon: stateOf(s.k)[1], text: stateName(s), secret: !!s.h }));
-  for (const a of (token && token.fx) || []) {
+  for (const a of (token && token.tfx) || []) {
     if (!AUTO[a.k]) continue;
     const text = AUTO[a.k][1] + ": " + a.n;
     const same = out.find((s) => s.k === a.k && !s.secret);
@@ -127,7 +127,7 @@ function States({ token, onPatch }) {
     <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
       {token.pgId && (
         <div style={{ ...note, border: "1px solid #334155", borderRadius: 8, padding: "4px 7px" }}>
-          Dalla scheda, da soli: {(token.fx || []).length ? token.fx.filter((a) => AUTO[a.k]).map((a) => AUTO[a.k][0] + " " + a.n).join(" · ") : "nessun effetto attivo"}
+          Dalla scheda, da soli: {(token.tfx || []).length ? token.tfx.filter((a) => AUTO[a.k]).map((a) => AUTO[a.k][0] + " " + a.n).join(" · ") : "nessun effetto attivo"}
         </div>
       )}
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 3 }}>

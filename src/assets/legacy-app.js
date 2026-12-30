@@ -4776,7 +4776,7 @@ Se.useEffect(()=>{if(!master)return;const ping=()=>{post({action:"ping"})};ping(
 const pgKey=draft?draft.tokens.filter(t=>t.pgId).map(t=>t.pgId).join("|"):"";
 Se.useEffect(()=>{if(!master||!editId||!pgKey)return;let dead=!1;const run=()=>{const d=draftRef.current;if(document.hidden||!d||d.id!==editRef.current)return;const lib=mmFightLib(room||"",tokRef);
 Promise.all([...new Set(d.tokens.filter(t=>t.pgId).map(t=>t.pgId))].map(id=>lib.pg(id).then(x=>[id,x&&x.auto]).catch(()=>[id,null]))).then(res=>{const cur=draftRef.current;if(dead||!cur||cur.id!==d.id)return;const by=Object.fromEntries(res.filter(r=>r[1]));let chg=!1;
-const tokens=cur.tokens.map(t=>{const a=t.pgId&&by[t.pgId];if(!a||JSON.stringify(t.fx||[])===JSON.stringify(a))return t;chg=!0;return{...t,fx:a.length?a:void 0}});chg&&change({tokens})})};
+const tokens=cur.tokens.map(t=>{const a=t.pgId&&by[t.pgId];if(!a||JSON.stringify(t.tfx||[])===JSON.stringify(a))return t;chg=!0;return{...t,tfx:a.length?a:void 0}});chg&&change({tokens})})};
 const t0=setTimeout(run,1200),iv=setInterval(run,20000);return()=>{dead=!0;clearTimeout(t0);clearInterval(iv)}},[master,editId,pgKey]);
 // se c'era già una sessione master in questa scheda del browser, la riprende
 Se.useEffect(()=>{if(token&&!master){api("POST","",{action:"list",token}).then(r=>{if(r.ok){if(r.data.role!=="dev")setMaster(!0);else setToken("")}else{try{sessionStorage.removeItem(tkKey)}catch(e){}setToken("")}})}},[]);
