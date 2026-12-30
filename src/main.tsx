@@ -18,3 +18,22 @@ import './assets/legacy-app.js';
 // le schede NPC: la pagina e la scheda che si apre sopra la lavagna
 (window as unknown as { MmNpcPage: typeof MmNpcPage }).MmNpcPage = MmNpcPage;
 (window as unknown as { MmNpcOverlay: typeof MmNpcOverlay }).MmNpcOverlay = MmNpcOverlay;
+
+// Touchpad: lo scorrimento laterale non deve far tornare alla pagina precedente (il tasto «indietro» resta come prima)
+document.documentElement.style.overscrollBehaviorX = 'none';
+document.body.style.overscrollBehaviorX = 'none';
+// per i browser che non bastano le due righe sopra: si ferma il gesto quando non c'è più niente da scorrere di lato
+window.addEventListener(
+  'wheel',
+  (e) => {
+    if (e.defaultPrevented || e.ctrlKey || Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+    const more = (el: Element) => (e.deltaX < 0 ? el.scrollLeft > 0 : el.scrollLeft + el.clientWidth < el.scrollWidth - 1);
+    for (let el = e.target as Element | null; el && el !== document.body && el !== document.documentElement; el = el.parentElement) {
+      if (el.scrollWidth > el.clientWidth && /auto|scroll/.test(getComputedStyle(el).overflowX) && more(el)) return;
+    }
+    const page = document.scrollingElement;
+    if (page && more(page)) return;
+    e.preventDefault();
+  },
+  { passive: false },
+);

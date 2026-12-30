@@ -1116,6 +1116,19 @@ async function dateState(force) {
   return { date: cur ? { y: cur.y, m: cur.m, d: cur.d, abs: toAbs(cur.y, cur.m, cur.d), src: cur.src || 'master', at: cur.at || 0, rec: cur.rec || '' } : null, log, assist, discord: discordDateOn(), syncError };
 }
 
+// Più finestre (o dispositivi) insieme: restano validi gli ultimi accessi entrati, per ciascun ruolo.
+const MAX_SESSIONS = 6;
+function sessionsOf(raw) {
+  try {
+    const v = JSON.parse(raw);
+    // il formato vecchio era un accesso solo
+    return (Array.isArray(v.list) ? v.list : [v]).filter((x) => x && typeof x.token === 'string' && x.token);
+  } catch {
+    return [];
+  }
+}
+const sessionsRec = (list) => (list.length ? JSON.stringify({ list }) : '');
+
 // Chi ha questo accesso: 'master', 'dev' o nessuno. I due hanno posti separati, così il developer non butta fuori il master.
 async function tokenRole(token) {
   if (!token) return null;
@@ -1123,11 +1136,9 @@ async function tokenRole(token) {
   const b = Buffer.from(String(token));
   for (const [raw, role] of [[master, 'master'], [dev, 'dev']]) {
     if (!raw) continue;
-    try {
-      const a = Buffer.from(String(JSON.parse(raw).token));
+    for (const s of sessionsOf(raw)) {
+      const a = Buffer.from(s.token);
       if (a.length === b.length && crypto.timingSafeEqual(a, b)) return role;
-    } catch {
-      /* chiave rovinata: si ignora */
     }
   }
   return null;
@@ -1269,7 +1280,8 @@ async function main(req, res) {
         return res.status(401).json({ error: 'bad_password' });
       }
       const token = crypto.randomBytes(16).toString('hex');
-      await kSet(head ? K().LOCK : K().DEVLOCK, JSON.stringify({ token, at: Date.now() }));
+      const lockKey = head ? K().LOCK : K().DEVLOCK;
+      await kSet(lockKey, sessionsRec(sessionsOf(await kGet(lockKey)).concat({ token, at: Date.now() }).slice(-MAX_SESSIONS)));
       if (head) await kSet(K().LIVE, String(Date.now()));
       return res.status(200).json({ token, role: head ? 'master' : 'dev' });
     }
@@ -1995,7 +2007,8 @@ async function main(req, res) {
     if (!role) return res.status(401).json({ error: 'not_master' });
     // il developer non risulta come «master collegato» ai giocatori
     if (role === 'dev' && (action === 'ping' || action === 'away' || action === 'logout')) {
-      if (action === 'logout') await kSet(K().DEVLOCK, '');
+      // esce solo questa finestra: le altre restano dentro
+      if (action === 'logout') await kSet(K().DEVLOCK, sessionsRec(sessionsOf(await kGet(K().DEVLOCK)).filter((s) => s.token !== body.token)));
       return res.status(200).json({ ok: true });
     }
     // la lavagna è del master: al developer restano solo gli NPC (li usa anche la cassa comune)
@@ -2015,7 +2028,8 @@ async function main(req, res) {
     }
     if (action === 'logout') {
       await kSet(K().LIVE, '0');
-      await kSet(K().LOCK, '');
+      // esce solo questa finestra: le altre restano dentro (e con il prossimo segnale risultano di nuovo collegate)
+      await kSet(K().LOCK, sessionsRec(sessionsOf(await kGet(K().LOCK)).filter((s) => s.token !== body.token)));
       return res.status(200).json({ ok: true });
     }
 
@@ -2054,6 +2068,8 @@ async function main(req, res) {
       if (next.length < 8 || next.length > 100) return res.status(400).json({ error: 'weak_password' });
       if (isDev(next)) return res.status(400).json({ error: 'same_as_dev' });
       await setMasterPassword(next);
+      // con la password nuova escono tutti gli altri accessi master: resta solo questo
+      await kSet(K().LOCK, sessionsRec(sessionsOf(await kGet(K().LOCK)).filter((s) => s.token === body.token)));
       return res.status(200).json({ ok: true });
     }
 
@@ -2114,7 +2130,7 @@ async function main(req, res) {
       await hSet(K().NPC, id, JSON.stringify(cleanNpc(first, id)));
       for (const rec of boards) {
         if (!(rec.tokens || []).some(free)) continue;
-        await saveBoard({ ...rec, tokens: rec.tokens.map((t) => (free(t) ? { ...t, sheet: id } : t)) });
+        await saveBoard({ ...rec, tokens: rec.tokens.map((t) => (free(t) ? { ...t, sheet: id } : t)), mrev: (rec.mrev || 0) + 1, mw: 'altro' });
       }
       return res.status(200).json({ ok: true, id });
     }
@@ -2200,7 +2216,15 @@ async function main(req, res) {
     if (!rec) return res.status(404).json({ error: 'not_found' });
 
     // il master legge la lavagna completa (senza filtri della nebbia)
-    if (action === 'get') return res.status(200).json(publicOf(rec));
+    if (action === 'get') return res.status(200).json({ ...publicOf(rec), mrev: rec.mrev || 0, mw: rec.mw || '' });
+
+    // con più finestre del master: chi è rimasto indietro non sovrascrive le modifiche fatte in un'altra
+    const win = /^[a-z0-9]{4,20}$/.test(String(body.win || '')) ? String(body.win) : 'altro';
+    const writes = action === 'save' || action === 'setBg' || action === 'clearBg';
+    if (writes && body.base !== undefined && rec.mw && rec.mw !== win && (rec.mrev || 0) !== Number(body.base)) {
+      return res.status(409).json({ error: 'stale' });
+    }
+    const stamp = { mrev: (rec.mrev || 0) + 1, mw: win };
 
     if (action === 'save') {
       const st = body.state && typeof body.state === 'object' ? body.state : {};
@@ -2217,11 +2241,12 @@ async function main(req, res) {
         symLabels: st.symLabels === undefined ? rec.symLabels !== false : st.symLabels !== false,
         rev: rec.rev + 1,
         updatedAt: Date.now(),
+        ...stamp,
       };
       if (JSON.stringify(next).length > MAX_STATE_CHARS) return res.status(413).json({ error: 'too_large' });
       await saveBoard(next);
       await publishIfActive(next);
-      return res.status(200).json({ ok: true, rev: next.rev });
+      return res.status(200).json({ ok: true, rev: next.rev, mrev: next.mrev });
     }
 
     if (action === 'setBg') {
@@ -2232,18 +2257,18 @@ async function main(req, res) {
       const h = Math.round(num(body.h, 100, 8000, 0));
       if (!w || !h) return res.status(400).json({ error: 'bad_image' });
       await hSet(K().IMGS, rec.id, image);
-      const next = { ...rec, bg: { v: Date.now(), w, h }, rev: rec.rev + 1, updatedAt: Date.now() };
+      const next = { ...rec, bg: { v: Date.now(), w, h }, rev: rec.rev + 1, updatedAt: Date.now(), ...stamp };
       await saveBoard(next);
       await publishIfActive(next);
-      return res.status(200).json({ ok: true, bg: next.bg, rev: next.rev });
+      return res.status(200).json({ ok: true, bg: next.bg, rev: next.rev, mrev: next.mrev });
     }
 
     if (action === 'clearBg') {
       await hDel(K().IMGS, rec.id);
-      const next = { ...rec, bg: null, rev: rec.rev + 1, updatedAt: Date.now() };
+      const next = { ...rec, bg: null, rev: rec.rev + 1, updatedAt: Date.now(), ...stamp };
       await saveBoard(next);
       await publishIfActive(next);
-      return res.status(200).json({ ok: true, rev: next.rev });
+      return res.status(200).json({ ok: true, rev: next.rev, mrev: next.mrev });
     }
 
     if (action === 'activate') {
