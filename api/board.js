@@ -581,7 +581,8 @@ function cleanFx(f) {
     .filter((m) => m.k && m.v !== 0);
   const pmF = Math.round(num(f.pmF, 0, 99, 0));
   const pmE = Math.round(num(f.pmE, 0, 99, 0));
-  return mods.length || pmF || pmE ? { mods, pmF, pmE } : null;
+  // «permanente»: toglierlo dà un malus, quindi le sue caratteristiche contano al passaggio di livello
+  return mods.length || pmF || pmE ? { mods, pmF, pmE, ...(typeof f.perm === 'boolean' ? { perm: f.perm } : {}) } : null;
 }
 function cleanItem(src) {
   const s = src && typeof src === 'object' ? src : {};
