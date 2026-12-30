@@ -576,6 +576,10 @@ function cleanItem(src) {
               ...(num(ps.soul, 0, 10, 0) > 0 ? { soul: Math.round(num(ps.soul, 0, 10, 0)) } : {}),
               ...(text(ps.slot, 80).trim() ? { slot: text(ps.slot, 80).trim(), ...(ps.slotUsed === true ? { slotUsed: true } : {}) } : {}),
               ...(text(ps.flusso, 200).trim() ? { flusso: text(ps.flusso, 200).trim() } : {}),
+              // liste contenute nell'oggetto (blocchi 0-3)
+              ...(Array.isArray(ps.lists) && ps.lists.length
+                ? { lists: ps.lists.slice(0, 8).map((l) => ({ id: text(String((l && l.id) || ''), 60), blocks: (Array.isArray(l && l.blocks) ? l.blocks : []).map(Number).filter((b) => [0, 1, 2, 3].includes(b)) })).filter((l) => l.id && l.blocks.length) }
+                : {}),
             };
           })()
         : null,
