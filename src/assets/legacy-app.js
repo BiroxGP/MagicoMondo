@@ -3027,12 +3027,12 @@ if(back.length&&removed.every(x=>paid.indexOf(x)>=0)){const patch={spellPaid:res
 if(back.length&&!confirm("Togliere questi incantesimi? Non risultano presi con i punti da qui, quindi i P.Av. magici non tornano indietro."))return;
 done({spellPaid:rest});return}
 done({})}
-// Punti avanzamento magici che i livelli delle classi hanno dato in tutto (tabella del manuale, dimezzati per la classe minore).
+// Punti avanzamento magici che i livelli delle classi hanno dato in tutto (tabella del manuale; pieni anche per la classe minore, che dimezza solo i P.Av. e i Punti Personaggio).
 function mmMagicExpected(o){
-const dual=mmIsDual(o),lp=mmLvlOf(o,"p"),lq=dual?mmLvlOf(o,"s"):0,split=mmSplitsMagic(o),out={f:0,e:0,t:0};
+const dual=mmIsDual(o),split=mmSplitsMagic(o),out={f:0,e:0,t:0};
 for(const w of dual?["p","s"]:["p"]){const cls=mmClsOf(o,w);if(!cls||!cls.spellAccess)continue;
-const L=Math.min(mmLvlOf(o,w),MM_TOPLV),minor=dual&&(w==="p"?lp<lq:lq<=lp);
-for(let l=1;l<=L;l++)for(const x of mmMagicParts(cls,l,mmPermAttrs(o))){const v=(x.t+x.b)*(minor?0.5:1);if(split){if(mmMagicRealm(cls,x)==="Flusso")out.f+=v;else out.e+=v}else out.t+=v}}
+const L=Math.min(mmLvlOf(o,w),MM_TOPLV);
+for(let l=1;l<=L;l++)for(const x of mmMagicParts(cls,l,mmPermAttrs(o))){const v=x.t+x.b;if(split){if(mmMagicRealm(cls,x)==="Flusso")out.f+=v;else out.e+=v}else out.t+=v}}
 return out}
 // Avvisi nella pagina Incantesimi: stessa lista presa con tutte e due le classi; P.Av. Magici che non tornano con livello e incantesimi. Non cambiano mai niente.
 function MmSpellCheck({o}){
@@ -3232,7 +3232,7 @@ function MmLevelModal({o,which,L,onClose,onApply,catchup,half}){
 const[conn,setConn]=Se.useState(""),[sk0,setSk0]=Se.useState(""),[af0,setAf0]=Se.useState(""),[pro,setPro]=Se.useState(""),[proNew,setProNew]=Se.useState(""),[buys,setBuys]=Se.useState([]),[thief,setThief]=Se.useState({}),[rec,setRec]=Se.useState(""),[pmFirst,setPmFirst]=Se.useState(""),
 T0=MM_LVL[L],T=half?{px:T0.px,pp:T0.pp/2,A:T0.A,B:T0.B,C:T0.C,D:T0.D,bint:T0.bint}:T0,cls=mmClsOf(o,which)||{},cat=String(cls.advancementCategory||"C").toUpperCase().charAt(0),pair=T[cat]||T.C,
 perm=mmPermMods(o),bint=T.bint?$e(mmPermAttrs(o).INT,(o.attributeBonusOverrides||{}).INT):0,split=mmSplitBonus(bint),std=catchup?0:(pair[0]+split[0])/(half?2:1),rap=catchup?0:(pair[1]+split[1])/(half?2:1),
-parts=catchup?[]:mmMagicParts(cls,L,mmPermAttrs(o)).map(x=>half?{...x,t:x.t/2,b:x.b/2}:x),[stdN,rapN]=mmStdRap(std,rap),split2=mmSplitsMagic(o),
+parts=catchup?[]:mmMagicParts(cls,L,mmPermAttrs(o)),[stdN,rapN]=mmStdRap(std,rap),split2=mmSplitsMagic(o),
 after=catchup?o:mmLvlBase(o,which,L),cap=mmCap(catchup?mmLvlBase(o,which,L):after),skills=o.skills||[],
 findSk=n=>{const x=skills.findIndex(s=>s.name===n);if(x>=0)return x;const m=skills.map((s,k)=>Sn(n,s.name)?k:-1).filter(k=>k>=0);return m.length===1?m[0]:-1},
 valOf=n=>{const k=findSk(n);return k>=0?(skills[k].value||0):((cls.baseSkills||{})[n]||0)},
@@ -3275,7 +3275,7 @@ master=[T.maestro&&"Piccolo maestro",T.tal&&"Talent",T.destino&&"Carta del desti
 auto=[T.cls&&"capacità di classe",T.race&&"capacità di razza"].filter(Boolean);
 return i.jsx("div",{style:{position:"fixed",top:0,left:0,right:0,bottom:0,background:"rgba(0,0,0,0.65)",zIndex:60,display:"flex",alignItems:"center",justifyContent:"center",padding:"12px"},children:i.jsxs("div",{style:{background:"#fff",color:"#0f172a",borderRadius:"12px",padding:"18px",width:"100%",maxWidth:"440px",maxHeight:"92dvh",overflowY:"auto"},className:"space-y-3",children:[
 i.jsx("h4",{className:"text-sm font-bold text-slate-900",children:"⬆ "+(cls.name||"Classe")+": livello "+(L-1)+" → "+L}),
-half&&i.jsx("div",{className:"text-[11px] text-slate-600",children:"Classe minore: finché non raggiunge il livello dell'altra classe, i punti avanzamento e i Punti Personaggio sono dimezzati. Connessa, skill a 0, proskill e +4% non si assegnano."}),
+half&&i.jsx("div",{className:"text-[11px] text-slate-600",children:"Classe minore: finché non raggiunge il livello dell'altra classe, i punti avanzamento e i Punti Personaggio sono dimezzati (i Punti Avanzamento Magici sono pieni). Connessa, skill a 0, proskill e +4% non si assegnano."}),
 catchup&&i.jsx("div",{className:"text-[11px] text-slate-600",children:"Questo PG è stato creato direttamente al livello "+o.level+": i punti avanzamento (standard e rapidi) e magici di tutti i livelli li hai già avuti alla creazione, dentro il totale. Qui non si ridanno: scegli solo i premi di questo livello."}),
 i.jsxs("div",{children:[perm.length>0&&row("Oggetti permanenti",perm.map(m=>m.k+" "+mmSigned(m.v)).join(", "),"Contano in questo passaggio di livello: "+[...new Set(perm.map(m=>m.from))].join(", ")+"."),row("Punti Personaggio","+"+mmFmt(T.pp),half?"Metà di "+T0.pp+" (classe minore).":void 0),!catchup&&row("Punti standard",mmSigned(stdN),(half?"Dimezzati (classe minore). ":"")+"Vanno nei Punti Avanzamento della scheda. Categoria "+cat+", in tabella "+pair[0]+"/"+pair[1]+": standard "+pair[0]+(split[0]?", bonus INT "+mmSigned(split[0]):"")+(rap<0?", malus dei rapidi "+mmSigned(rap):"")+"."),
 !catchup&&row("⚡ Punti rapidi",mmSigned(rapN),"Tabella "+pair[1]+(split[1]?", bonus INT "+mmSigned(split[1]):"")+". Si spendono qui sotto, adesso."),
@@ -3325,7 +3325,7 @@ i.jsx("p",{className:"text-xs text-slate-600",children:"Servono le caratteristic
 i.jsxs("select",{value:id,onChange:e=>setId(e.target.value),className:"w-full bg-white border border-slate-400 rounded-lg px-2 py-2 text-xs",children:[i.jsx("option",{value:"",children:"— scegli la classe —"}),...ge.filter(h=>h.id!==o.primaryClassId).map(h=>i.jsx("option",{value:h.id,children:(dl(h,o).isValid?"✓ ":"✕ ")+h.name+(h.requirement2nd?" ("+h.requirement2nd+")":"")},h.id))]}),
 p&&(p.req.isValid?i.jsx("div",{style:box("#dcfce7","#16a34a","#14532d"),children:"✓ Requisiti soddisfatti"}):i.jsxs("div",{style:box("#fee2e2","#dc2626","#7f1d1d"),children:[i.jsx("strong",{children:"✕ Mancano:"}),...[...p.req.missingAttrs,...p.req.missingSkills].map((t,j)=>i.jsx("div",{children:"• "+t},j))]})),
 p&&i.jsxs("div",{style:box("#f8fafc","#cbd5e1","#0f172a"),children:[i.jsx("strong",{children:"Costo: "+p.cost+" Punti Avanzamento"}),i.jsx("div",{children:"• Seconda classe: 12"}),...p.pre.uncoveredPrereqs.map((t,j)=>i.jsx("div",{children:"• "+t},"u"+j)),i.jsx("div",{style:{fontWeight:800,color:p.have>=p.cost?"#14532d":"#b91c1c"},children:p.have>=p.cost?"Ti restano "+mmFmt(mmR2(p.have-p.cost)):"Ti mancano "+mmFmt(mmR2(p.cost-p.have))+" punti"})]}),
-p&&i.jsxs("div",{style:box("#fffbeb","#f59e0b","#78350f"),children:[i.jsx("strong",{children:"Cosa ottieni"}),...gains.map((t,j)=>i.jsx("div",{children:"• "+t},j)),i.jsx("div",{style:{marginTop:"4px"},children:"La nuova classe parte dal 1° livello con i suoi PX. Finché non raggiunge il livello dell'altra classe, ogni livello dà i punti avanzamento e i Punti Personaggio dimezzati (senza premi di scelta)."})]}),
+p&&i.jsxs("div",{style:box("#fffbeb","#f59e0b","#78350f"),children:[i.jsx("strong",{children:"Cosa ottieni"}),...gains.map((t,j)=>i.jsx("div",{children:"• "+t},j)),i.jsx("div",{style:{marginTop:"4px"},children:"La nuova classe parte dal 1° livello con i suoi PX. Finché non raggiunge il livello dell'altra classe, ogni livello dà i punti avanzamento e i Punti Personaggio dimezzati, i Punti Avanzamento Magici pieni (senza premi di scelta)."})]}),
 i.jsxs("div",{className:"flex gap-2 justify-end pt-1",children:[i.jsx("button",{type:"button",onClick:()=>setOpen(!1),className:"px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer border border-slate-300",children:"Annulla"}),i.jsx("button",{type:"button",onClick:take,disabled:!p||!p.ok,className:"px-4 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold cursor-pointer disabled:opacity-40",children:p?"Prendi "+p.cls.name+" (−"+p.cost+")":"Prendi la classe"})]})
 ]})})]})
 }
@@ -3434,10 +3434,12 @@ i.jsxs("span",{className:"min-w-0",children:[i.jsx("strong",{className:"text-eme
 canEdit&&i.jsx("button",{type:"button",onClick:()=>d({...o,movFix:{v:1,old:0},updatedAt:Date.now()}),className:"shrink-0 px-3 py-1 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold cursor-pointer",children:"Ok"})]})
 }
 // Correzione una tantum: P.Av. magici diversi da tabella del manuale meno liste prese (id del PG -> [punti da togliere, contatore]; un numero negativo li aggiunge). Controllo del 30/12/2026.
-const MM_PAM_FIX={pg_1cd702a519f4:[1],pg_bfe07657f756:[3],pg_91fd3325cc5e:[1],pg_b05ae30bbd02:[-3,"advancementPointsMagicEssence"]};
+const MM_PAM_FIX={pg_1cd702a519f4:[1],pg_bfe07657f756:[2],pg_91fd3325cc5e:[1],pg_b05ae30bbd02:[-3,"advancementPointsMagicEssence"]};
+// 31/12/2026: la classe minore non dimezza i Punti Avanzamento Magici. A chi era già stato corretto col conto sbagliato si rende la differenza.
+const MM_PAM_BACK={pg_bfe07657f756:1};
 function MmPamFix({o,d,canEdit}){
-const pf=o.pamFix,run=canEdit&&!!MM_PAM_FIX[o.id]&&!(pf&&pf.v>=1),L=Se.useRef(o);L.current=o;
-Se.useEffect(()=>{if(!run)return;const t=setTimeout(()=>{const c=L.current;if(c.pamFix&&c.pamFix.v>=1)return;const[q,k="advancementPointsMagic"]=MM_PAM_FIX[c.id],from=Number(c[k])||0,to=Math.max(0,mmR2m(from-q));d({...c,[k]:to,pamFix:{v:1,from,to,realm:/Essence/.test(k)?"Essenza":"",seen:from===to},updatedAt:Date.now()})},1000);return()=>clearTimeout(t)},[run]);
+const pf=o.pamFix,back=!!(MM_PAM_BACK[o.id]&&pf&&pf.v===1),run=canEdit&&(back||!!MM_PAM_FIX[o.id]&&!(pf&&pf.v>=1)),L=Se.useRef(o);L.current=o;
+Se.useEffect(()=>{if(!run)return;const t=setTimeout(()=>{const c=L.current,was=c.pamFix;if(back){if(!was||was.v!==1)return;const now=Number(c.advancementPointsMagic)||0,to=mmR2m(now+MM_PAM_BACK[c.id]);d({...c,advancementPointsMagic:to,pamFix:{v:2,from:was.seen?now:was.from,to,realm:"",seen:!1},updatedAt:Date.now()});return}if(was&&was.v>=1)return;const[q,k="advancementPointsMagic"]=MM_PAM_FIX[c.id],from=Number(c[k])||0,to=Math.max(0,mmR2m(from-q));d({...c,[k]:to,pamFix:{v:1,from,to,realm:/Essence/.test(k)?"Essenza":"",seen:from===to},updatedAt:Date.now()})},1000);return()=>clearTimeout(t)},[run]);
 if(!pf||pf.seen)return null;
 return i.jsxs("div",{"data-pamfix":"1",className:"bg-emerald-950/40 border border-emerald-500/50 rounded-2xl p-3 text-xs text-emerald-100 flex flex-wrap items-start justify-between gap-2",children:[
 i.jsxs("span",{className:"min-w-0",children:[i.jsx("strong",{className:"text-emerald-300",children:"✔ Punti Avanzamento Magici controllati: "}),(pf.realm?"quelli di "+pf.realm:"il contatore")+(pf.realm?" passano":" passa")+" da "+mmFmt(pf.from)+" a "+mmFmt(pf.to)+". "+(pf.to<pf.from?"Ne avevi più":"Ne avevi meno")+" di quanti ne restano dalla tabella del manuale tolte le liste che hai preso."]}),
