@@ -2943,7 +2943,7 @@ function mmSplitsMagic(o){return[o.primaryClassId,o.secondaryClassId].some(id=>{
 // Regno dei punti di una riga della tabella; le classi con un valore solo vanno nel regno della classe.
 function mmMagicRealm(cls,part){return part.k||(/sacerdote|vestale|druido/i.test((cls&&cls.name)||"")?"Flusso":"Essenza")}
 function mmAddMagic(o,cls,parts){
-const r=v=>Math.round(v*100)/100,sum=l=>l.reduce((a,x)=>a+x.t+x.b,0);
+const r=v=>Math.round(v*100)/100,sum=l=>l.reduce((a,x)=>a+x.t+x.b-(x.rec||0),0);
 if(!mmSplitsMagic(o))return{advancementPointsMagic:r((Number(o.advancementPointsMagic)||0)+sum(parts))};
 const add=(k,realm)=>r((Number(o[k])||0)+sum(parts.filter(x=>mmMagicRealm(cls,x)===realm)));
 return{advancementPointsMagicFlux:add("advancementPointsMagicFlux","Flusso"),advancementPointsMagicEssence:add("advancementPointsMagicEssence","Essenza")}
@@ -3034,13 +3034,23 @@ for(const w of dual?["p","s"]:["p"]){const cls=mmClsOf(o,w);if(!cls||!cls.spellA
 const L=Math.min(mmLvlOf(o,w),MM_TOPLV);
 for(let l=1;l<=L;l++)for(const x of mmMagicParts(cls,l,mmPermAttrs(o))){const v=x.t+x.b;if(split){if(mmMagicRealm(cls,x)==="Flusso")out.f+=v;else out.e+=v}else out.t+=v}}
 return out}
+// P.Av. magici già spesi oltre quelli avuti (liste prese in più, anche in addestramento): non si tolgono le liste, si recuperano ai passaggi di livello.
+function mmMagicDebt(o){
+const ex=mmMagicExpected(o),sp=cd(o),run=(o.trainings||[]).filter(t=>t.status==="corso"&&Number(t.pam)),held=k=>run.filter(t=>t.pamKey===k).reduce((a,t)=>a+Number(t.pam),0),pws=mmPowers(o),pw=k=>pws.reduce((a,p)=>a+(Number(p[k])||0),0),pos=v=>Math.max(0,mmR2m(v));
+if(!mmSplitsMagic(o))return{t:pos(sp.totalSpent+held("advancementPointsMagic")-ex.t-ex.f-ex.e-pw("pam")-pw("pamF")-pw("pamE"))};
+let f=pos(sp.flussoSpent+held("advancementPointsMagicFlux")-ex.f-pw("pamF")),e=pos(sp.essenzaSpent+held("advancementPointsMagicEssence")-ex.e-pw("pamE")),g=pw("pam");
+const gf=Math.min(f,g);f=mmR2m(f-gf);e=pos(e-(g-gf));return{f,e}}
+// I punti del nuovo livello coprono prima quelli spesi in più: a ogni voce si segna quanto viene recuperato.
+function mmMagicRecover(o,cls,parts){
+if(!parts.length)return parts;const debt=mmMagicDebt(o),split=mmSplitsMagic(o);
+return parts.map(x=>{const k=split?mmMagicRealm(cls,x)==="Flusso"?"f":"e":"t",rec=Math.min(debt[k]||0,x.t+x.b);if(rec<=0)return x;debt[k]=mmR2m(debt[k]-rec);return{...x,rec:mmR2m(rec)}})}
 // Avvisi nella pagina Incantesimi: stessa lista presa con tutte e due le classi; P.Av. Magici che non tornano con livello e incantesimi. Non cambiano mai niente.
 function MmSpellCheck({o}){
 const kA=o.knownSpellIds||[],kB=o.secondaryKnownSpellIds||[],msgs=[];
 if(mmIsDual(o)){const dup=ba.filter(l=>l.spells.some(sp=>kA.indexOf(sp.id)>=0)&&l.spells.some(sp=>kB.indexOf(sp.id)>=0)).map(l=>l.name);
 if(dup.length)msgs.push("Hai la stessa lista con tutte e due le classi: "+dup.join(", ")+". Prenderla due volte non ha senso (l'app non ha tolto niente: se è un errore va sistemato a mano).")}
 if(o.isPlayCopy){try{const ex=mmMagicExpected(o),sp=cd(o),ts=ex.f+ex.e+ex.t,sum=(Number(o.advancementPointsMagic)||0)+(Number(o.advancementPointsMagicFlux)||0)+(Number(o.advancementPointsMagicEssence)||0),diff=mmR2m(sum+sp.totalSpent-ts);
-if(ts>0&&diff>=0.01){const pw=mmR2m(mmPowers(o).reduce((a,p)=>a+(Number(p.pam)||0)+(Number(p.pamF)||0)+(Number(p.pamE)||0),0));msgs.push("Sei sopra di "+mmFmt(diff)+" P.Av. magici rispetto ai punti base del tuo livello ("+mmFmt(mmR2m(ts))+")"+(pw?", di cui "+mmFmt(pw)+" da poteri":"")+".")}}catch(err){}}
+if(ts>0&&diff>=0.01){const pw=mmR2m(mmPowers(o).reduce((a,p)=>a+(Number(p.pam)||0)+(Number(p.pamF)||0)+(Number(p.pamE)||0),0));msgs.push("Sei sopra di "+mmFmt(diff)+" P.Av. magici rispetto ai punti base del tuo livello ("+mmFmt(mmR2m(ts))+")"+(pw?", di cui "+mmFmt(pw)+" da poteri":"")+"."+(Object.values(mmMagicDebt(o)).some(v=>v>0)?" Le liste restano: i punti spesi in più si scalano dai prossimi passaggi di livello.":""))}}catch(err){}}
 if(!msgs.length)return null;
 return i.jsx("div",{style:{display:"flex",flexDirection:"column",gap:"6px",marginBottom:"8px"},children:msgs.map((m,k)=>i.jsx("div",{style:{background:"#fffbeb",border:"1px solid #f59e0b",borderRadius:"8px",padding:"6px 9px",fontSize:"11px",lineHeight:1.4,color:"#78350f",fontWeight:600},children:"⚠️ "+m},k))})
 }
@@ -3232,7 +3242,7 @@ function MmLevelModal({o,which,L,onClose,onApply,catchup,half}){
 const[conn,setConn]=Se.useState(""),[sk0,setSk0]=Se.useState(""),[af0,setAf0]=Se.useState(""),[pro,setPro]=Se.useState(""),[proNew,setProNew]=Se.useState(""),[buys,setBuys]=Se.useState([]),[thief,setThief]=Se.useState({}),[rec,setRec]=Se.useState(""),[pmFirst,setPmFirst]=Se.useState(""),
 T0=MM_LVL[L],T=half?{px:T0.px,pp:T0.pp/2,A:T0.A,B:T0.B,C:T0.C,D:T0.D,bint:T0.bint}:T0,cls=mmClsOf(o,which)||{},cat=String(cls.advancementCategory||"C").toUpperCase().charAt(0),pair=T[cat]||T.C,
 perm=mmPermMods(o),bint=T.bint?$e(mmPermAttrs(o).INT,(o.attributeBonusOverrides||{}).INT):0,split=mmSplitBonus(bint),std=catchup?0:(pair[0]+split[0])/(half?2:1),rap=catchup?0:(pair[1]+split[1])/(half?2:1),
-parts=catchup?[]:mmMagicParts(cls,L,mmPermAttrs(o)),[stdN,rapN]=mmStdRap(std,rap),split2=mmSplitsMagic(o),
+parts=catchup?[]:mmMagicRecover(o,cls,mmMagicParts(cls,L,mmPermAttrs(o))),[stdN,rapN]=mmStdRap(std,rap),split2=mmSplitsMagic(o),
 after=catchup?o:mmLvlBase(o,which,L),cap=mmCap(catchup?mmLvlBase(o,which,L):after),skills=o.skills||[],
 findSk=n=>{const x=skills.findIndex(s=>s.name===n);if(x>=0)return x;const m=skills.map((s,k)=>Sn(n,s.name)?k:-1).filter(k=>k>=0);return m.length===1?m[0]:-1},
 valOf=n=>{const k=findSk(n);return k>=0?(skills[k].value||0):((cls.baseSkills||{})[n]||0)},
@@ -3282,7 +3292,7 @@ i.jsxs("div",{children:[perm.length>0&&row("Oggetti permanenti",perm.map(m=>m.k+
 catchup&&row("Punti standard — già dati in Crea",mmSigned(pair[0]+split[0]),"Categoria "+cat+": sono già nel totale dei Punti Avanzamento della scheda (li hai avuti alla creazione)."),
 catchup&&row("⚡ Punti rapidi — già dati in Crea",mmSigned(pair[1]+split[1]),"Anche questi erano nel totale di Creazione e li hai già potuti spendere lì."),
 ...(catchup?mmMagicParts(cls,L,mmPermAttrs(o)).map(x=>row("Punti Avanzamento Magici — già dati in Crea"+((split2?mmMagicRealm(cls,x):x.k)?" ("+(split2?mmMagicRealm(cls,x):x.k)+")":""),mmSigned(x.t+x.b),"Già nel totale della Creazione.")):[]),
-...parts.map(x=>{const realm=split2?mmMagicRealm(cls,x):x.k;return row("Punti Avanzamento Magici"+(realm?" — "+realm:""),mmSigned(x.t+x.b),(x.b?"Tabella "+x.t+", bonus "+x.c+" "+mmSigned(x.b)+". ":"")+(split2?"Vanno nel campo "+realm+" della scheda.":"Vanno nei Punti Avanzamento Magici della scheda."))}),
+...parts.map(x=>{const realm=split2?mmMagicRealm(cls,x):x.k;return row("Punti Avanzamento Magici"+(realm?" — "+realm:""),mmSigned(mmR2m(x.t+x.b-(x.rec||0))),(x.b?"Tabella "+x.t+", bonus "+x.c+" "+mmSigned(x.b)+". ":"")+(x.rec?"Ne spetterebbero "+mmFmt(x.t+x.b)+": "+mmFmt(x.rec)+" vanno a recuperare le liste prese in più. ":"")+(split2?"Vanno nel campo "+realm+" della scheda.":"Vanno nei Punti Avanzamento Magici della scheda."))}),
 pct.changes.length>0&&row("Abilità a percentuale","+4%",pct.changes.join(" · "))]}),
 recPick||recBoth?block(recBoth?"Recupero del passaggio di livello: scegline uno":"Recupero del passaggio di livello",i.jsxs("div",{className:"space-y-1",children:[
 recBoth?i.jsx("div",{className:"grid grid-cols-2 gap-2",children:[["heal","🩹 Cura la barra "+healed.from,"Torni "+healed.to+"."],["pm","✨ "+mmFmt(pmGain)+" punti magia","Pari al livello ("+L+"), fino al massimo."]].map(([v,n,h])=>i.jsxs("button",{type:"button","data-rec":v,"aria-pressed":rec===v,onClick:()=>setRec(v),className:"rounded-lg border px-2 py-2 text-left cursor-pointer "+(rec===v?"bg-amber-400 border-amber-600":"bg-white border-slate-400"),children:[i.jsx("div",{className:"text-xs font-extrabold",children:n}),i.jsx("div",{className:"text-[10px] text-slate-700",children:h})]},v))}):i.jsx("div",{className:"text-xs",style:{background:"#ecfdf5",border:"1px solid #10b981",borderRadius:"8px",padding:"6px 8px",fontWeight:700},children:recPick==="heal"?"🩹 La barra "+healed.from+" si cura da sola con il livello: torni "+healed.to+".":"✨ Recuperi "+mmFmt(pmGain)+" punti magia con il livello."}),
