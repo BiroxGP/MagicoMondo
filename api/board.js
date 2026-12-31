@@ -150,6 +150,8 @@ function cleanTokens(list) {
     // scheda NPC agganciata dalla lavagna: a differenza di npcId non fa vedere la pedina attraverso la nebbia
     if (typeof tk.sheet === 'string' && /^npc_[a-f0-9]{6,20}$/.test(tk.sheet)) out.sheet = tk.sheet;
     if (tk.hid === true) out.hid = true;
+    // sfumata: seminascosta, in furtività o sotto qualcosa (la vedono tutti)
+    if (tk.fade === true) out.fade = true;
     // ha già usato l'instant in questo round
     if (tk.inst === true) out.inst = true;
     const instAt = Math.round(num(tk.instAt, 0, 9e15, 0));

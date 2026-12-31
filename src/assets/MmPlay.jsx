@@ -129,6 +129,7 @@ export function Menu(props) {
           })}
         </div>
         <button type="button" style={item} onClick={() => props.onPatch(token.id, { inst: token.inst ? undefined : true })}>{token.inst ? "⚡✕ Instant usato (rendi disponibile)" : "⚡ Segna instant usato"}</button>
+        <button type="button" style={item} onClick={act(() => props.onPatch(token.id, { fade: token.fade ? undefined : true }))}>{token.fade ? "👻 Togli la sfumatura" : "👻 Sfuma (seminascosta)"}</button>
         {typeof token.ini === "number" && <button type="button" style={item} onClick={act(() => props.onPatch(token.id, { ini: undefined }))}>⏭ Togli dai turni</button>}
         {!token.pgId && (
           <>
