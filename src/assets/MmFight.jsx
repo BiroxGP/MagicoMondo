@@ -333,7 +333,7 @@ function Fight({ lib, token, tokens, npcs, mem, setMem, picking, setPicking, onP
       /* resta per questa volta */
     }
   };
-  // su Discord non vanno mai DCV, VP e danni veri
+  // su Discord non vanno mai DCV, VP, danni veri e l'OCV dei PNG
   const send = (publicText, announced) => {
     if (vis === "silent") return;
     lib.send({ username: vis === "public" ? who : "Master", content: vis === "public" ? publicText : "🎲 Il master ha lanciato " + announced });
@@ -349,7 +349,7 @@ function Fight({ lib, token, tokens, npcs, mem, setMem, picking, setPicking, onP
     const tag = fumble ? "💀 Fallimento critico" : crit ? "🌟 Critico" : ok === null ? "" : ok ? "✅ A segno" : "❌ Mancato";
     up({ ...clear, roll: { r, ocv, dcv, ranged, tag, critTo } });
     if (lib.log) lib.log(["⚔ " + who + " attacca" + (at ? " " + at : "") + (what ? " con " + what : "") + ": d20 " + r + (ocv !== null ? " su " + ocv : "") + (tag ? " " + tag : "")]);
-    send("**" + who + "** attacca" + (at ? " **" + at + "**" : "") + (what ? " con **" + what + "**" : "") + "\n🎲 d20 **" + r + "**" + (ocv !== null ? " · " + (ranged ? "soglia" : "OCV") + " **" + ocv + "**" : "") + (tag ? "\n**" + tag + "**" : ""), "1d20");
+    send("**" + who + "** attacca" + (at ? " **" + at + "**" : "") + (what ? " con **" + what + "**" : "") + "\n🎲 d20 **" + r + "**" + (ocv !== null && token.pgId ? " · " + (ranged ? "soglia" : "OCV") + " **" + ocv + "**" : "") + (tag ? "\n**" + tag + "**" : ""), "1d20");
   };
   const rollWhere = () => {
     const dice = [lib.mmRoll(6), lib.mmRoll(6), lib.mmRoll(6)];

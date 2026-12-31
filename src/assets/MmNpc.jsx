@@ -148,7 +148,7 @@ function RollDialog({ lib, cfg, name, sheet, onClose }) {
       const r = lib.mmRoll(20);
       const oc = lib.outcome(r, target, raises);
       setRes({ big: r, line: oc.short + " (soglia " + target + (raises ? ", raise " + raises : "") + ")" });
-      send("**" + name + "** effettua un roll di **" + cfg.title + "**" + (raises ? " con **" + raises + " raise**" : "") + "\n🎲 Tiro **" + r + "** su totale **" + target + "**\n**" + oc.short + "**", "1d20");
+      send("**" + name + "** effettua un roll di **" + cfg.title + "**" + (raises ? " con **" + raises + " raise**" : "") + "\n🎲 Tiro **" + r + "**" + (cfg.secret ? "" : " su totale **" + target + "**") + "\n**" + oc.short + "**", "1d20");
     } else if (cfg.kind === "ini") {
       const dice = [];
       let r;
@@ -815,7 +815,7 @@ function Sheet({ lib, room, npcId, onClose, onDeleted, onWound, onNpc, closeLabe
             <div style={sub}>{[r.dmg ? "danni " + r.dmg : "", r.note].filter(Boolean).join(" · ")}</div>
           </div>
           <div style={{ display: "flex", gap: 4 }}>
-            <button type="button" style={btnMain} onClick={() => d20("Attacco: " + r.n, r.v, { raise: true })}>Colpisce {has(r.v) ? r.v : "?"}</button>
+            <button type="button" style={btnMain} onClick={() => d20("Attacco: " + r.n, r.v, { raise: true, secret: true })}>Colpisce {has(r.v) ? r.v : "?"}</button>
             {r.dmg && <button type="button" style={btn} onClick={() => setRoll({ kind: "dmg", title: r.n, formula: r.dmg })}>Danni</button>}
           </div>
         </div>
