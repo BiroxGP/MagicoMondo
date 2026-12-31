@@ -7,6 +7,7 @@ import * as mmRest from './assets/mmRest.js';
 import MmSettings from './assets/MmSettings.jsx';
 import MmFight, { MmDamagePrivate, MmStatesPanel, openAttack, shortWound, stateList, tickStates } from './assets/MmFight.jsx';
 import * as mmPlay from './assets/MmPlay.jsx';
+import * as mmStamp from './assets/MmStamp.jsx';
 import { ohhh } from './assets/mmOhhh.js';
 import './assets/legacy-app.js';
 
@@ -28,6 +29,8 @@ import './assets/legacy-app.js';
 (window as unknown as { MmNpcOverlay: typeof MmNpcOverlay }).MmNpcOverlay = MmNpcOverlay;
 // la lavagna in modalità «Gioco»: attacchi e danni veri (solo master)
 (window as unknown as { MmFight: object }).MmFight = { Panel: MmFight, Damage: MmDamagePrivate, short: shortWound, States: MmStatesPanel, list: stateList, tick: tickStates, openAttack };
+// il «Timbro» della lavagna: ritagli d'immagine fusi nella mappa
+(window as unknown as { MmStamp: typeof mmStamp }).MmStamp = mmStamp;
 // gli strumenti della modalità «Gioco»
 (window as unknown as { MmPlay: typeof mmPlay }).MmPlay = mmPlay;
 
