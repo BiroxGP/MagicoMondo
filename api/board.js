@@ -919,6 +919,12 @@ async function listNpcs() {
     .sort((a, b) => String(a.name).localeCompare(String(b.name), 'it'));
 }
 
+// La pedina di turno, solo se il combattimento è davvero in corso: esiste ancora ed è nell'ordine di iniziativa.
+function turnHolder(rec) {
+  const id = (rec.turn && rec.turn.active) || '';
+  return id && (rec.tokens || []).some((t) => t.id === id && Number.isFinite(t.ini)) ? id : '';
+}
+
 function cleanTurn(t) {
   const src = t && typeof t === 'object' ? t : {};
   const order = [];
@@ -1075,6 +1081,8 @@ const publicOf = (rec) => ({
 // (i PG ufficiali restano sempre visibili, a meno che il master non li nasconda a mano).
 function playerOf(rec) {
   const pub = publicOf(rec);
+  // un turno rimasto su una pedina tolta (o uscita dall'iniziativa) non blocca nessuno
+  if (pub.turn && pub.turn.active && !turnHolder(rec)) pub.turn = { ...pub.turn, active: '' };
   const gs = (rec.grid && rec.grid.size) || DEFAULT_GRID.size;
   pub.tokens = (rec.tokens || []).filter((t) => {
     if (t.hid) return false;
@@ -2092,6 +2100,9 @@ async function main(req, res) {
       }
       const b = await getBoard(activeId);
       if (!b) return res.status(404).json({ error: 'not_found' });
+      // durante il combattimento ci si muove solo nel proprio turno (il master muove sempre tutto)
+      const holder = turnHolder(b);
+      if (holder && holder !== tokenId) return res.status(409).json({ error: 'not_your_turn' });
       let pv = 0;
       b.tokens = (b.tokens || []).map((tk) => {
         // solo la propria pedina, e non se il master l'ha nascosta
