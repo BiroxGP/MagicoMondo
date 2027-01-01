@@ -111,7 +111,7 @@ function MapNear({ map }) {
 }
 
 // effetti temporanei dei PG: il master vede, corregge i round e toglie (pagina del master e lavagna)
-export function FxPanel({ React, call, onClose }) {
+export function FxPanel({ React, call, onClose, only }) {
   ReactRef = React;
   const { useEffect, useRef, useState } = React;
   const [fx, setFx] = useState(null);
@@ -150,6 +150,46 @@ export function FxPanel({ React, call, onClose }) {
     confirm("Annullare " + (timed.length === 1 ? "il bonus temporaneo a tempo" : "tutti i " + timed.length + " bonus temporanei a tempo") + " dei PG? Restano quelli a concentrazione, permanenti o senza durata.") &&
     send({ action: "fxWipe", items: timed }, "Annullati ✓ Le schede aperte si aggiornano entro pochi secondi, le altre alla prossima apertura.");
   const small = { ...btn, padding: "2px 8px", fontSize: 12 };
+  const controls = (pg, e) => (
+    <div style={{ display: "flex", gap: 3, alignItems: "center", flexShrink: 0, justifyContent: "flex-end" }}>
+      {!e.conc && (
+        <>
+          <button type="button" style={small} disabled={busy || !(e.rnd > 1)} aria-label={"Un round in meno a " + e.name} onClick={() => setRounds(pg, e, e.rnd - 1)}>−</button>
+          <button type="button" style={{ ...small, minWidth: 54, color: "#fcd34d", fontWeight: 800 }} disabled={busy} title="Scrivi i round" onClick={() => typeRounds(pg, e)}>{e.rnd ? e.rnd + " rnd" : "⏳"}</button>
+          <button type="button" style={small} disabled={busy} aria-label={"Un round in più a " + e.name} onClick={() => setRounds(pg, e, (e.rnd || 0) + 1)}>+</button>
+        </>
+      )}
+      <button type="button" style={{ ...small, color: "#fca5a5" }} disabled={busy} aria-label={"Togli " + e.name} onClick={() => remove(pg, e)}>✖</button>
+    </div>
+  );
+  const label = (e) => (
+    <>
+      {e.name}
+      {e.from ? " (da " + e.from + ")" : ""}
+      {e.onOthers ? " (lanciato su altri)" : ""}
+      {e.by && !e.from ? " (turno di " + e.by + ")" : ""}
+      <span style={{ color: "#fcd34d", fontWeight: 700 }}>{e.rnd ? "" : e.conc ? " · concentrazione" : e.dur ? " · " + e.dur : " · senza durata"}</span>
+    </>
+  );
+
+  // versione stretta per il menu della pedina: solo gli effetti di quel PG
+  if (only) {
+    const items = ((fx || []).find((p) => p.pg === only) || {}).items || [];
+    return (
+      <div data-fxone="1" style={{ display: "grid", gap: 4, borderTop: "1px solid #334155", paddingTop: 6 }}>
+        <div style={{ fontSize: 11, fontWeight: 800, color: "#94a3b8" }}>⏳ Effetti temporanei</div>
+        {fx === null && <div style={sub}>Carico…</div>}
+        {fx && !items.length && <div style={sub}>Nessuno in corso.</div>}
+        {items.map((e, k) => (
+          <div key={e.id + "_" + k} style={{ border: "1px solid #334155", borderRadius: 8, padding: 5, display: "grid", gap: 3 }}>
+            <div style={{ fontSize: 12, overflowWrap: "anywhere", opacity: e.timed ? 1 : 0.65 }}>{label(e)}</div>
+            {controls(only, e)}
+          </div>
+        ))}
+        {msg && <div style={sub}>{msg}</div>}
+      </div>
+    );
+  }
 
   return (
     <div style={{ ...card, ...cardC }}>
@@ -169,23 +209,8 @@ export function FxPanel({ React, call, onClose }) {
             <div style={{ fontSize: 13, fontWeight: 800 }}>{p.name}</div>
             {p.items.map((e, k) => (
               <div key={e.id + "_" + k} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
-                <div style={{ fontSize: 12, minWidth: 0, overflowWrap: "anywhere", opacity: e.timed ? 1 : 0.65 }}>
-                  {e.name}
-                  {e.from ? " (da " + e.from + ")" : ""}
-                  {e.onOthers ? " (lanciato su altri)" : ""}
-                  {e.by && !e.from ? " (turno di " + e.by + ")" : ""}
-                  <span style={{ color: "#fcd34d", fontWeight: 700 }}>{e.rnd ? "" : e.conc ? " · concentrazione" : e.dur ? " · " + e.dur : " · senza durata"}</span>
-                </div>
-                <div style={{ display: "flex", gap: 3, alignItems: "center", flexShrink: 0 }}>
-                  {!e.conc && (
-                    <>
-                      <button type="button" style={small} disabled={busy || !(e.rnd > 1)} aria-label={"Un round in meno a " + e.name} onClick={() => setRounds(p.pg, e, e.rnd - 1)}>−</button>
-                      <button type="button" style={{ ...small, minWidth: 54, color: "#fcd34d", fontWeight: 800 }} disabled={busy} title="Scrivi i round" onClick={() => typeRounds(p.pg, e)}>{e.rnd ? e.rnd + " rnd" : "⏳"}</button>
-                      <button type="button" style={small} disabled={busy} aria-label={"Un round in più a " + e.name} onClick={() => setRounds(p.pg, e, (e.rnd || 0) + 1)}>+</button>
-                    </>
-                  )}
-                  <button type="button" style={{ ...small, color: "#fca5a5" }} disabled={busy} aria-label={"Togli " + e.name} onClick={() => remove(p.pg, e)}>✖</button>
-                </div>
+                <div style={{ fontSize: 12, minWidth: 0, overflowWrap: "anywhere", opacity: e.timed ? 1 : 0.65 }}>{label(e)}</div>
+                {controls(p.pg, e)}
               </div>
             ))}
           </div>

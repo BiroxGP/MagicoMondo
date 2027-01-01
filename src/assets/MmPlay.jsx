@@ -84,9 +84,17 @@ export function Menu(props) {
   const [pos, setPos] = useState({ left: at.x + 6, top: at.y + 6 });
   const token = at.id ? tokens.find((t) => t.id === at.id) : null;
   useLayoutEffect(() => {
-    const r = ref.current && ref.current.getBoundingClientRect();
-    if (!r) return;
-    setPos({ left: Math.max(6, Math.min(at.x + 6, window.innerWidth - r.width - 6)), top: Math.max(6, Math.min(at.y + 6, window.innerHeight - r.height - 6)) });
+    const el = ref.current;
+    if (!el) return;
+    const place = () => {
+      const r = el.getBoundingClientRect();
+      setPos({ left: Math.max(6, Math.min(at.x + 6, window.innerWidth - r.width - 6)), top: Math.max(6, Math.min(at.y + 6, window.innerHeight - r.height - 6)) });
+    };
+    place();
+    if (!window.ResizeObserver) return;
+    const ro = new ResizeObserver(place); // gli effetti del PG arrivano dopo: il menu resta dentro lo schermo
+    ro.observe(el);
+    return () => ro.disconnect();
   }, [at]);
   useEffect(() => {
     const out = (e) => ref.current && !ref.current.contains(e.target) && onClose();
@@ -128,6 +136,21 @@ export function Menu(props) {
             return <button key={s[0]} type="button" title={s[2]} aria-label={s[2]} aria-pressed={on} style={{ ...(on ? btnOn : btn), padding: "4px 0", fontSize: 15 }} onClick={() => toggle(s)}>{s[1]}</button>;
           })}
         </div>
+        {list.filter((s) => stateOf(s.k)).map((s) => {
+          const [, icon, label] = stateOf(s.k);
+          const rounds = (r) => props.onPatch(token.id, { st: list.map((x) => (x.k === s.k ? { ...x, r: Math.max(1, Math.min(99, r)) } : x)) });
+          return (
+            <div key={s.k} style={{ ...row, flexWrap: "nowrap", justifyContent: "space-between" }}>
+              <span style={{ fontSize: 12, minWidth: 0, overflowWrap: "anywhere" }}>{icon} {label}</span>
+              <span style={{ ...row, flexWrap: "nowrap", gap: 3 }}>
+                <button type="button" style={{ ...btn, padding: "2px 8px" }} aria-label={"Un round in meno a " + label} disabled={!(s.r > 1)} onClick={() => rounds(s.r - 1)}>−</button>
+                <button type="button" style={{ ...btn, padding: "2px 4px", minWidth: 48 }} title="Scrivi i round" onClick={() => { const n = Math.floor(Number(prompt("Quanti round resta «" + label + "»?", s.r || ""))); if (n >= 1) rounds(n); }}>{s.r ? s.r + " rnd" : "∞"}</button>
+                <button type="button" style={{ ...btn, padding: "2px 8px" }} aria-label={"Un round in più a " + label} onClick={() => rounds((s.r || 0) + 1)}>+</button>
+              </span>
+            </div>
+          );
+        })}
+        {token.pgId && props.FxPanel && <props.FxPanel key={token.pgId} React={React} call={props.call} only={token.pgId} />}
         <button type="button" style={item} onClick={() => props.onPatch(token.id, { inst: token.inst ? undefined : true })}>{token.inst ? "⚡✕ Instant usato (rendi disponibile)" : "⚡ Segna instant usato"}</button>
         <button type="button" style={item} onClick={act(() => props.onPatch(token.id, { fade: token.fade ? undefined : true }))}>{token.fade ? "👻 Togli la sfumatura" : "👻 Sfuma (seminascosta)"}</button>
         {typeof token.ini === "number" && <button type="button" style={item} onClick={act(() => props.onPatch(token.id, { ini: undefined }))}>⏭ Togli dai turni</button>}
@@ -164,7 +187,7 @@ export function Menu(props) {
     );
   }
   return (
-    <div ref={ref} onContextMenu={(e) => e.preventDefault()} style={{ ...panel, position: "fixed", left: pos.left, top: pos.top, zIndex: 130, userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none", width: 232, maxHeight: "calc(100dvh - 12px)", overflowY: "auto", boxSizing: "border-box" }}>
+    <div ref={ref} onContextMenu={(e) => e.preventDefault()} style={{ ...panel, position: "fixed", left: pos.left, top: pos.top, zIndex: 130, userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none", width: token && token.pgId ? 250 : 232, maxHeight: "calc(100dvh - 12px)", overflowY: "auto", boxSizing: "border-box" }}>
       {body}
     </div>
   );
