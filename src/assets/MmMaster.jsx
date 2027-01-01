@@ -349,6 +349,9 @@ export default function MmMaster({ React, room, lib, onGo, onOpenPg }) {
       </div>
 
       <div style={{ columnWidth: 320, columnGap: 12 }}>
+        {/* quello che è stato scritto a mano sulle schede */}
+        {lib.HandCard && <lib.HandCard st={{ card, cardC, title, sub, btn }} onOpenPg={onOpenPg} />}
+
         {/* ferite e stato */}
                 <div style={{ ...card, ...cardC }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
