@@ -230,6 +230,12 @@ const ST = "/images/stemmi/";
 const STEMMA_TRISTO = [ST + "tristo_signore.jpg", "Stemma del Tristo Signore: calderone che fuma su un lastricato, sotto un cielo con luna, sole e stelle"];
 const STEMMA_APRILE = [ST + "re_aprile.jpg", "Stemma di Andrij, Re di Aprile: un grappolo di glicine dal ramo spezzato che gocciola sangue"];
 const STEMMA_FEBBRAIO = [ST + "re_febbraio.jpg", "Labaro di Jóhan, Re di Febbraio: maschera da carnevale con una candela accesa e nastri"];
+const STEMMA_CHIORGIA = [ST + "chiorgia.webp", "Stemma di Chiorgia: tre pesci d'argento in campo azzurro"];
+const STEMMA_VORVIA = [ST + "vorvia.webp", "Stemma di Vorvia: un forno di mattoni acceso, su drappo color ruggine"];
+const STEMMA_LATISLANTA = [ST + "latislanta.webp", "Stemma di Latislanta: una falce di luna sul mare di notte"];
+const LABARO_SOLE = [ST + "tempio_sole.webp", "Labaro del Tempio del Sole: un sole d'oro su drappo bianco"];
+const LABARO_GRANDE = [ST + "grande_tempio_sole.webp", "Nuovo labaro del Grande Tempio del Sole: il sole sopra una piramide a gradoni"];
+const LABARO_PICCOLO = [ST + "piccolo_tempio_sole.webp", "Labaro del Piccolo Tempio del Sole: il sole che sorge da un libro aperto"];
 // stelle di serie dei luoghi dungeon (difficoltà d, ricompensa r); quelle messe dal master sul sito vincono
 export const STARS = {
   "Rovine del Pantheon": { d: 5, r: 5 },
@@ -246,14 +252,21 @@ export const LORE_IMG = {
   "La Porta del Tramonto": [["/images/artefatti/porta-tramonto.jpg", "La Porta del Tramonto"]],
   "La Porta dell'Alba": [["/images/artefatti/porta-alba.webp", "La Porta dell'Alba"]],
   "Gli stemmi del Tristo Signore e dei Re": [STEMMA_TRISTO, STEMMA_FEBBRAIO, STEMMA_APRILE],
+  "Stemmi delle città": [STEMMA_CHIORGIA, STEMMA_VORVIA, STEMMA_LATISLANTA],
+  "Labari del Sole": [LABARO_SOLE, LABARO_GRANDE, LABARO_PICCOLO],
 };
 export const PLACE_IMG = {
-  "Chiorgia": [STEMMA_APRILE],
+  "Chiorgia": [STEMMA_CHIORGIA, STEMMA_APRILE],
+  "Latislanta": [STEMMA_LATISLANTA],
+  "Grande Tempio del Sole": [LABARO_GRANDE, LABARO_SOLE],
+  "Piccolo Tempio del Sole": [LABARO_PICCOLO, LABARO_SOLE],
   "Folat": [STEMMA_FEBBRAIO],
-  "Vornia": [STEMMA_FEBBRAIO],
+  "Vornia": [STEMMA_VORVIA, STEMMA_FEBBRAIO],
 };
 export const LORE = [
   ["Gli stemmi del Tristo Signore e dei Re", "Tre stemmi noti. Tristo Signore: un calderone che fuma su un lastricato, sotto un cielo con luna, sole e stelle. Andrij, Re di Aprile: un grappolo di glicine dal ramo spezzato da cui cade una goccia di sangue (il gruppo l'ha visto sui labari montati nel porto di Chiorgia per il suo arrivo). Jóhan, Re di Febbraio: una maschera da carnevale a rombi colorati con una candela accesa e dei nastri (per il suo arrivo il villaggio di Folat si chiuse in casa; il gruppo ha visto il suo labaro a Vorvia, dove l'arrivo era imminente). Gli stemmi degli altri Re del Calendario non sono ancora noti."],
+  ["Stemmi delle città", "Chiorgia: tre pesci d'argento in campo azzurro. Vorvia: un forno di mattoni acceso, su drappo color ruggine. Latislanta: una falce di luna sul mare di notte."],
+  ["Labari del Sole", "Il Tempio del Sole porta un sole d'oro su drappo bianco. Il Grande Tempio ha un nuovo labaro, con il sole sopra una piramide a gradoni. Il Piccolo Tempio porta il sole che sorge da un libro aperto."],
   ["Lingue del Magico Mondo", "Rovovoviese (la più diffusa, lingua franca). Latislantese (colta, ecclesiastica e civile di alto profilo). Gutturale (barbari delle Steppe). Sussurrale (Isola delle Nebbie). Blurbubbale (Regni Sommersi). Scintillante (Piccolo Popolo). Miceliale (segreta del Ducato di Funghi). Notturnale (segreta delle Vestali di alto rango e di alcuni circoli druidici). Traslucente (Impero-Miraggio, fuori mappa). Abissale (demoniaca, del subinferno). Teurgico (segreta casta dei Teurgi). Draconico (draghi). Bëstiale (uomini-bëstia). Potrebbero esistere altre 3-4 lingue segrete legate a caste, classi o specie particolari, ma per ora non se ne ha nozione."],
   ["Gerarchia del culto del Sole", "Sommo Gerofante del Sole: capo del Grande Tempio e del culto. Alto Gerofante del Sole: capo del Piccolo Tempio, secondo in carica almeno nominalmente (i templi sono organizzati a rete). Alto Sacerdote: sacerdote a capo di un tempio di una città almeno media, con altri sacerdoti e diaconi sotto di sé. Capo Sacerdote: a capo di un tempio di villaggio o minore di città, spesso senza sottoposti a parte sacrestani e perpetue."],
   ["Biblioteche e punti avanzamento", "Il Piccolo Tempio del Sole ha una biblioteca metafisica che dà 1 p.av. mistico; il Grande Tempio qualcosa di simile ma sul pool di punti magia. Per Vestali e Druidi è plausibile al Grande Tempio della Luna e al Gran Cerchio Druidico. Per Essenza, le maggiori biblioteche magiche sono nell'Accademia Latislanta."],

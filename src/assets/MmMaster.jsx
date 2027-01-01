@@ -23,7 +23,7 @@ const NAV = [
 ];
 const DICE = [2, 3, 4, 6, 8, 10, 12, 20, 100];
 // La mappa (immagine 1415 x 2000): la barra viola vale 100 km ed è larga 42 px, quindi 1000 km sono 420 px.
-const MAP_SRC = "/images/mappa_magico_mondo_v3.webp";
+const MAP_SRC = "/images/mappa_magico_mondo_v4.webp";
 const MAP_W = 1415;
 const MAP_H = 2000;
 const R1000 = 210;

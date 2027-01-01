@@ -11,7 +11,7 @@ let ReactRef = null;
 const h = (...a) => ReactRef.createElement(...a);
 const Fragment = Symbol.for("react.fragment");
 
-const SRC = "/images/mappa_magico_mondo_v3.webp";
+const SRC = "/images/mappa_magico_mondo_v4.webp";
 // figure (stemmi) sotto un testo di lore: si toccano per vederle grandi
 const Pics = ({ list }) => (list && list.length ? (
   <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 8 }}>
