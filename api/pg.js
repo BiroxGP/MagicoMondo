@@ -8,8 +8,9 @@
 //    (intestazione x-mm-test), che si ottiene con la password master e vale anche come password dei PG di prova
 import crypto from 'node:crypto';
 import { promisify } from 'node:util';
-import { getAll, get, put, del, hGetAll, hSet, hDel, storeKind, testRoom } from './_store.js';
+import { getAll, get, put, del, hGetAll, hGet, hSet, hDel, storeKind, testRoom } from './_store.js';
 import { isStaff, makeTestPass, validTestPass } from './_test.js';
+import { roundsOf } from '../src/assets/mmFxRounds.js';
 
 const scrypt = promisify(crypto.scrypt);
 const MAX_BYTES = 900_000;
@@ -104,6 +105,27 @@ function playerTaken(all, player, exceptId) {
 // ---- effetti temporanei ricevuti da altri PG ----
 // Un campo per effetto (mittente~id): due invii contemporanei non si sovrascrivono.
 const fxKey = (id) => (inTest() ? 'mm:prova_pgfx:' : 'mm:pgfx:') + id;
+// «orologio» dei round passati in combattimento (lo manda avanti la lavagna) ed effetti che il master ha annullato
+const clockKey = () => (inTest() ? 'mm:prova_fxclock' : 'mm:fxclock');
+const wipeKey = () => (inTest() ? 'mm:prova_fxwipe' : 'mm:fxwipe');
+const readClock = async (id) => Number(await hGet(clockKey(), id)) || 0;
+// gli annullati restano segnati finché la scheda salvata li contiene ancora, poi si dimenticano
+const readWipe = async (id) => {
+  let list = [];
+  try {
+    const v = JSON.parse((await hGet(wipeKey(), id)) || '[]');
+    if (Array.isArray(v)) list = v;
+  } catch {
+    return [];
+  }
+  if (!list.length) return list;
+  const rec = await get(id);
+  const present = new Set(((rec && rec.character && rec.character.tempFx) || []).map((e) => e && e.id));
+  const left = list.filter((x) => present.has(x));
+  if (!left.length) await hDel(wipeKey(), id);
+  else if (left.length !== list.length) await hSet(wipeKey(), id, JSON.stringify(left));
+  return left;
+};
 const FXID_RE = /^[A-Za-z0-9_-]{1,40}$/;
 const MAX_FX = 40;
 const cut = (s, n) => String(s || '').trim().slice(0, n);
@@ -128,14 +150,26 @@ function cleanEffect(e) {
     .filter((m) => m.k && Number.isFinite(m.v) && m.v !== 0 && Math.abs(m.v) <= 999);
   // senza numeri vale solo per gli effetti di un incantesimo (uno stato: nome e durata)
   if (!mods.length && e.free !== true) return null;
-  return { id: String(e.id), name: cut(e.name, 60) || 'Effetto', dur: cut(e.dur, 60), mods };
+  const rnd = Math.floor(Number(e.rnd));
+  return { id: String(e.id), name: cut(e.name, 60) || 'Effetto', dur: cut(e.dur, 60), mods, ...(rnd > 0 && rnd <= 9999 ? { rnd } : {}), ...(e.noRnd === true ? { noRnd: true } : {}) };
 }
 
-async function readFx(id) {
+async function readFx(id, clock) {
   const list = [];
   for (const [key, value] of Object.entries(await hGetAll(fxKey(id)))) {
     try {
-      list.push({ ...JSON.parse(value), key });
+      const e = JSON.parse(value);
+      // finiti i round, l'effetto ricevuto esce dalla posta
+      if (roundsOf(e) && Number.isFinite(e.r0) && clock - e.r0 >= roundsOf(e)) {
+        await hDel(fxKey(id), key);
+        continue;
+      }
+      // un effetto a round senza punto di partenza comincia a contare da adesso
+      if (roundsOf(e) && !Number.isFinite(e.r0)) {
+        e.r0 = clock;
+        await hSet(fxKey(id), key, JSON.stringify(e));
+      }
+      list.push({ ...e, key });
     } catch {
       /* voce illeggibile: ignorata */
     }
@@ -200,7 +234,8 @@ async function main(req, res) {
     if (method === 'GET') {
       if (query.fx) {
         if (!ID_RE.test(query.fx)) return res.status(404).json({ error: 'not_found' });
-        return res.status(200).json({ fx: await readFx(query.fx) });
+        const clock = await readClock(query.fx);
+        return res.status(200).json({ fx: await readFx(query.fx, clock), clock, wipe: await readWipe(query.fx) });
       }
       if (query.id) {
         if (!ID_RE.test(query.id)) return res.status(404).json({ error: 'not_found' });
@@ -343,7 +378,8 @@ async function main(req, res) {
           full.push(target);
           continue;
         }
-        await hSet(fxKey(target), field, JSON.stringify({ ...effect, from, at: Date.now() }));
+        const start = roundsOf(effect) ? { r0: await readClock(target) } : {};
+        await hSet(fxKey(target), field, JSON.stringify({ ...effect, ...start, from, at: Date.now() }));
         sent.push(target);
       }
       for (const target of remove) await hDel(fxKey(target), field);

@@ -900,7 +900,7 @@ row("Mira",[[0,"No"],[1,"1 round +1"],[2,"3 round +2"]].map(([v,l])=>opt(l,stead
 row("Luce",[[0,"Piena"],[-1,"Torce −1"],[-3,"Penombra −3"],[-5,"Buio −5"]].map(([v,l])=>opt(l,light===v,l,set1(()=>setLight(v)))))]})})(),
 i.jsx(MmStep,{label:"Modificatore del master",sub:"vale per tutti i tiri",value:mod,min:-20,max:20,onChange:v=>{setMod(v);clear()}}),
 wi.mod!==0&&i.jsx("div",{className:"mms-note",children:"Ferite ("+wi.label+"): "+signed(wi.mod)+" su ogni tiro, già contate."}),
-(dcvMal!==0||dcvPlus!==0)&&seq.some(x=>!x.ranged)&&i.jsxs("div",{className:dcvMal?"mms-warn":"mms-note",style:{margin:0,display:"flex",alignItems:"center",gap:"8px",justifyContent:"space-between"},children:[i.jsx("span",{children:"DCV in questo round: "+[dcvMal?signed(dcvMal)+(worst===3?" triplo colpo":" doppio colpo"):"",daggerBonus?"+1 tecnica":"",knife?"+1 coltello difensivo":""].filter(Boolean).join(", ")}),onChange&&dcvMal+dcvPlus!==0&&i.jsx("button",{type:"button",className:"mms-b",onClick:()=>{const l=Array.isArray(o.tempFx)?o.tempFx:[],e={id:"atk_dcv",name:"Attacco: DCV",dur:"questo round",mods:[{k:"dcv",v:dcvMal+dcvPlus}]};onChange({...o,tempFx:[...l.filter(x=>x.id!==e.id),e],updatedAt:Date.now()});setSt("DCV "+signed(dcvMal+dcvPlus)+" aggiunta agli effetti temporanei: toglila a fine round.")},children:"Segna"})]}),
+(dcvMal!==0||dcvPlus!==0)&&seq.some(x=>!x.ranged)&&i.jsxs("div",{className:dcvMal?"mms-warn":"mms-note",style:{margin:0,display:"flex",alignItems:"center",gap:"8px",justifyContent:"space-between"},children:[i.jsx("span",{children:"DCV in questo round: "+[dcvMal?signed(dcvMal)+(worst===3?" triplo colpo":" doppio colpo"):"",daggerBonus?"+1 tecnica":"",knife?"+1 coltello difensivo":""].filter(Boolean).join(", ")}),onChange&&dcvMal+dcvPlus!==0&&i.jsx("button",{type:"button",className:"mms-b",onClick:()=>{const l=Array.isArray(o.tempFx)?o.tempFx:[],e={id:"atk_dcv",name:"Attacco: DCV",dur:"questo round",rnd:1,mods:[{k:"dcv",v:dcvMal+dcvPlus}]};onChange({...o,tempFx:[...l.filter(x=>x.id!==e.id),e],updatedAt:Date.now()});setSt("DCV "+signed(dcvMal+dcvPlus)+" aggiunta agli effetti temporanei: toglila a fine round.")},children:"Segna"})]}),
 seq.length>1&&i.jsx("button",{type:"button",className:"mms-b go",style:{padding:"11px",fontSize:"14px"},onClick:rollAll,children:"🎲 Tira tutti i "+seq.length+" attacchi"}),
 seq.map((x,n)=>{const v=res[x.key];
 return i.jsxs("div",{className:"mma-row"+(v?v.kind?" "+v.kind:" done":""),children:[
@@ -1366,9 +1366,10 @@ err&&i.jsx("div",{style:{color:"#b91c1c",fontWeight:700},children:err}),
 i.jsxs("div",{style:{display:"flex",gap:"8px"},children:[i.jsx("button",{type:"button",className:"mms-b go",style:{flex:1},onClick:ok,children:init.id?"Salva":"Aggiungi"}),i.jsx("button",{type:"button",className:"mms-b",onClick:onClose,children:"Annulla"})]})
 ]})})
 }
+function mmOwnFx(o,inbox){const wipe=(inbox&&inbox.wipe)||[];return window.MmRnd.tick((Array.isArray(o.tempFx)?o.tempFx:[]).filter(e=>wipe.indexOf(e.id)<0),inbox&&inbox.clock).list}
 function mmSummaryData(o,inbox){
 // attivi su questo PG: i propri (tranne quelli lanciati solo su altri) e quelli ricevuti
-const list=[...(Array.isArray(o.tempFx)?o.tempFx:[]).filter(e=>!e.off),...(inbox||[]).map(e=>({...e,label:(e.name||"Effetto")+" (da "+((e.from&&e.from.name)||"?")+")"})),...mmPowersAll(o).map(p=>p.active?(p.on?{id:"pot_"+p.id,name:p.name,label:p.name,mods:p.mods||[]}:null):p.off?null:{id:"pot_"+p.id,name:p.name,label:p.name,mods:(p.mods||[]).filter(x=>MM_PW_KB.indexOf(x.k)<0&&!(p.applied&&MM_ATTRS.some(a=>a[0]===x.k)))}).filter(Boolean),...mmActAbil(o).filter(a=>a.on&&a.avail).map(a=>({id:"ab_"+a.id,name:a.name,label:a.name,mods:a.mods.map(([k,v])=>({k,v}))})),...mmClassFx(o)],at={...o.attributes};
+const list=[...mmOwnFx(o,inbox).filter(e=>!e.off),...(inbox||[]).map(e=>({...e,label:(e.name||"Effetto")+" (da "+((e.from&&e.from.name)||"?")+")"})),...mmPowersAll(o).map(p=>p.active?(p.on?{id:"pot_"+p.id,name:p.name,label:p.name,mods:p.mods||[]}:null):p.off?null:{id:"pot_"+p.id,name:p.name,label:p.name,mods:(p.mods||[]).filter(x=>MM_PW_KB.indexOf(x.k)<0&&!(p.applied&&MM_ATTRS.some(a=>a[0]===x.k)))}).filter(Boolean),...mmActAbil(o).filter(a=>a.on&&a.avail).map(a=>({id:"ab_"+a.id,name:a.name,label:a.name,mods:a.mods.map(([k,v])=>({k,v}))})),...mmClassFx(o)],at={...o.attributes};
 for(const[k]of MM_ATTRS){const v=mmFxSum(list,[k]);if(v)at[k]=Math.max(0,(Number(at[k])||0)+v)}
 const eo={...o,attributes:at},m0=kb(o),m=mmAddStrDmg(kb(eo),mmFxSum(list,["bdanno"])),
 f=ge.find(x=>x.id===o.primaryClassId),b=o.secondaryClassId&&o.secondaryClassId!=="none"?ge.find(x=>x.id===o.secondaryClassId):void 0,
@@ -1380,12 +1381,12 @@ function mmFxName(k){if(k==="pmF")return"Punti magia Flusso in più";if(k==="pmE
 // Effetti ricevuti da altri PG: controllati ogni 10 secondi (e quando si torna sulla pagina).
 function mmUseInbox(id){
 const[box,setBox]=Se.useState([]),last=Se.useRef("[]"),
-load=()=>id?mmApi("GET","?fx="+encodeURIComponent(id)).then(r=>{if(r.ok&&Array.isArray(r.data.fx)){const s=JSON.stringify(r.data.fx);if(s!==last.current){last.current=s;setBox(r.data.fx)}}}):Promise.resolve();
+load=()=>id?mmApi("GET","?fx="+encodeURIComponent(id)).then(r=>{if(r.ok&&Array.isArray(r.data.fx)){const s=JSON.stringify([r.data.fx,r.data.clock,r.data.wipe]);if(s!==last.current){last.current=s;setBox(window.MmRnd.box(r.data))}}}):Promise.resolve();
 Se.useEffect(()=>{last.current="[]";setBox([]);if(!id)return;load();const vis=()=>{document.visibilityState!=="hidden"&&load()},t=setInterval(vis,10000);document.addEventListener("visibilitychange",vis);return()=>{clearInterval(t);document.removeEventListener("visibilitychange",vis)}},[id]);
 return[box,load]
 }
 function MmFxDialog({init,groups,people,onSave,onClose}){
-const[D,setD]=Se.useState(()=>({name:init.name||"",dur:init.dur||"",self:!init.off,to:(init.to||[]).map(t=>t.id),mods:(init.mods&&init.mods.length?init.mods:[{k:"",v:1}]).map(m=>({k:m.k,v:String(m.v===""?1:m.v)}))})),[err,setErr]=Se.useState(""),[busy,setBusy]=Se.useState(!1);
+const[D,setD]=Se.useState(()=>({name:init.name||"",dur:init.dur||"",rnd:String(window.MmRnd.roundsOf(init)||""),noRnd:!!init.noRnd||!!init.id&&!window.MmRnd.roundsOf(init),self:!init.off,to:(init.to||[]).map(t=>t.id),mods:(init.mods&&init.mods.length?init.mods:[{k:"",v:1}]).map(m=>({k:m.k,v:String(m.v===""?1:m.v)}))})),[err,setErr]=Se.useState(""),[busy,setBusy]=Se.useState(!1);
 const num=v=>{const n=parseFloat(String(v).split("−").join("-").split(",").join("."));return Number.isFinite(n)?n:0},
 set=p=>{setErr("");setD(x=>({...x,...p}))},
 setM=(ix,p)=>set({mods:D.mods.map((m,j)=>j===ix?{...m,...p}:m)}),
@@ -1395,13 +1396,16 @@ allOn=others.length>0&&others.every(p=>D.to.indexOf(p.id)>=0),
 who=(key,on,label,fn,title)=>i.jsx("button",{type:"button",className:"mms-b"+(on?" on":""),"aria-pressed":on,title,onClick:fn,children:(on?"✓ ":"")+label},key),
 ok=()=>{if(busy)return;const mods=D.mods.filter(m=>m.k&&num(m.v)!==0).map(m=>({k:m.k,v:mmR2(num(m.v))}));
 if(!mods.length&&!init.free){setErr("Scegli almeno un valore da modificare e metti un numero diverso da zero.");return}
+const rn=Math.floor(num(D.rnd));
+if(!D.noRnd&&!(rn>=1)){setErr("Scrivi quanti round dura, oppure spunta «Non si conta a round».");return}
 const to=others.filter(p=>D.to.indexOf(p.id)>=0).map(p=>({id:p.id,name:p.name}));
 if(!D.self&&!to.length){setErr("Scegli almeno una persona che ne beneficia.");return}
-setBusy(!0);onSave({id:init.id||"fx_"+Date.now()+"_"+Math.floor(Math.random()*1e6),name:D.name.trim()||"Effetto",dur:D.dur.trim(),mods,...(init.free?{free:!0}:{})},{self:D.self,to}).then(msg=>{if(msg){setErr(msg);setBusy(!1)}})};
+setBusy(!0);onSave({id:init.id||"fx_"+Date.now()+"_"+Math.floor(Math.random()*1e6),name:D.name.trim()||"Effetto",dur:D.dur.trim(),mods,...(D.noRnd?{noRnd:!0}:{rnd:Math.min(rn,9999)}),...(init.free?{free:!0}:{})},{self:D.self,to}).then(msg=>{if(msg){setErr(msg);setBusy(!1)}})};
 return i.jsx("div",{className:"mms-ov",onClick:onClose,children:i.jsxs("div",{className:"mms-dlg",onClick:e=>e.stopPropagation(),children:[
 i.jsx("strong",{style:{fontSize:"14px"},children:init.id?"Modifica effetto":"Nuovo effetto temporaneo"}),
 i.jsx("input",{type:"text",className:"mms-in",placeholder:"Nome (es. Benedizione, Avvelenato)",value:D.name,maxLength:60,onChange:e=>set({name:e.target.value})}),
-i.jsx("input",{type:"text",className:"mms-in",placeholder:"Durata, facoltativa (es. 3 turni, fino a sera)",value:D.dur,maxLength:60,onChange:e=>set({dur:e.target.value})}),
+i.jsxs("div",{style:{display:"flex",flexWrap:"wrap",alignItems:"center",gap:"8px"},children:[i.jsx("span",{className:"mms-note",style:{fontWeight:800},children:"Quanti round dura?"}),i.jsx("input",{type:"text",inputMode:"numeric",className:"mms-in",style:{width:"72px",textAlign:"center",fontWeight:800},value:D.noRnd?"":D.rnd,disabled:D.noRnd,placeholder:"—","aria-label":"Durata in round",onChange:e=>set({rnd:e.target.value.replace(/\D/g,"")})}),i.jsxs("label",{className:"mms-note",style:{display:"flex",gap:"5px",alignItems:"center",cursor:"pointer"},children:[i.jsx("input",{type:"checkbox",checked:D.noRnd,onChange:e=>set({noRnd:e.target.checked})}),"Non si conta a round"]})]}),
+i.jsx("input",{type:"text",className:"mms-in",placeholder:"Nota sulla durata, facoltativa (es. fino a sera)",value:D.dur,maxLength:60,onChange:e=>set({dur:e.target.value})}),
 i.jsx("div",{className:"mms-note",children:init.free?"Cosa cambia (positivo = bonus, negativo = malus). Controlla i valori e togli quelli che non servono; senza valori restano nome e durata.":"Cosa cambia (numero positivo = bonus, negativo = malus):"}),
 D.mods.map((m,ix)=>i.jsxs("div",{style:{display:"flex",flexWrap:"wrap",gap:"6px",alignItems:"center"},children:[
 i.jsxs("select",{className:"mms-in",style:{flex:"1 1 160px"},value:m.k,onChange:e=>setM(ix,{k:e.target.value}),children:[i.jsx("option",{value:"",children:"— scegli il valore —"}),groups.map(([g,opts])=>i.jsx("optgroup",{label:g,children:opts.map(([k,l])=>i.jsx("option",{value:k,children:l},k))},g))]}),
@@ -1446,7 +1450,7 @@ fol_5:"tsMalattie 1|tsVeleni 1",fol_8:"tsMalattie 2|tsVeleni 2",
 pe_1:"sk:Cercare 1;sk:Consapevolezza 1;sk:Percepire emozioni 1",pe_9:"dcv 3",ma_1:"sk:Estimo 1;sk:Cercare 1",fp_2:"sk:Scassinare 3;sk:Nodi & trappole 3",
 se_1:"vdd 4",se_4:"vp 2",se_5:"vdd 3",se_9:"vp 4",se_10:"vp 6",
 sf_1:"sk:Cercare 1;sk:Consapevolezza 1;sk:Percepire emozioni 1;ranged 1",sf_2:"sk:Consapevolezza 2",sf_3:"mov 2",sf_5:"critici 1",sf_9:"mov 6;tsGenerale 3",sf_10:"mov 8;salto 8;STR 8;dmg 8",
-cap_1:"sk:Consapevolezza 3",cap_4:"sk:Consapevolezza 2;sk:Cercare 2;sk:Estimo 2;sk:Diagnosticare 2;sk:Nodi & trappole 2;sk:Percepire emozioni 2",cap_9:"critici 2;ocv 2",
+cap_1:"sk:Consapevolezza 3",cap_2:"dcv 1",at_8:"vdd 6",cc_1:"mov 1",cap_4:"sk:Consapevolezza 2;sk:Cercare 2;sk:Estimo 2;sk:Diagnosticare 2;sk:Nodi & trappole 2;sk:Percepire emozioni 2",cap_9:"critici 2;ocv 2",
 asd_2:"vp 2",asd_5:"vp 5",asd_6:"vp 3",aa_4:"dcv 1",aa_7:"sk:Nascondersi 4;sk:Furtività 4",
 ep_2:"FRE -1",ep_8:"FRE -1",as_1:"FRE -1",as_3:"FRE -2;ocv -2",as_6:"FRE -3",as_7:"INT -2",
 ill_10:"skAll -8;tsAll -8;ocv -8;rollMagico -8;rollMistico -8",sm_9:"skAll -3;tsAll -3;ocv -3;rollMagico -3;rollMistico -3",off_7:"ocv -5;skAll -5",
@@ -1570,7 +1574,7 @@ function mmSpellMulti(ls,sp){return/bersagli\b|\btarget\b.*\blvl|per livello|lvl
 function mmSpellSelf(ls,sp){return/sempre l'Usufruitore/i.test(ls.note||"")||/\bsolo U\b/i.test(sp.description)||/^\s*(instant[,:]?\s*)?l'(u\.?|usufruitore)[^.;,:]{0,25}\b(guadagna|ha\b|beneficia|ottiene|crea intorno)/i.test(sp.description)}
 function mmSpellMods(sp,power,ceil,lv){
 let raw=MM_SPELL_FX[sp.id];if(!raw)return[];
-if(lv>0){if(sp.id==="endo_1")raw="STR "+(lv>=7?4:lv>=4?3:2);else if(sp.id==="ci_3")raw="tsGenerale "+(lv>=9?3:lv>=6?2:1)}
+if(lv>0){if(sp.id==="endo_1")raw="STR "+(lv>=7?4:lv>=4?3:2);else if(sp.id==="ci_3")raw="tsGenerale "+(lv>=9?3:lv>=6?2:1);else if(sp.id==="cc_1")raw="mov "+lv}
 return raw.split(/[;|]/).map(p=>{const at=p.lastIndexOf(" "),k=p.slice(0,at),v=Number(p.slice(at+1)),abs=Math.abs(v)*power,r=ceil&&k==="dmg"?Math.ceil(abs-1e-9):Math.floor(abs+1e-9);return{k,v:v<0?-r:r}}).filter(x=>x.v)
 }
 function mmClassHas(o,re){
@@ -1896,7 +1900,7 @@ pain=!x.heal&&!x.add&&(Pe(o,"strega_maestria_dolore")||Pe(o,"maestria del dolore
 detail=(x.n?"["+r.join(", ")+"]"+(x.plus?" "+mmDelta(x.plus):""):mmFmt(x.plus))+(power!==1?" × potenza "+mmDelta(Math.round((power-1)*100))+"%":"")+(pain?" +1 Maestria del dolore":"")+(extra?" "+mmDelta(extra)+" danni spell":"");
 setRolls(l=>[...l,{label:x.label,total,detail,heal:x.heal}]);x.heal&&setHealN(String(total));
 send("**"+(o.name||"Personaggio")+"** — "+sp.name+": "+(x.heal?"cura":x.dmg?"danni":"effetto")+"\n🎲 "+x.label+" "+detail+" = **"+total+"**",x.heal?3066993:15158332,[])},
-openFx=()=>{const self=mmSpellSelf(ls,sp);onEffect({name:sp.name,dur:res.durText,mods:mmSpellMods(sp,power,ceil,lv),off:!self,to:[],spell:sp.id,conc:mode==="conc",free:!0})},
+openFx=()=>{const self=mmSpellSelf(ls,sp),rm=/^(\d+)\s*round\b/i.exec(res.durText||"");onEffect({name:sp.name,dur:res.durText,mods:mmSpellMods(sp,power,ceil,lv),off:!self,to:[],spell:sp.id,conc:mode==="conc",free:!0,...(rm?{rnd:Number(rm[1])}:{noRnd:!0})})},
 applyHeal=()=>{const val=Math.floor(Number(String(healN).replace(",","."))||0);if(val<1){setHealMsg("Scrivi quante vite curare.");return}if(!healTo.length){setHealMsg("Scegli almeno un bersaglio.");return}
 setBusy(!0);onHeal(sp,val,healTo).then(msg=>{setBusy(!1);setHealMsg(msg)})},
 chip=(key,on,label,fn)=>i.jsx("button",{type:"button",className:"mms-b"+(on?" on":""),"aria-pressed":on,onClick:fn,children:(on?"✓ ":"")+label},key),
@@ -2270,12 +2274,21 @@ mmApi("POST","",{action:"fxDrop",id:o.id,password:mmGameCtx?mmGameCtx.getPw():""
 let w=ref.current.wounds,herbs=ref.current.herbsLog,healed=!1,got=!1,fx=Array.isArray(ref.current.tempFx)?ref.current.tempFx:[],gotFx=!1;
 const lines=todo.map(e=>{const who=(e.from&&e.from.name)||"?";
 if(e.gift){herbs=mmHerbAdd(herbs,e.gift,e.gift.qty);got=!0;return"🌿 "+e.gift.qty+(e.gift.qty===1?" dose":" dosi")+" di "+e.gift.name+" da "+who}
-if(!e.heal){const hb=/^erba_(\d+)$/.exec(e.id),no=hb&&!mmHerbOnly(ref.current,mmHerbOf({herb:Number(hb[1])})),ne={id:e.id,name:e.name,dur:e.dur,mods:no?[]:e.mods,free:!0};fx=[...fx.filter(x=>x.id!==e.id),ne];gotFx=!0;return"✨ "+e.name+" da "+who+(no?": i punti magia non valgono per la tua classe":"")}
+if(!e.heal){const hb=/^erba_(\d+)$/.exec(e.id),no=hb&&!mmHerbOnly(ref.current,mmHerbOf({herb:Number(hb[1])})),ne={id:e.id,name:e.name,dur:e.dur,mods:no?[]:e.mods,free:!0,...(e.rnd?{rnd:e.rnd,r0:e.r0}:{})};fx=[...fx.filter(x=>x.id!==e.id),ne];gotFx=!0;return"✨ "+e.name+" da "+who+(no?": i punti magia non valgono per la tua classe":"")}
 const[next,done]=mmHealWounds(w,e.heal);w=next;healed=!0;return"💚 "+e.name+" da "+who+": "+done+(done===1?" vita curata":" vite curate")});
 const n={...ref.current,...(healed?{wounds:w}:{}),...(got?{herbsLog:herbs}:{}),...(gotFx?{tempFx:fx}:{}),updatedAt:Date.now()};ref.current=n;d(n);setMsg(lines.join(" · "));reload()})},[key,canEdit]);
+// effetti propri: scalano i round passati in combattimento, e spariscono quelli finiti o annullati dal master
+const clock=box&&Number.isFinite(box.clock)?box.clock:null,wipe=(box&&box.wipe)||[],sig=JSON.stringify([clock,wipe,(o.tempFx||[]).map(e=>[e.id,e.rnd,e.r0,e.dur])]);
+Se.useEffect(()=>{if(!canEdit||clock===null)return;let dead=!1;
+const own=()=>Array.isArray(ref.current.tempFx)?ref.current.tempFx:[],apply=now=>{if(dead)return;
+const all=own(),out=all.filter(e=>wipe.indexOf(e.id)>=0),t=window.MmRnd.tick(all.filter(e=>wipe.indexOf(e.id)<0),now);
+if(out.length||t.changed){const n={...ref.current,tempFx:t.list,...(out.some(e=>e.conc)?{concentration:null}:{}),updatedAt:Date.now()};ref.current=n;d(n);const gone=[...out.map(e=>e.name||"Effetto"),...t.ended];gone.length&&setMsg("⏳ "+(gone.length>1?"Effetti finiti: ":"Effetto finito: ")+gone.join(", "))}};
+// un effetto appena creato parte dall'orologio di adesso, non da quello letto qualche secondo fa
+if(window.MmRnd.unstamped(own()))mmApi("GET","?fx="+encodeURIComponent(o.id)).then(r=>apply(r.ok&&Number.isFinite(r.data.clock)?r.data.clock:clock));else apply(clock);
+return()=>{dead=!0}},[canEdit,sig]);
 const heal=mail.reduce((a,e)=>a+(e.heal||0),0),doses=mail.reduce((a,e)=>a+((e.gift&&e.gift.qty)||0),0),
 pending=!canEdit&&mail.length?"In arrivo: "+[heal?"cura di "+heal+" vite":"",doses?doses+(doses===1?" dose di erbe":" dosi di erbe"):""].filter(Boolean).join(" e ")+". Sblocca il PG per riceverla.":"";
-return[box.filter(e=>mail.indexOf(e)<0),pending||msg,()=>setMsg("")]
+return[Object.assign(box.filter(e=>mail.indexOf(e)<0),{clock:box.clock,wipe:box.wipe}),pending||msg,()=>setMsg("")]
 }
 // Dati di un effetto nato da un incantesimo, da non perdere quando lo si modifica.
 function mmFxMeta(e){const out={};if(e)for(const k of["spell","conc","free"])if(e[k]!==void 0)out[k]=e[k];return out}
@@ -2404,7 +2417,7 @@ Se.useEffect(()=>{if(herbGo){setHerbs("cat");onHerbGo&&onHerbGo()}},[herbGo]);
 const{list,eo,m0,m,f,b,ing,db,S,der,ts,items,vdd,zones,headItems,hasElmi,headPct,dexOf,iniOf,real,styles,hasLot,virt,wRows,selId,selStyle,isSpec,weaponsFirst,shownRows,outRows,iniStat,mainIni,critG,combat,cRows,moves,pm,acc,FL,ES,hasFlu,hasEss,mRoll,magicStat,magic,two,pools,attrs,skills,ov,pcts,specials,fi,ego,cosmo}=mmSheetValues(o,inbox,sty),
 commit=p=>{const n={...oRef.current,...p,updatedAt:Date.now()};oRef.current=n;d(n)},
 saveFx=l=>commit({tempFx:l}),
-own=Array.isArray(o.tempFx)?o.tempFx:[],
+own=mmOwnFx(o,inbox),
 // ---- effetti propri, inviati ad altri e ricevuti ----
 ownNow=()=>Array.isArray(oRef.current.tempFx)?oRef.current.tempFx:[],
 cred=()=>({id:o.id,password:mmGameCtx?mmGameCtx.getPw():""}),
@@ -2476,7 +2489,7 @@ herbRoll=kind=>{if(kind==="bot"){const s=skills.find(x=>x.label==="Botanica (pre
 const x=attrs.find(z=>z.key==="TEC");setRoll({t:"gen",cfg:{title:x.label+" ×2",baseLabel:"CHAR×2",formula:x.label+" "+x.base+" × 2",base:x.base*2,fx:mmR2((x.total-x.base)*2),canRaise:!0,maxRaises:3,free:mmCharFree(o,"TEC")}})};
 const herbNow=(k,v,name)=>{const s=ts.find(x=>x.key===k);if(s)genRoll(s,{fx:mmR2(s.total-s.base+v),fxLabel:name+" "+(v<0?"−"+Math.abs(v):"+"+v)+(s.total!==s.base?" e "+mmFxWhy(s).toLowerCase():"")})()};
 const fxChip=(e,received)=>{const to=(e.to||[]).map(x=>x.name).join(", ");
-return i.jsxs("div",{className:"mms-fx"+(received?" in":e.off?" off":""),children:[i.jsxs("div",{style:{flex:1,minWidth:0},children:[i.jsx("strong",{children:e.name||"Effetto"}),e.dur&&i.jsx("span",{className:"mms-note",children:" · "+e.dur}),received&&i.jsx("span",{style:{marginLeft:"6px",fontWeight:800,color:"#0369a1"},children:"da "+((e.from&&e.from.name)||"?")}),i.jsx("div",{style:{overflowWrap:"anywhere"},children:(e.mods||[]).map((x,j)=>i.jsx("span",{style:{display:"inline-block",marginRight:"8px",fontWeight:700,color:x.v<0?"#b91c1c":"#047857"},children:(names[x.k]||mmFxName(x.k))+" "+mmDelta(x.v)},j))}),to&&i.jsx("div",{className:"mms-note",children:(e.off?"Non su di te · solo su: ":"Anche su: ")+to})]}),!received&&i.jsx("button",{className:"mms-b",title:"Modifica",onClick:()=>openDlg(e),children:"✎"}),i.jsx("button",{className:"mms-b",title:"Togli questo effetto",onClick:()=>received?rmReceived(e):rmOwn(e),children:"✕"})]},received?e.key:e.id)},
+return i.jsxs("div",{className:"mms-fx"+(received?" in":e.off?" off":""),children:[i.jsxs("div",{style:{flex:1,minWidth:0},children:[i.jsx("strong",{children:e.name||"Effetto"}),e.dur&&i.jsx("span",{className:"mms-note",children:" · "+e.dur}),window.MmRnd.roundsOf(e)>0&&i.jsx("span",{style:{marginLeft:"6px",fontWeight:800,color:"#b45309"},children:"⏳ "+(window.MmRnd.roundsOf(e)===1?"1 round":window.MmRnd.roundsOf(e)+" round")}),received&&i.jsx("span",{style:{marginLeft:"6px",fontWeight:800,color:"#0369a1"},children:"da "+((e.from&&e.from.name)||"?")}),i.jsx("div",{style:{overflowWrap:"anywhere"},children:(e.mods||[]).map((x,j)=>i.jsx("span",{style:{display:"inline-block",marginRight:"8px",fontWeight:700,color:x.v<0?"#b91c1c":"#047857"},children:(names[x.k]||mmFxName(x.k))+" "+mmDelta(x.v)},j))}),to&&i.jsx("div",{className:"mms-note",children:(e.off?"Non su di te · solo su: ":"Anche su: ")+to})]}),!received&&i.jsx("button",{className:"mms-b",title:"Modifica",onClick:()=>openDlg(e),children:"✎"}),i.jsx("button",{className:"mms-b",title:"Togli questo effetto",onClick:()=>received?rmReceived(e):rmOwn(e),children:"✕"})]},received?e.key:e.id)},
 tile=(s,x={})=>{const dir=s.dir!==void 0?s.dir:s.total>s.base?"up":s.total<s.base?"down":s.parts.length||s.via||s.ing?"mod":"",val=s.show!==void 0?s.show:mmFmt(s.total);
 return i.jsxs("div",{className:"mms-t"+(dir?" "+dir:"")+(s.owned===!1?" no":""),onClick:()=>setInfo(s),title:"Tocca per vedere da dove viene",children:[
 i.jsx("div",{className:"mms-l",children:x.label||s.label}),
@@ -4487,14 +4500,14 @@ function MmMasterRoot({onGo,onOpenPg}){const room=mmRoom();return i.jsx(MmErrBox
 function mmNpcLib(room){return{api:(m,q,b)=>mmBoardApi(m,q,b,room),send:p=>mmSendDiscord("",p),mmRoll,outcome:mmOutcome,parseDmg:mmParseDmg,rollDmg:mmRollDmg,locs:Op.map(x=>x.location),skills:ct.map(x=>x.name)}}
 // Icone sulla lavagna: solo gli effetti temporanei del PG (propri e incantesimi ricevuti) e la concentrazione.
 // Poteri, oggetti (es. Porta dell'Alba) e abilità accese restano sulla scheda: in lavagna non servono.
-function mmPgAuto(c,inbox){const all=[...(Array.isArray(c.tempFx)?c.tempFx:[]).filter(e=>!e.off),...(inbox||[]).filter(e=>!e.heal&&!e.gift)],g={conc:[],buff:[],debuff:[],magic:[]};
+function mmPgAuto(c,inbox){const all=[...mmOwnFx(c,inbox).filter(e=>!e.off),...(inbox||[]).filter(e=>!e.heal&&!e.gift)],g={conc:[],buff:[],debuff:[],magic:[]};
 if(c.concentration&&c.concentration.name)g.conc.push(String(c.concentration.name));
 for(const e of all){const nm=String(e.name||e.label||"Effetto").trim(),m=e.mods||[],k=!m.length?"magic":m.some(x=>Number(x.v)>0)?"buff":"debuff";g[k].indexOf(nm)<0&&g[k].push(nm)}
 return["conc","buff","debuff","magic"].filter(k=>g[k].length).map(k=>({k,n:g[k].join(", ").slice(0,80).trim()}))}
 function mmFightPg(c,inbox){const V=mmSheetValues(c,inbox,null),rows=V.wRows.map(V.combat).map(r=>r.atk).filter(Boolean),wi=mmWoundInfo(c,!1),main=rows.find(r=>r.styleId===V.selId&&!r.ranged)||rows.find(r=>r.styleId===V.selId)||rows.find(r=>!r.ranged)||rows[0];
 return{auto:mmPgAuto(c,inbox),rows:rows.map(r=>({id:r.id,name:r.name||"Attacco",ocv:r.ocv,dmg:r.dmg,crit:Math.max(1,Math.min(19,r.critC+r.critW+r.critL)),ranged:!!r.ranged,mine:r.styleId===V.selId})),dcv:main?main.dcv:null,wound:{mod:wi.mod,label:wi.label},
 zone:loc=>{const l=V.items.filter(it=>it.locs.indexOf(loc)>=0),z=V.zones[MM_PGROUPS.findIndex(x=>x[1].test(loc))],fx=z?mmR2(z.total-z.base):0;return{vp:mmR2(l.reduce((a,it)=>a+(Number(it.vp)||0),0)+fx),what:[...l.map(it=>it.name+" "+mmFmt(it.vp)+(it.ap?" (annulla AP)":"")),...(fx?["effetti "+mmDelta(fx)]:[])].join(", ")}}}}
-function mmFightLib(room,tokRef){return{...mmNpcLib(room),token:()=>tokRef.current,pg:id=>Promise.all([mmApi("GET","?id="+encodeURIComponent(id)),mmApi("GET","?fx="+encodeURIComponent(id))]).then(([r,f])=>r.ok&&r.data.character?mmFightPg(r.data.character,f.ok&&Array.isArray(f.data.fx)?f.data.fx:[]):null)}}
+function mmFightLib(room,tokRef){return{...mmNpcLib(room),token:()=>tokRef.current,pg:id=>Promise.all([mmApi("GET","?id="+encodeURIComponent(id)),mmApi("GET","?fx="+encodeURIComponent(id))]).then(([r,f])=>r.ok&&r.data.character?mmFightPg(r.data.character,f.ok?window.MmRnd.box(f.data):[]):null)}}
 function MmSettingsRoot(){return i.jsx(MmErrBox,{children:i.jsx(window.MmSettingsPage,{React:Se,api:(m,q,b)=>mmBoardApi(m,q,b,"")})})}
 function MmNpcRoot({onGo}){const room=mmRoom();return i.jsx(MmErrBox,{children:i.jsx(window.MmNpcPage,{React:Se,room:room||"",onGo,lib:mmNpcLib(room)},room||"uff")})}
 function mmBoardApi(method,query,body,room){const rm=room===void 0?mmRoom():room;query=(query||"")+(rm?((query||"").indexOf("?")>=0?"&":"?")+"room="+rm:"");
@@ -4567,7 +4580,7 @@ return toks.map((t,n)=>({t,n})).sort((a,b)=>b.t.ini-a.t.ini||window.MmTie.cmpTb(
 }
 async function mmTieBases(room,tokRef,npcs,list){
 const out={},rest=[];for(const t of list){if(typeof t.iniB==="number")out[t.id]=t.iniB;else rest.push(t)}
-await Promise.all(rest.filter(t=>t.pgId).map(t=>Promise.all([mmApi("GET","?id="+encodeURIComponent(t.pgId)),mmApi("GET","?fx="+encodeURIComponent(t.pgId))]).then(([r,f])=>{if(!r.ok||!r.data.character)return;const c=r.data.character,v=mmSheetValues(c,f.ok&&Array.isArray(f.data.fx)?f.data.fx:[],null).mainIni.total+mmWoundInfo(c,!1).mod;if(Number.isFinite(v))out[t.id]=Math.round(v)}).catch(()=>{})));
+await Promise.all(rest.filter(t=>t.pgId).map(t=>Promise.all([mmApi("GET","?id="+encodeURIComponent(t.pgId)),mmApi("GET","?fx="+encodeURIComponent(t.pgId))]).then(([r,f])=>{if(!r.ok||!r.data.character)return;const c=r.data.character,v=mmSheetValues(c,f.ok?window.MmRnd.box(f.data):[],null).mainIni.total+mmWoundInfo(c,!1).mod;if(Number.isFinite(v))out[t.id]=Math.round(v)}).catch(()=>{})));
 const other=rest.filter(t=>!t.pgId);if(other.length){try{Object.assign(out,await window.MmPlay.iniBases(mmFightLib(room,tokRef),npcs,other))}catch(e){}}
 return out}
 function MmTieDialog({data,onRoll,onSkip,onClose}){

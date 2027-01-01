@@ -126,6 +126,8 @@ export default function MmMaster({ React, room, lib, onGo, onOpenPg }) {
   const [board, setBoard] = useState(undefined);
   const [log, setLog] = useState([]);
   const [pmLog, setPmLog] = useState([]);
+  const [fx, setFx] = useState(null); // effetti temporanei sulle schede dei PG
+  const [fxMsg, setFxMsg] = useState("");
   const [pgs, setPgs] = useState(null);
   const [loadingPg, setLoadingPg] = useState(false);
   const [dc, setDc] = useState({ n: 1, mod: 0, show: false, silent: false });
@@ -163,6 +165,10 @@ export default function MmMaster({ React, room, lib, onGo, onOpenPg }) {
     call({ action: "pmLog" }).then((r) => {
       if (alive.current && r.ok) setPmLog(r.data.log || []);
     });
+  const loadFx = () =>
+    call({ action: "fxList" }).then((r) => {
+      if (alive.current && r.ok) setFx(r.data.list || []);
+    });
   const loadMap = () =>
     call({ action: "mapGet" }).then((r) => {
       if (alive.current && r.ok) setMap(r.data.map);
@@ -194,6 +200,7 @@ export default function MmMaster({ React, room, lib, onGo, onOpenPg }) {
     if (!master) return;
     loadLog();
     loadPm();
+    loadFx();
     loadPgs();
     loadMap();
     loadChest();
@@ -201,6 +208,7 @@ export default function MmMaster({ React, room, lib, onGo, onOpenPg }) {
       if (document.hidden) return;
       loadLog();
       loadPm();
+      loadFx();
       loadBoard();
       loadDate(false);
       loadMap();
@@ -276,6 +284,17 @@ export default function MmMaster({ React, room, lib, onGo, onOpenPg }) {
     if (dc.silent) return setDMsg("Tiro silenzioso: non è stato mandato nulla su Discord.");
     setDMsg("Invio a Discord…");
     lib.send({ username: "Master", content }).then((r) => alive.current && setDMsg(r.ok ? "Su Discord: «Il master ha lanciato " + expr + "»" + (dc.show ? " con il risultato" : " (senza risultato)") : r.reason || "Non inviato a Discord."));
+  };
+
+  const timedFx = (fx || []).flatMap((p) => p.items.filter((e) => e.timed).map((e) => ({ pg: p.pg, id: e.id, key: e.key })));
+  const wipeFx = () => {
+    if (!confirm("Annullare " + (timedFx.length === 1 ? "il bonus temporaneo a tempo" : "tutti i " + timedFx.length + " bonus temporanei a tempo") + " dei PG? Restano quelli a concentrazione, permanenti o senza durata.")) return;
+    setFxMsg("Annullo…");
+    call({ action: "fxWipe", items: timedFx }).then((r) => {
+      if (!alive.current) return;
+      setFxMsg(r.ok ? "Annullati ✓ Le schede aperte si aggiornano entro pochi secondi, le altre alla prossima apertura." : "Non riuscito: riprova.");
+      loadFx();
+    });
   };
 
   const dateTxt = now ? fmtDate(now) : "";
@@ -381,6 +400,34 @@ export default function MmMaster({ React, room, lib, onGo, onOpenPg }) {
           </div>
         </div>
 
+
+        {/* effetti temporanei */}
+        <div style={{ ...card, ...cardC }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+            <h3 style={title}>⏳ Effetti temporanei dei PG</h3>
+            <button type="button" style={btn} onClick={loadFx}>↻</button>
+          </div>
+          <div style={sub}>Quelli a round scendono da soli a ogni nuovo round della lavagna attiva, per i PG che hanno la pedina lì.</div>
+          {fx === null && <div style={sub}>Carico…</div>}
+          {fx && fx.length === 0 && <div style={sub}>Nessun effetto temporaneo in corso.</div>}
+          <div style={{ display: "grid", gap: 5, maxHeight: 300, overflowY: "auto" }}>
+            {(fx || []).map((p) => (
+              <div key={p.pg} data-fxpg="1" style={{ border: "1px solid #334155", borderRadius: 10, padding: "6px 8px", overflowWrap: "anywhere" }}>
+                <div style={{ fontSize: 13, fontWeight: 800 }}>{p.name}</div>
+                {p.items.map((e, k) => (
+                  <div key={e.id + "_" + k} style={{ fontSize: 12, opacity: e.timed ? 1 : 0.65 }}>
+                    • {e.name}
+                    {e.from ? " (da " + e.from + ")" : ""}
+                    {e.onOthers ? " (lanciato su altri)" : ""}
+                    <span style={{ color: "#fcd34d", fontWeight: 700 }}>{e.rnd ? " · ⏳ " + e.rnd + " round" : e.conc ? " · concentrazione" : e.dur ? " · " + e.dur : " · senza durata"}</span>
+                  </div>
+                ))}
+              </div>
+            ))}
+          </div>
+          <button type="button" style={{ ...btnMain, opacity: timedFx.length ? 1 : 0.5 }} disabled={!timedFx.length} onClick={wipeFx}>✖ Annulla tutti i bonus temporanei a tempo</button>
+          {fxMsg && <div style={sub}>{fxMsg}</div>}
+        </div>
 
         {/* PM ripristinati dai giocatori */}
         <div style={{ ...card, ...cardC }}>

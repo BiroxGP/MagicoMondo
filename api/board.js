@@ -7,11 +7,12 @@
 import crypto from 'node:crypto';
 import { promisify } from 'node:util';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { hGetAll, hGet, hSet, hDel, kGet, kGetMany, kSet, storeKind, testRoom, get as getPg } from './_store.js';
+import { hGetAll, hGet, hSet, hDel, kGet, kGetMany, kSet, storeKind, testRoom, get as getPg, getAll } from './_store.js';
 import { isDev, isMaster as isMasterPassword, setMasterPassword, validTestPass } from './_test.js';
 import { SEED_NPCS } from './_npcseed.js';
 import { toAbs, parseDate, validDate, parseRecovery } from './_calendar.js';
 import { rollHook, ROLL_HOOK_KEY } from './_hooks.js';
+import { roundsOf, tick } from '../src/assets/mmFxRounds.js';
 
 const scrypt = promisify(crypto.scrypt);
 
@@ -36,6 +37,9 @@ const roomKeys = (prefix) => ({
   NPCFACE: prefix + 'npc_faces',
   NPCSEED: prefix + 'npc_seeded',
   CHEST: prefix + 'chest',
+  PGFX: prefix + 'pgfx:',
+  FXCLOCK: prefix + 'fxclock',
+  FXWIPE: prefix + 'fxwipe',
   MAP: prefix + 'map',
   DATE: prefix + 'date',
   DATELOG: prefix + 'datelog',
@@ -956,6 +960,32 @@ function turnHolder(rec) {
   return id && (rec.tokens || []).some((t) => t.id === id && Number.isFinite(t.ini)) ? id : '';
 }
 
+// Quando sulla lavagna attiva passa un round, va avanti l'orologio degli effetti dei PG che ci sono sopra.
+// «ticked» ricorda l'ultimo round contato: annullando e rifacendo un turno non si scala due volte.
+async function tickFxClock(rec, next) {
+  const round = (next.turn && next.turn.round) || 1;
+  const done = Number(rec.ticked) || (rec.turn && rec.turn.round) || 1;
+  // «azzera il turno»: si riparte dal round 1
+  if (round === 1 && !(next.turn && next.turn.active)) {
+    next.ticked = 1;
+    return;
+  }
+  next.ticked = Math.max(round, done);
+  if (round <= done) return;
+  let active = null;
+  try {
+    active = JSON.parse(await kGet(K().PUBLIC)).id;
+  } catch {
+    active = null;
+  }
+  if (active !== next.id) return;
+  const step = Math.min(5, round - done);
+  const clocks = await hGetAll(K().FXCLOCK);
+  for (const id of new Set((next.tokens || []).map((t) => t.pgId).filter(Boolean))) {
+    await hSet(K().FXCLOCK, id, String((Number(clocks[id]) || 0) + step));
+  }
+}
+
 function cleanTurn(t) {
   const src = t && typeof t === 'object' ? t : {};
   const order = [];
@@ -1582,6 +1612,78 @@ async function main(req, res) {
         await kSet(K().MAP, JSON.stringify(map));
       }
       return res.status(200).json({ ok: true, map: viewMap(map, dev, master), master });
+    }
+
+    // ---- effetti temporanei dei PG: il master li vede tutti e può annullare quelli a tempo ----
+    if (action === 'fxList' || action === 'fxWipe') {
+      if (!(await isMaster(body.token))) return res.status(403).json({ error: 'not_master' });
+      const pgs = await getAll();
+      const wipes = await hGetAll(K().FXWIPE);
+      const clocks = await hGetAll(K().FXCLOCK);
+      const wipeOf = (id) => {
+        try {
+          return JSON.parse(wipes[id] || '[]');
+        } catch {
+          return [];
+        }
+      };
+      if (action === 'fxList') {
+        const list = [];
+        for (const [id, rec] of Object.entries(pgs)) {
+          const c = rec.character || {};
+          const clock = Number(clocks[id]) || 0;
+          const gone = new Set(wipeOf(id));
+          const items = [];
+          const add = (e, extra) => {
+            const rnd = roundsOf(e);
+            const dur = String(e.dur || '');
+            items.push({
+              id: String(e.id),
+              name: text(e.name, 60) || 'Effetto',
+              dur: text(dur, 60),
+              rnd,
+              conc: e.conc === true || /^concentrazione/i.test(dur),
+              // «a tempo»: ha dei round o una durata scritta, e non è permanente né a concentrazione
+              timed: (rnd > 0 || (!!dur && !/permanente|concentrazione/i.test(dur))) && e.conc !== true,
+              ...extra,
+            });
+          };
+          const own = (Array.isArray(c.tempFx) ? c.tempFx : []).filter((e) => e && !gone.has(e.id));
+          for (const e of tick(own, clock).list) add(e, e.off ? { onOthers: true } : {});
+          const inbox = [];
+          for (const [key, value] of Object.entries(await hGetAll(K().PGFX + id))) {
+            try {
+              const e = JSON.parse(value);
+              if (!e.heal && !e.gift) inbox.push({ ...e, key });
+            } catch {
+              /* voce illeggibile: ignorata */
+            }
+          }
+          for (const e of tick(inbox, clock).list) add(e, { key: e.key, from: (e.from && e.from.name) || '' });
+          if (items.length) list.push({ pg: id, name: text(c.name, 40) || 'PG', items });
+        }
+        list.sort((a, b) => a.name.localeCompare(b.name, 'it'));
+        return res.status(200).json({ ok: true, list });
+      }
+      const add = {};
+      let removed = 0;
+      for (const it of (Array.isArray(body.items) ? body.items : []).slice(0, 500)) {
+        const id = String((it && it.pg) || '');
+        const fx = text(String((it && it.id) || ''), 40);
+        if (!pgs[id] || !fx) continue;
+        removed++;
+        if (it.key) {
+          const key = String(it.key).slice(0, 120);
+          await hDel(K().PGFX + id, key);
+          // chi l'aveva lanciato lo toglie anche dalla propria scheda (il campo è mittente~effetto)
+          const from = key.split('~')[0];
+          if (pgs[from] && from !== id) (add[from] = add[from] || []).push(fx);
+        } else (add[id] = add[id] || []).push(fx);
+      }
+      for (const [id, ids] of Object.entries(add)) {
+        await hSet(K().FXWIPE, id, JSON.stringify([...new Set([...wipeOf(id), ...ids])].slice(-200)));
+      }
+      return res.status(200).json({ ok: true, removed });
     }
 
     // ---- cassa comune e spartizione: master (token) oppure un giocatore con la password del suo PG ----
@@ -2457,6 +2559,7 @@ async function main(req, res) {
         ...stamp,
       };
       if (JSON.stringify(next).length > MAX_STATE_CHARS) return res.status(413).json({ error: 'too_large' });
+      await tickFxClock(rec, next);
       await saveBoard(next);
       await publishIfActive(next);
       return res.status(200).json({ ok: true, rev: next.rev, mrev: next.mrev });
