@@ -53,13 +53,18 @@ const fromNpc = (sheet) => ({
   sheetWounds: sheet.wounds || {},
   zone: (loc) => {
     const prot = (sheet.prot || []).filter((p) => !p.off && (p.locs || []).indexOf(loc) >= 0);
-    return { vp: prot.reduce((a, p) => a + int(p.vp), 0), what: prot.map((p) => p.n + " " + int(p.vp) + (p.ap ? " (annulla AP)" : "")).join(", ") };
+    return { vp: prot.reduce((a, p) => a + int(p.vp), 0), ap: prot.some((p) => p.ap), what: prot.map((p) => p.n + " " + int(p.vp) + (p.ap ? " (annulla AP)" : "")).join(", ") };
   },
 });
 
 // stati e effetti segnati sulle pedine: [chiave, icona, nome, round di partenza]
 // Durate e DCV vengono dal manuale: stordito −2 DCV per 1 round, svenuto 7 round, svenuto/addormentato/immobilizzato/paralizzato DCV 0.
 export const STATES = [["buff", "✨", "Potenziato"], ["debuff", "🔻", "Indebolito"], ["shield", "🛡️", "Protetto"], ["conc", "🌀", "Concentrato"], ["invis", "👻", "Invisibile"], ["stun", "😵", "Stordito", 1], ["ko", "💫", "Svenuto", 7], ["sleep", "💤", "Addormentato"], ["par", "🗿", "Paralizzato"], ["imm", "⛓️", "Immobilizzato"], ["blind", "🕶️", "Accecato"], ["fear", "😱", "Spaventato"], ["calm", "😌", "Calmato"], ["poison", "☠️", "Avvelenato"], ["sick", "🤢", "Malato"], ["bleed", "🩹", "Emorragia"], ["fire", "🔥", "In fiamme"], ["other", "⭐", "Altro"]];
+// tipi di danno (richiesta del master): quanto conta la VP della zona colpita
+export const DMG_TYPES = [["", "Normale", "La VP della zona si toglie per intero."], ["AP", "AP", "Danno AP: la VP della zona colpita vale la metà."], ["RND", "RND", "Danno RND: la VP non conta."], ["NND", "NND", "Danno NND: nessuna difesa, passa tutto."]];
+// VP che conta contro un colpo; «annulla AP» su una protezione della zona toglie il dimezzamento (metà arrotondata per difetto)
+export const vpAgainst = (type, armor) => (type === "RND" || type === "NND" ? 0 : !armor ? null : type === "AP" && !armor.ap ? Math.floor(armor.vp / 2) : armor.vp);
+
 const DCV_ZERO = ["ko", "sleep", "par", "imm"];
 const stateOf = (k) => STATES.find((s) => s[0] === k);
 const stateName = (s) => ((stateOf(s.k) || [])[2] || "Stato") + (s.n ? ": " + s.n : "") + (s.r ? " (" + s.r + " round)" : "");
@@ -332,6 +337,7 @@ function Fight({ lib, token, tokens, npcs, mem, setMem, picking, setPicking, onP
   const mod = mem.mod || 0;
   const ocv = baseOcv === null ? null : baseOcv + wound + mod;
   const formula = weapon ? weapon.dmg : gm.dmg || "";
+  const dtype = mem.dtype || "";
   const baseDcv = !target ? null : has(tgm.dcv) ? int(tgm.dcv) : theirs && theirs.dcv !== null && theirs.dcv !== undefined ? theirs.dcv : null;
   const { dcv, why: dcvWhy } = dcvWith(target, baseDcv);
   const mineStates = stateList(token);
@@ -382,11 +388,14 @@ function Fight({ lib, token, tokens, npcs, mem, setMem, picking, setPicking, onP
     if (!q) return up({ done: "Non trovo i dadi nei danni: scrivili come 2d6+3." });
     const r = lib.rollDmg(q, 0);
     up({ dmg: { total: r.total, text: r.text, tag: r.tag || "" }, done: "" });
-    if (lib.log) lib.log(["💥 " + who + " danni" + (what ? " (" + what + ")" : "") + ": " + r.total + (at ? " su " + at : "")]);
-    send("**" + who + "** tira i danni" + (what ? " di **" + what + "**" : "") + "\n🎲 " + r.text + " = **" + r.total + "**" + (r.tag ? " " + r.tag : ""), formula);
+    if (lib.log) lib.log(["💥 " + who + " danni" + (dtype ? " " + dtype : "") + (what ? " (" + what + ")" : "") + ": " + r.total + (at ? " su " + at : "")]);
+    send("**" + who + "** tira i danni" + (what ? " di **" + what + "**" : "") + "\n🎲 " + r.text + " = **" + r.total + "**" + (dtype ? " (" + dtype + ")" : "") + (r.tag ? " " + r.tag : ""), formula);
   };
   // la protezione si legge dalla scheda del bersaglio al momento di mostrarla
   const armor = mem.hit && theirs ? theirs.zone(mem.hit.loc) : null;
+  const vpNow = vpAgainst(dtype, armor);
+  // quanto passa: serve la VP della zona, salvo i danni che non la considerano
+  const through = mem.dmg && vpNow !== null ? Math.max(0, mem.dmg.total - vpNow) : null;
 
   return (
     <div style={box}>
@@ -419,7 +428,7 @@ function Fight({ lib, token, tokens, npcs, mem, setMem, picking, setPicking, onP
         <button type="button" style={btn} title="Scegli il bersaglio toccandolo sulla mappa" onClick={() => setPicking(true)}>🎯</button>
       </div>
       {rows.length > 0 ? (
-        <select aria-label="Arma o mossa" value={weapon ? weapon.id : ""} onChange={(e) => up({ ...clear, wid: e.target.value })} style={field}>
+        <select aria-label="Arma o mossa" value={weapon ? weapon.id : ""} onChange={(e) => up({ ...clear, wid: e.target.value, dtype: "" })} style={field}>
           {rows.map((r) => <option key={r.id} value={r.id}>{r.name + (r.ocv !== null ? " (" + (r.ranged ? "tiro " : "OCV ") + r.ocv + ")" : "") + (r.dmg ? " · " + r.dmg : "")}</option>)}
         </select>
       ) : (
@@ -453,6 +462,13 @@ function Fight({ lib, token, tokens, npcs, mem, setMem, picking, setPicking, onP
           {mem.roll.tag && <div style={{ fontSize: 13, fontWeight: 900 }}>{mem.roll.tag}</div>}
         </div>
       )}
+      <div style={{ ...row, flexWrap: "nowrap" }} role="group" aria-label="Tipo di danno">
+        <span style={lab}>Danno</span>
+        {DMG_TYPES.map(([v, l, help]) => (
+          <button key={l} type="button" title={help} aria-pressed={dtype === v} style={{ ...(dtype === v ? btnOn : btn), flex: 1, padding: "4px 2px" }} onClick={() => up({ dtype: v })}>{l}</button>
+        ))}
+      </div>
+      {dtype && <div style={note}>{DMG_TYPES.find((d) => d[0] === dtype)[2]}</div>}
       <div style={row}>
         <button type="button" style={{ ...btn, flex: 1 }} onClick={rollWhere}>📍 Dove colpisce</button>
         <button type="button" style={{ ...btn, flex: 1, opacity: formula ? 1 : 0.45 }} disabled={!formula} onClick={rollDamage}>💥 Danni</button>
@@ -462,12 +478,26 @@ function Fight({ lib, token, tokens, npcs, mem, setMem, picking, setPicking, onP
           <div style={{ fontSize: 20, fontWeight: 900, color: "#fcd34d" }}>{mem.hit.zone}</div>
           <div style={{ fontSize: 11 }}>3d6: {mem.hit.dice.join(" + ")} = {mem.hit.sum}{mem.hit.head ? " · alla testa i danni raddoppiano" : ""}</div>
           {target && <div style={{ fontSize: 12, fontWeight: 700 }}>{armor ? "VP " + armor.vp + (armor.what ? " (" + armor.what + ")" : " (nessuna protezione)") : "Protezioni di " + at + " non note"}</div>}
+          {armor && dtype && (
+            <div style={{ fontSize: 12, fontWeight: 900, color: "#fcd34d" }}>
+              {dtype === "AP" && armor.ap ? "🛡 Annulla AP: la VP resta " + armor.vp : "Contro " + dtype + " la VP vale " + vpNow}
+            </div>
+          )}
         </div>
       )}
       {mem.dmg && (
         <div style={result}>
           <div style={{ fontSize: 28, fontWeight: 900, color: "#fca5a5" }}>{mem.dmg.total}</div>
           <div style={{ fontSize: 11 }}>{mem.dmg.text} {mem.dmg.tag}</div>
+          {through !== null ? (
+            <div data-through="1" style={{ fontSize: 14, fontWeight: 900, color: "#fcd34d" }}>
+              Passano {through}
+              <span style={{ fontSize: 11, fontWeight: 700 }}> ({dtype === "NND" ? "NND: nessuna difesa" : dtype === "RND" ? "RND: senza VP" : mem.dmg.total + " − VP " + vpNow})</span>
+            </div>
+          ) : (
+            <div style={note}>{mem.hit ? "VP del bersaglio non nota: toglila tu." : "Tira «Dove colpisce» per sapere quanto passa."}</div>
+          )}
+          {mem.hit && mem.hit.head && <div style={note}>Alla testa raddoppiano solo i danni dell'arma: aggiungili tu.</div>}
         </div>
       )}
       {mem.done && <div style={note}>{mem.done}</div>}
