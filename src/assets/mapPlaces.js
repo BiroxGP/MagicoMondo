@@ -389,7 +389,7 @@ const ROUTE_RAW = [
     ["11 dicembre", "Recuperano il testamento: Casa Mondolini va a Piranesi, che la vende a Polengus per 10 Calendari d'Oro. Cercano un veliero con equipaggio."],
     ["Poco dopo", "Si imbarcano sul galeone «Tifone» di capitan Troncabracci, con equipaggio e marinai navigati. Salpano subito nonostante il fortunale, grazie agli incantesimi di Anselmo per calmare il tempo."],
   ]],
-  ["Piccolo Tempio del Sole", "31 dicembre 250 – 1 gennaio 251 · dove sono ora", [
+  ["Piccolo Tempio del Sole", "31 dicembre 250 – 1 gennaio 251", [
     ["In mare", "Con un'altra combinazione di incantesimi sul tempo e molta fortuna il «Tifone» fila speditissimo, evitando un paio di incontri spiacevoli con altri vascelli. Arrivano prima che finisca l'anno: anche solo aspettare la fine del fortunale avrebbe potuto cambiare molto il loro destino. Troncabracci, impressionato, propone perfino di andare con lui all'Impero Miraggio, un'impresa finora sempre rifiutata per la lunghezza della traversata."],
     ["All'Approdo", "Con le bandiere marinaresche intimano di non approdare. Il tempio è in difficoltà: muri tirati su tra le celebri colonne, alcuni sacerdoti espulsi, pellegrini e visitatori non ricevuti, archi puntati."],
     ["31 dicembre 250", "Caramanus, prima di ricevere il gruppo, vuole conferire col solo Anselmo: degli altri diffida (chi è contaminato da energie demoniache, chi non ha in sé l'aspetto lunare, chi non compariva in vari suoi sogni). Lo trovano in un lavacro di acqua incantata, con la ferita di lama sul cuore che butta ancora sangue e siero."],
@@ -399,6 +399,8 @@ const ROUTE_RAW = [
     ["Mezzanotte, comincia il 251", "Negli eventi della vita Piranesi reincarna, senza nemmeno l'aiuto della Porta dell'Alba: è il Re Mago, l'antagonista dei Vendicatori di Mezzanotte."],
     ["Mezzanotte", "Un grido: «Hanno ucciso Caramanus!». È nel lavacro, freddato con 12 pugnalate identiche a quella che l'aveva ucciso la prima volta. Nessuno ha visto né sentito niente, e molti guardano il gruppo con sospetto o ostilità."],
     ["Subito dopo", "Senty lancia «Presenze» (successo critico e 3 raise) e individua qualcuno che nel subbuglio si allontana in modo troppo «non sospetto»: poco più di trenta metri in linea d'aria, qualche stanza più in là, al piano di sopra."],
+  ]],
+  ["Piccolo Tempio del Sole", "1 gennaio 251 · dove sono ora", [
     ["L'inseguimento", "Con un messaggio mentale Senty si finge la Sacerdotessa-Veggente Folasca e intima a due diaconi di bloccare chi va verso la finestra. Vasella e il Conte Vloffo del Mar corrono di sopra (Vasella si fa seguire anche da Leon d'Oro): trovano i due diaconi decapitati, senza le teste, in piedi come statue, mentre qualcuno salta giù dalla finestra."],
     ["L'Impronta", "Piranesi prende l'Impronta Spirituale della fuggiasca: è proprio «Lei della Bruma». Remsep le lancia «Definizione», senza TS, e la rende luminosa: ora si può inseguire nel bosco."],
     ["La caccia", "Con Tirintizio si mette su una squadra: 4 arcieri, 4 sacerdoti combattenti e 6 guardie, su 14 cavalli insieme al gruppo; Balthasar la esalta con «Serrare i ranghi». Tirintizio resta al Tempio e Leon d'Oro, stranamente, non viene. Piranesi, con Folasca, dal Fulcro Centrale la colpisce con vari malus tramite l'Impronta."],

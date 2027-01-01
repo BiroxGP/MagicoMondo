@@ -193,6 +193,7 @@ export default function MmMapPage({ api, room, React }) {
   const [route, setRoute] = useState(false); // percorso fatto dal gruppo finora (linea sulla mappa + cronologia in una legenda a parte)
   const [routeLeg, setRouteLeg] = useState(false); // la legenda della cronologia è aperta
   const [routeSel, setRouteSel] = useState(-1); // tappa evidenziata
+  const routeAt = routeSel >= 0 && routeSel < ROUTE.length ? routeSel : ROUTE.length - 1; // quella che si legge: di serie l'ultima
   const [lug, setLug] = useState(false); // pannello «Luoghi»: legenda e ricerca
   const [pq, setPq] = useState("");
   const [ptype, setPtype] = useState("");
@@ -294,12 +295,13 @@ export default function MmMapPage({ api, room, React }) {
     });
   };
   const zoomBtn = (f) => zoomAt(size.w / 2, size.h / 2, f);
-  const flyTo = (m, minZoom) => {
+  const flyTo = (m, minZoom, atY) => {
     if (!nat) return;
     touched.current = true;
     const k = Math.max(view.k, fitK * (minZoom || 2));
-    setView(clampView({ k, x: size.w / 2 - m.x * nat.w * k, y: size.h / 2 - m.y * nat.h * k }));
+    setView(clampView({ k, x: size.w / 2 - m.x * nat.w * k, y: size.h * (atY || 0.5) - m.y * nat.h * k }));
   };
+  const flyStage = (s) => flyTo(s, 2.2, narrow ? 0.2 : 0.5);
 
   const goPlace = (p) => {
     setFocus(p);
@@ -744,7 +746,7 @@ export default function MmMapPage({ api, room, React }) {
         <button type="button" style={btn} disabled={!map.here} onClick={() => map.here && (flyTo(map.here, 2.5), setSel({ kind: "here", id: map.here.id }))} title="Vai a dove siete">{L("🚩", "Dove siamo")}</button>
         <button type="button" style={list ? btnOn : btn} onClick={() => { setList(!list); setLug(false); }} title="Elenco dei punti">{L("📋", "Elenco")}</button>
         <button type="button" style={lug ? btnOn : btn} onClick={() => { setLug(!lug); setList(false); }} title="Legenda dei luoghi e ricerca">{L("🔎", "Luoghi")}</button>
-        <button type="button" style={route ? btnOn : btn} onClick={() => { const on = !route; setRoute(on); setRouteLeg(on); setRouteSel(-1); if (on) { setLug(false); setList(false); } }} title="Il percorso fatto dal gruppo finora, con la cronologia di gioco">{L("🥾", "Percorso")}</button>
+        <button type="button" style={route ? btnOn : btn} onClick={() => { const on = !route; setRoute(on); setRouteLeg(on); setRouteSel(on ? ROUTE.length - 1 : -1); if (on) { setLug(false); setList(false); } }} title="Il percorso fatto dal gruppo finora, con la cronologia di gioco">{L("🥾", "Percorso")}</button>
         <button type="button" style={dots ? btnOn : btn} onClick={() => setDots(!dots)} title="Mostra o nascondi i cerchietti su tutti i luoghi della mappa">{L("⚪", "Cerchietti")}</button>
         <button type="button" style={!showPts && !showNotes && !dots ? btnOn : btn} onClick={() => { const clean = showPts || showNotes || dots; setShowPts(!clean); setShowNotes(!clean); setDots(!clean); }} title="Nasconde cerchietti, punti, missioni e note per vedere la mappa pulita; premi di nuovo per rimettere tutto">{L("🧹", "Mappa pulita")}</button>
         <button type="button" style={mode && mode.t === "measure" ? btnOn : btn} onClick={() => { setEdit(null); setSel(null); setFocus(null); if (mode && mode.t === "measure") { setMode(null); setRuler([]); } else { setRuler([]); setMode({ t: "measure" }); } }} title="Misura le distanze in km (la scala è la barra viola dei 100 km)">{L("📏", "Misura")}</button>
@@ -868,16 +870,21 @@ export default function MmMapPage({ api, room, React }) {
         )}
         {nat && pins.map(pinEl)}
         {route && routeLeg && (
-          <div data-ui="1" style={{ position: "absolute", zIndex: 25, background: "rgba(15,23,42,.97)", border: "1px solid #0d9488", borderRadius: 10, padding: 8, display: "flex", flexDirection: "column", gap: 6, color: "#e2e8f0", fontSize: 12, ...(narrow ? { left: 8, right: 8, bottom: 8, maxHeight: "48%" } : { top: 8, right: 8, bottom: 8, width: 310, maxWidth: "46%" }) }}>
+          <div data-ui="1" style={{ position: "absolute", zIndex: 25, background: "rgba(15,23,42,.97)", border: "1px solid #0d9488", borderRadius: 10, padding: 8, display: "flex", flexDirection: "column", gap: 6, color: "#e2e8f0", fontSize: 12, ...(narrow ? { left: 8, right: 8, bottom: 8, maxHeight: "62%" } : { top: 8, right: 8, bottom: 8, width: 310, maxWidth: "46%" }) }}>
             <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
               <strong style={{ color: "#5eead4" }}>🥾 Percorso del gruppo</strong>
               <span style={{ marginLeft: "auto", color: "#94a3b8", fontSize: 11 }}>{ROUTE.length} tappe · circa {Math.round(ROUTE_KM).toLocaleString("it-IT")} km indicativi</span>
               <button type="button" style={{ ...btn, padding: "2px 8px" }} onClick={() => setRouteLeg(false)} aria-label="Chiudi la legenda (la linea resta)">✕</button>
             </div>
-            <div style={{ fontSize: 11, color: "#94a3b8" }}>Cronologia di gioco (anni 250-251): la linea è indicativa, non la strada vera (in blu i tratti in nave). Tocca una tappa per vederla sulla mappa.</div>
-            <div style={{ flex: 1, overflowY: "auto", minHeight: 0, display: "flex", flexDirection: "column", gap: 6 }}>
+            {!narrow && <div style={{ fontSize: 11, color: "#94a3b8" }}>Tocca un numero, qui o sulla mappa, per leggere quella tappa: all'apertura c'è l'ultima. La linea è indicativa (in blu i tratti in nave).</div>}
+            <div role="group" aria-label="Tappe" style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
               {ROUTE.map((s, i) => (
-                <div key={i} onClick={() => { setRouteSel(i); flyTo(s, 2.2); }} style={{ cursor: "pointer", border: "1px solid " + (routeSel === i ? "#f59e0b" : "#334155"), background: routeSel === i ? "rgba(245,158,11,.12)" : "rgba(30,41,59,.7)", borderRadius: 8, padding: "5px 7px" }}>
+                <button key={i} type="button" title={i + 1 + ". " + s.n + " · " + s.when} aria-pressed={routeAt === i} onClick={() => { setRouteSel(i); flyStage(s); }} style={{ width: 27, height: 27, padding: 0, borderRadius: "50%", border: routeAt === i ? "3px solid #fff" : "3px solid transparent", background: i === ROUTE.length - 1 ? "#ef4444" : routeAt === i ? "#f59e0b" : "#0d9488", color: "#fff", fontWeight: 800, fontSize: 11, cursor: "pointer" }}>{i + 1}</button>
+              ))}
+            </div>
+            <div key={routeAt} style={{ flex: 1, overflowY: "auto", minHeight: 0, display: "flex", flexDirection: "column", gap: 6 }}>
+              {[[ROUTE[routeAt], routeAt]].map(([s, i]) => (
+                <div key={i} data-stage={i + 1} onClick={() => flyStage(s)} style={{ cursor: "pointer", border: "1px solid #f59e0b", background: "rgba(245,158,11,.12)", borderRadius: 8, padding: "5px 7px" }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                     <span style={{ flexShrink: 0, width: 20, height: 20, borderRadius: "50%", background: i === ROUTE.length - 1 ? "#ef4444" : "#0d9488", color: "#fff", fontWeight: 800, fontSize: 11, display: "inline-flex", alignItems: "center", justifyContent: "center" }}>{i + 1}</span>
                     <strong style={{ color: "#fcd34d" }}>{s.n}</strong>
@@ -904,6 +911,10 @@ export default function MmMapPage({ api, room, React }) {
                   </div>
                 </div>
               ))}
+              <div style={{ display: "flex", justifyContent: "space-between", gap: 6 }}>
+                <button type="button" style={{ ...btn, visibility: routeAt > 0 ? "visible" : "hidden" }} onClick={() => { setRouteSel(routeAt - 1); flyStage(ROUTE[routeAt - 1]); }}>‹ Prima</button>
+                <button type="button" style={{ ...btn, visibility: routeAt < ROUTE.length - 1 ? "visible" : "hidden" }} onClick={() => { setRouteSel(routeAt + 1); flyStage(ROUTE[routeAt + 1]); }}>Dopo ›</button>
+              </div>
             </div>
           </div>
         )}
