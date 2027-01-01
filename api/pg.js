@@ -10,7 +10,7 @@ import crypto from 'node:crypto';
 import { promisify } from 'node:util';
 import { getAll, get, put, del, hGetAll, hGet, hSet, hDel, storeKind, testRoom } from './_store.js';
 import { isStaff, makeTestPass, validTestPass } from './_test.js';
-import { roundsOf } from '../src/assets/mmFxRounds.js';
+import { roundsOf, apply } from '../src/assets/mmFxRounds.js';
 
 const scrypt = promisify(crypto.scrypt);
 const MAX_BYTES = 900_000;
@@ -105,10 +105,28 @@ function playerTaken(all, player, exceptId) {
 // ---- effetti temporanei ricevuti da altri PG ----
 // Un campo per effetto (mittente~id): due invii contemporanei non si sovrascrivono.
 const fxKey = (id) => (inTest() ? 'mm:prova_pgfx:' : 'mm:pgfx:') + id;
-// «orologio» dei round passati in combattimento (lo manda avanti la lavagna) ed effetti che il master ha annullato
+// orologio dei turni di ogni PG (lo manda avanti la lavagna), effetti che il master ha annullato e round che ha corretto
 const clockKey = () => (inTest() ? 'mm:prova_fxclock' : 'mm:fxclock');
 const wipeKey = () => (inTest() ? 'mm:prova_fxwipe' : 'mm:fxwipe');
-const readClock = async (id) => Number(await hGet(clockKey(), id)) || 0;
+const patchKey = () => (inTest() ? 'mm:prova_fxset' : 'mm:fxset');
+const readClocks = async () => Object.fromEntries(Object.entries(await hGetAll(clockKey())).map(([k, v]) => [k, Number(v) || 0]));
+// le correzioni restano finché la scheda salvata non le ha prese (mv) o l'effetto non c'è più
+const readPatch = async (id) => {
+  let patch;
+  try {
+    patch = JSON.parse((await hGet(patchKey(), id)) || '{}');
+  } catch {
+    return {};
+  }
+  const keys = Object.keys(patch);
+  if (!keys.length) return patch;
+  const rec = await get(id);
+  const own = new Map(((rec && rec.character && rec.character.tempFx) || []).map((e) => [e && e.id, e]));
+  const left = Object.fromEntries(keys.filter((k) => own.has(k) && !((own.get(k).mv || 0) >= patch[k].n)).map((k) => [k, patch[k]]));
+  if (!Object.keys(left).length) await hDel(patchKey(), id);
+  else if (Object.keys(left).length !== keys.length) await hSet(patchKey(), id, JSON.stringify(left));
+  return left;
+};
 // gli annullati restano segnati finché la scheda salvata li contiene ancora, poi si dimenticano
 const readWipe = async (id) => {
   let list = [];
@@ -154,20 +172,26 @@ function cleanEffect(e) {
   return { id: String(e.id), name: cut(e.name, 60) || 'Effetto', dur: cut(e.dur, 60), mods, ...(rnd > 0 && rnd <= 9999 ? { rnd } : {}), ...(e.noRnd === true ? { noRnd: true } : {}) };
 }
 
-async function readFx(id, clock) {
+async function readFx(id, clocks) {
   const list = [];
   for (const [key, value] of Object.entries(await hGetAll(fxKey(id)))) {
     try {
       const e = JSON.parse(value);
-      // finiti i round, l'effetto ricevuto esce dalla posta
-      if (roundsOf(e) && Number.isFinite(e.r0) && clock - e.r0 >= roundsOf(e)) {
-        await hDel(fxKey(id), key);
-        continue;
-      }
-      // un effetto a round senza punto di partenza comincia a contare da adesso
-      if (roundsOf(e) && !Number.isFinite(e.r0)) {
-        e.r0 = clock;
-        await hSet(fxKey(id), key, JSON.stringify(e));
+      if (roundsOf(e)) {
+        // di chi è il turno che lo fa scalare: chi l'ha mandato
+        const old = !e.by;
+        if (old) e.by = (e.from && e.from.id) || id;
+        const clock = clocks[e.by] || 0;
+        // finiti i round, l'effetto ricevuto esce dalla posta
+        if (!old && Number.isFinite(e.r0) && clock - e.r0 >= roundsOf(e)) {
+          await hDel(fxKey(id), key);
+          continue;
+        }
+        // un effetto senza punto di partenza comincia a contare da adesso
+        if (old || !Number.isFinite(e.r0)) {
+          e.r0 = clock;
+          await hSet(fxKey(id), key, JSON.stringify(e));
+        }
       }
       list.push({ ...e, key });
     } catch {
@@ -234,8 +258,14 @@ async function main(req, res) {
     if (method === 'GET') {
       if (query.fx) {
         if (!ID_RE.test(query.fx)) return res.status(404).json({ error: 'not_found' });
-        const clock = await readClock(query.fx);
-        return res.status(200).json({ fx: await readFx(query.fx, clock), clock, wipe: await readWipe(query.fx) });
+        const clocks = await readClocks();
+        return res.status(200).json({
+          fx: await readFx(query.fx, clocks),
+          clock: clocks[query.fx] || 0,
+          clocks,
+          wipe: await readWipe(query.fx),
+          patch: await readPatch(query.fx),
+        });
       }
       if (query.id) {
         if (!ID_RE.test(query.id)) return res.status(404).json({ error: 'not_found' });
@@ -378,7 +408,9 @@ async function main(req, res) {
           full.push(target);
           continue;
         }
-        const start = roundsOf(effect) ? { r0: await readClock(target) } : {};
+        // una pozione o un'erba segue il turno di chi la prende, tutto il resto quello di chi l'ha dato
+        const by = /^erba_/.test(fxId) ? target : String(id);
+        const start = roundsOf(effect) ? { by, r0: Number(await hGet(clockKey(), by)) || 0 } : {};
         await hSet(fxKey(target), field, JSON.stringify({ ...effect, ...start, from, at: Date.now() }));
         sent.push(target);
       }

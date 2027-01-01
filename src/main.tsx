@@ -1,11 +1,11 @@
 import './assets/legacy-app.css';
 import MmMapPage from './assets/MmMap.jsx';
 import MmTraining, { syncTrainings } from './assets/MmTraining.jsx';
-import MmMaster from './assets/MmMaster.jsx';
+import MmMaster, { FxPanel } from './assets/MmMaster.jsx';
 import MmNpcPage, { MmNpcOverlay } from './assets/MmNpc.jsx';
 import * as mmRest from './assets/mmRest.js';
 import MmSettings from './assets/MmSettings.jsx';
-import MmFight, { MmDamagePrivate, MmStatesPanel, openAttack, shortWound, stateList, tickStates } from './assets/MmFight.jsx';
+import MmFight, { MmDamagePrivate, MmStatesPanel, openAttack, shortWound, stateList, passTurn } from './assets/MmFight.jsx';
 import * as mmPlay from './assets/MmPlay.jsx';
 import * as mmStamp from './assets/MmStamp.jsx';
 import * as mmTie from './assets/mmTieBreak.js';
@@ -24,13 +24,15 @@ import './assets/legacy-app.js';
 (window as unknown as { mmRest: typeof mmRest }).mmRest = mmRest;
 // e la pagina del master
 (window as unknown as { MmMasterPage: typeof MmMaster }).MmMasterPage = MmMaster;
+// effetti temporanei dei PG, anche sulla lavagna
+(window as unknown as { MmFxPanel: typeof FxPanel }).MmFxPanel = FxPanel;
 // le impostazioni del sito (solo sviluppatore)
 (window as unknown as { MmSettingsPage: typeof MmSettings }).MmSettingsPage = MmSettings;
 // le schede NPC: la pagina e la scheda che si apre sopra la lavagna
 (window as unknown as { MmNpcPage: typeof MmNpcPage }).MmNpcPage = MmNpcPage;
 (window as unknown as { MmNpcOverlay: typeof MmNpcOverlay }).MmNpcOverlay = MmNpcOverlay;
 // la lavagna in modalità «Gioco»: attacchi e danni veri (solo master)
-(window as unknown as { MmFight: object }).MmFight = { Panel: MmFight, Damage: MmDamagePrivate, short: shortWound, States: MmStatesPanel, list: stateList, tick: tickStates, openAttack };
+(window as unknown as { MmFight: object }).MmFight = { Panel: MmFight, Damage: MmDamagePrivate, short: shortWound, States: MmStatesPanel, list: stateList, pass: passTurn, openAttack };
 // il «Timbro» della lavagna: ritagli d'immagine fusi nella mappa
 (window as unknown as { MmStamp: typeof mmStamp }).MmStamp = mmStamp;
 // spareggi di iniziativa sulla lavagna

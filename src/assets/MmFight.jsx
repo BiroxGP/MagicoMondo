@@ -76,20 +76,35 @@ export const stateList = (token) => {
   }
   return out;
 };
-// a ogni nuovo round le durate calano di uno; chi arriva a zero si toglie
-export const tickStates = (tokens) => {
+// Passaggio di turno. Gli stati di una pedina scalano nel suo turno: si segnano quando inizia (w) e calano
+// quando finisce, così «stordito 1 round» fa perdere proprio un turno e uno stato preso durante il proprio turno
+// non si consuma subito. Chi non è nell'ordine dei turni scala al cambio di round.
+export const passTurn = (tokens, turn, order, nextId, round) => {
   const ended = [];
-  const next = tokens.map((token) => {
-    const t = token.inst ? { ...token, inst: undefined } : token;
-    if (!t.st || !t.st.some((s) => s.r)) return t;
-    const st = t.st.map((s) => (s.r ? { ...s, r: s.r - 1 } : s)).filter((s, i) => {
-      if (!t.st[i].r || s.r > 0) return true;
-      ended.push(((stateOf(s.k) || [])[2] || "Stato") + " (" + (t.name || "pedina") + ")");
-      return false;
-    });
+  const prev = turn.active || "";
+  const newRound = round !== (turn.round || 1);
+  const got = { ...(turn.got || {}) };
+  const outside = newRound ? tokens.filter((t) => order.indexOf(t.id) < 0).map((t) => t.id) : [];
+  for (const id of [nextId, ...outside]) if (id && !(got[id] >= round)) got[id] = round;
+  const down = (t, which) => {
+    const st = t.st
+      .map(({ w, ...s }) => (which(w) && s.r ? { ...s, r: s.r - 1, done: !(s.r - 1) } : { ...s, ...(w ? { w } : {}) }))
+      .filter((s) => {
+        if (s.done) ended.push(((stateOf(s.k) || [])[2] || "Stato") + " (" + (t.name || "pedina") + ")");
+        return !s.done;
+      })
+      .map(({ done, ...s }) => s);
     return { ...t, st: st.length ? st : undefined };
+  };
+  const next = tokens.map((token) => {
+    let t = newRound && token.inst ? { ...token, inst: undefined } : token;
+    if (!t.st) return t;
+    if (t.id === prev) t = down(t, (w) => w);
+    else if (outside.indexOf(t.id) >= 0) t = down(t, () => true);
+    if (t.id === nextId && t.st) t = { ...t, st: t.st.map((s) => (s.r ? { ...s, w: true } : s)) };
+    return t;
   });
-  return { tokens: next, ended };
+  return { tokens: next, ended, got };
 };
 // la DCV con gli stati addosso
 const dcvWith = (token, dcv) => {
@@ -155,7 +170,7 @@ function States({ token, onPatch }) {
           </label>
         </div>
       ))}
-      <div style={note}>Le icone compaiono sopra la pedina. Con un numero di round calano da sole a ogni nuovo round dei turni.</div>
+      <div style={note}>Le icone compaiono sopra la pedina. Con un numero di round calano di uno quando finisce il turno di quella pedina.</div>
     </div>
   );
 }

@@ -12,7 +12,7 @@ import { isDev, isMaster as isMasterPassword, setMasterPassword, validTestPass }
 import { SEED_NPCS } from './_npcseed.js';
 import { toAbs, parseDate, validDate, parseRecovery } from './_calendar.js';
 import { rollHook, ROLL_HOOK_KEY } from './_hooks.js';
-import { roundsOf, tick } from '../src/assets/mmFxRounds.js';
+import { roundsOf, tick, apply } from '../src/assets/mmFxRounds.js';
 
 const scrypt = promisify(crypto.scrypt);
 
@@ -40,6 +40,7 @@ const roomKeys = (prefix) => ({
   PGFX: prefix + 'pgfx:',
   FXCLOCK: prefix + 'fxclock',
   FXWIPE: prefix + 'fxwipe',
+  FXSET: prefix + 'fxset',
   MAP: prefix + 'map',
   DATE: prefix + 'date',
   DATELOG: prefix + 'datelog',
@@ -129,7 +130,8 @@ function cleanStates(src) {
     seen.add(s.k);
     const r = Math.round(num(s.r, 0, 99, 0));
     const n = text(s.n, 60);
-    out.push({ k: s.k, ...(r > 0 ? { r } : {}), ...(n ? { n } : {}), ...(s.h === true ? { h: true } : {}) });
+    // w: c'era già quando è iniziato il turno della pedina, quindi alla fine del turno scala
+    out.push({ k: s.k, ...(r > 0 ? { r } : {}), ...(n ? { n } : {}), ...(s.h === true ? { h: true } : {}), ...(r > 0 && s.w === true ? { w: true } : {}) });
   }
   return out.length ? out : null;
 }
@@ -960,18 +962,25 @@ function turnHolder(rec) {
   return id && (rec.tokens || []).some((t) => t.id === id && Number.isFinite(t.ini)) ? id : '';
 }
 
-// Quando sulla lavagna attiva passa un round, va avanti l'orologio degli effetti dei PG che ci sono sopra.
-// «ticked» ricorda l'ultimo round contato: annullando e rifacendo un turno non si scala due volte.
+// Quando sulla lavagna attiva arriva il turno di un PG, va avanti il suo orologio degli effetti.
+// turn.got = ultimo round in cui ogni pedina ha avuto il turno; «ticked» quello già contato: annullando e
+// rifacendo un turno non si scala due volte, e due «Turno» ravvicinati non ne saltano nessuno.
 async function tickFxClock(rec, next) {
-  const round = (next.turn && next.turn.round) || 1;
-  const done = Number(rec.ticked) || (rec.turn && rec.turn.round) || 1;
-  // «azzera il turno»: si riparte dal round 1
-  if (round === 1 && !(next.turn && next.turn.active)) {
-    next.ticked = 1;
-    return;
+  const turn = next.turn || {};
+  const got = turn.got || {};
+  const same = rec.ticked && typeof rec.ticked === 'object' && (rec.fight || 0) === (turn.fight || 0);
+  const ticked = same ? { ...rec.ticked } : {};
+  const add = {};
+  for (const t of next.tokens || []) {
+    const r = got[t.id];
+    if (!r || r <= (ticked[t.id] || 0)) continue;
+    const n = ticked[t.id] ? Math.min(5, r - ticked[t.id]) : 1;
+    ticked[t.id] = r;
+    if (t.pgId) add[t.pgId] = Math.max(add[t.pgId] || 0, n);
   }
-  next.ticked = Math.max(round, done);
-  if (round <= done) return;
+  next.ticked = ticked;
+  next.fight = turn.fight || 0;
+  if (!Object.keys(add).length) return;
   let active = null;
   try {
     active = JSON.parse(await kGet(K().PUBLIC)).id;
@@ -979,10 +988,9 @@ async function tickFxClock(rec, next) {
     active = null;
   }
   if (active !== next.id) return;
-  const step = Math.min(5, round - done);
   const clocks = await hGetAll(K().FXCLOCK);
-  for (const id of new Set((next.tokens || []).map((t) => t.pgId).filter(Boolean))) {
-    await hSet(K().FXCLOCK, id, String((Number(clocks[id]) || 0) + step));
+  for (const [id, n] of Object.entries(add)) {
+    await hSet(K().FXCLOCK, id, String((Number(clocks[id]) || 0) + n));
   }
 }
 
@@ -993,7 +1001,13 @@ function cleanTurn(t) {
     const v = text(id, 40);
     if (v && !order.includes(v)) order.push(v);
   }
-  return { order, active: text(src.active, 40), round: Math.round(num(src.round, 1, 999, 1)) };
+  const got = {};
+  for (const [id, r] of Object.entries(src.got && typeof src.got === 'object' ? src.got : {}).slice(0, 150)) {
+    const v = Math.round(num(r, 0, 999, 0));
+    if (v) got[text(id, 40)] = v;
+  }
+  const fight = Math.round(num(src.fight, 0, 9e15, 0));
+  return { order, active: text(src.active, 40), round: Math.round(num(src.round, 1, 999, 1)), ...(Object.keys(got).length ? { got } : {}), ...(fight ? { fight } : {}) };
 }
 
 // Effetti di gioco (aree di spell, ecc.): cerchi o quadrati con un testo, grandi quanto vuole il master.
@@ -1615,11 +1629,42 @@ async function main(req, res) {
     }
 
     // ---- effetti temporanei dei PG: il master li vede tutti e può annullare quelli a tempo ----
-    if (action === 'fxList' || action === 'fxWipe') {
+    if (action === 'fxList' || action === 'fxWipe' || action === 'fxSet') {
       if (!(await isMaster(body.token))) return res.status(403).json({ error: 'not_master' });
       const pgs = await getAll();
       const wipes = await hGetAll(K().FXWIPE);
-      const clocks = await hGetAll(K().FXCLOCK);
+      const clocks = Object.fromEntries(Object.entries(await hGetAll(K().FXCLOCK)).map(([k, v]) => [k, Number(v) || 0]));
+      const patches = await hGetAll(K().FXSET);
+      const patchOf = (id) => {
+        try {
+          return JSON.parse(patches[id] || '{}');
+        } catch {
+          return {};
+        }
+      };
+      // il master corregge i round di un effetto: nella posta direttamente, sulla scheda lo prende quando si apre
+      if (action === 'fxSet') {
+        const id = String(body.pg || '');
+        const fx = text(String(body.id || ''), 40);
+        const rnd = Math.floor(Number(body.rnd));
+        if (!pgs[id] || !fx || !(rnd >= 1 && rnd <= 999)) return res.status(400).json({ error: 'bad_request' });
+        if (body.key) {
+          const key = String(body.key).slice(0, 120);
+          const raw = await hGet(K().PGFX + id, key);
+          if (!raw) return res.status(404).json({ error: 'not_found' });
+          const e = JSON.parse(raw);
+          if (!e.by) e.by = (e.from && e.from.id) || id;
+          delete e.noRnd;
+          await hSet(K().PGFX + id, key, JSON.stringify({ ...e, rnd, r0: clocks[e.by] || 0 }));
+        } else {
+          const own = (pgs[id].character.tempFx || []).find((e) => e && e.id === fx);
+          if (!own) return res.status(404).json({ error: 'not_found' });
+          const patch = patchOf(id);
+          patch[fx] = { rnd, r0: clocks[own.by || id] || 0, n: Date.now() };
+          await hSet(K().FXSET, id, JSON.stringify(patch));
+        }
+        return res.status(200).json({ ok: true });
+      }
       const wipeOf = (id) => {
         try {
           return JSON.parse(wipes[id] || '[]');
@@ -1629,12 +1674,13 @@ async function main(req, res) {
       };
       if (action === 'fxList') {
         const list = [];
+        const pgName = (id) => (pgs[id] && pgs[id].character && text(pgs[id].character.name, 40)) || '';
         for (const [id, rec] of Object.entries(pgs)) {
           const c = rec.character || {};
-          const clock = Number(clocks[id]) || 0;
-          const gone = new Set(wipeOf(id));
+          const clock = clocks[id] || 0;
           const items = [];
           const add = (e, extra) => {
+            const by = e.by || id;
             const rnd = roundsOf(e);
             const dur = String(e.dur || '');
             items.push({
@@ -1645,21 +1691,23 @@ async function main(req, res) {
               conc: e.conc === true || /^concentrazione/i.test(dur),
               // «a tempo»: ha dei round o una durata scritta, e non è permanente né a concentrazione
               timed: (rnd > 0 || (!!dur && !/permanente|concentrazione/i.test(dur))) && e.conc !== true,
+              // di chi è il turno che lo fa scalare, se non è il suo
+              by: rnd > 0 && by !== id ? pgName(by) : '',
               ...extra,
             });
           };
-          const own = (Array.isArray(c.tempFx) ? c.tempFx : []).filter((e) => e && !gone.has(e.id));
-          for (const e of tick(own, clock).list) add(e, e.off ? { onOthers: true } : {});
+          const own = (Array.isArray(c.tempFx) ? c.tempFx : []).filter(Boolean);
+          for (const e of apply(own, { wipe: wipeOf(id), patch: patchOf(id), clock, clocks }).list) add(e, e.off ? { onOthers: true } : {});
           const inbox = [];
           for (const [key, value] of Object.entries(await hGetAll(K().PGFX + id))) {
             try {
               const e = JSON.parse(value);
-              if (!e.heal && !e.gift) inbox.push({ ...e, key });
+              if (!e.heal && !e.gift) inbox.push({ ...e, by: e.by || (e.from && e.from.id) || id, key });
             } catch {
               /* voce illeggibile: ignorata */
             }
           }
-          for (const e of tick(inbox, clock).list) add(e, { key: e.key, from: (e.from && e.from.name) || '' });
+          for (const e of tick(inbox, clock, clocks).list) add(e, { key: e.key, from: (e.from && e.from.name) || '' });
           if (items.length) list.push({ pg: id, name: text(c.name, 40) || 'PG', items });
         }
         list.sort((a, b) => a.name.localeCompare(b.name, 'it'));
