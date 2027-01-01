@@ -1742,7 +1742,7 @@ async function main(req, res) {
       const st = await loadChest();
       const canShare = !!(me.master || (me.pgId && st.sharers.includes(me.pgId)));
       const by = me.master ? 'Master' : me.name || 'Giocatore';
-      // le priorità le vede solo il master o il diretto interessato (gli utenti ★ no)
+      // scelte e stelline di ognuno le vedono tutti quelli che entrano; le cambia solo il master o il diretto interessato
       const view = () => {
         const prefs = {};
         const prefSet = {};
@@ -1755,17 +1755,15 @@ async function main(req, res) {
           prefSet[p.id] = !!e;
           // manca qualcosa se non ha scelto, oppure (solo i PG) se non ha ancora dato la sua valutazione
           prefOpen[p.id] = live.filter((id) => !e || (!e.order.includes(id) && !e.no.includes(id)) || (p.type === 'pg' && toRate.some((x) => x.id === id) && ((st.ratings || {})[id] || {})[p.id] === undefined)).length;
-          if (e && (me.master || (me.pgId && me.pgId === p.id))) prefs[p.id] = e;
+          if (e) prefs[p.id] = e;
         }
-        // i voti degli altri li vede solo il master; la media compare a tutti quando il giro è chiuso
         const ratings = {};
         const rateInfo = {};
         for (const it of toRate) {
-          const votes = (st.ratings || {})[it.id] || {};
-          ratings[it.id] = me.master ? votes : me.pgId && votes[me.pgId] !== undefined ? { [me.pgId]: votes[me.pgId] } : {};
+          ratings[it.id] = (st.ratings || {})[it.id] || {};
           const pr = rateProgress(st, it.id);
           const a = rateAvg(st, it.id);
-          rateInfo[it.id] = { ...rateRange(it), ...pr, avg: a && (pr.complete || me.master) ? a.avg : null };
+          rateInfo[it.id] = { ...rateRange(it), ...pr, avg: a ? a.avg : null };
         }
         return { ...st, prefs, prefSet, prefOpen, ratings, rateInfo };
       };
