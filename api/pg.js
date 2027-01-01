@@ -81,6 +81,16 @@ function cleanCharacter(character, id) {
   return { ...character, id, official: true, isPlayCopy: true };
 }
 
+function handSummary(id, c) {
+  return {
+    id,
+    name: c.name || '',
+    log: Array.isArray(c.handLog) ? c.handLog : [],
+    bonus: Object.fromEntries(Object.entries(c.derivedBonuses || {}).filter(([, v]) => Number(v))),
+    custom: (c.talents || []).filter((t) => String(t.id || '').startsWith('custom_')).map((t) => t.name),
+  };
+}
+
 function playerTaken(all, player, exceptId) {
   const n = normPlayer(player);
   for (const [id, rec] of Object.entries(all)) {
@@ -197,6 +207,12 @@ async function main(req, res) {
         const rec = await get(query.id);
         if (!rec) return res.status(404).json({ error: 'not_found' });
         return res.status(200).json({ character: rec.character, rev: rec.rev || 1 });
+      }
+      // registro di quello che è scritto a mano sulle schede (lo mostra la lavagna del master)
+      if (query.hand) {
+        const every = await getAll();
+        const hand = Object.entries(every).map(([id, rec]) => handSummary(id, rec.character || {}));
+        return res.status(200).json({ hand });
       }
       const all = await getAll();
       const list = Object.entries(all).map(([id, rec]) => summary(id, rec));
