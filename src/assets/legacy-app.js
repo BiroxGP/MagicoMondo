@@ -3549,13 +3549,14 @@ canEdit&&i.jsx("button",{type:"button",onClick:()=>d({...o,reFix:{...rf,done:!1}
 }
 // Correzione una tantum: +1 a una caratteristica scritto nella storia, registrato come potere (id del PG -> [caratteristica, da dove viene]).
 // Il +1 è già dentro la caratteristica: il potere lo segna come sommato (applied), senza aggiungerlo di nuovo. 01/01/2027.
-const MM_STORY_POW={pg_b05ae30bbd02:["EMP","bella storia «sboccia come un fiore»"],pg_6cd5b4dac308:["PRO","Sacra Stirpe del Ducato dei Funghi"]};
+const MM_STORY_POW={pg_b05ae30bbd02:["EMP","bella storia «sboccia come un fiore»"],pg_6cd5b4dac308:["PRO","Sacra Stirpe del Ducato dei Funghi"],
+pg_0b42875d83c9:["COS","Vera Stirpe Sfiatatori","Vera Stirpe Sfiatatori","+1 Costituzione (già compreso nella caratteristica), −2 1ª Impressione, Soffio rank II.",[{k:"primaImpressione",v:-2,l:"1ª Impressione"}]," Applica anche −2 alla 1ª Impressione; il Soffio rank II è scritto nel potere."]};
 function MmStoryPow({o,d,canEdit}){
 const sp=o.storyPow,run=canEdit&&!!MM_STORY_POW[o.id]&&!(sp&&sp.v>=1),L=Se.useRef(o);L.current=o;
-Se.useEffect(()=>{if(!run)return;const t=setTimeout(()=>{const c=L.current;if(c.storyPow&&c.storyPow.v>=1)return;const[k,from]=MM_STORY_POW[c.id],id="pw_storia_"+k,list=Array.isArray(c.powers)?c.powers:[],has=list.some(q=>q.id===id),pow={id,name:"Derivato dalla storia",text:"+1 "+k+" dalla storia del PG ("+from+"). È già compreso nella caratteristica.",mods:[{k,v:1}],pmF:0,pmE:0,applied:{[k]:1}};d({...c,...(has?{}:{powers:[...list,pow]}),storyPow:{v:1,k:has?"":k},updatedAt:Date.now()})},700);return()=>clearTimeout(t)},[run]);
+Se.useEffect(()=>{if(!run)return;const t=setTimeout(()=>{const c=L.current;if(c.storyPow&&c.storyPow.v>=1)return;const[k,from,name="Derivato dalla storia",text,more=[]]=MM_STORY_POW[c.id],id="pw_storia_"+k,list=Array.isArray(c.powers)?c.powers:[],has=list.some(q=>q.id===id),pow={id,name,text:text||"+1 "+k+" dalla storia del PG ("+from+"). È già compreso nella caratteristica.",mods:[{k,v:1},...more],pmF:0,pmE:0,applied:{[k]:1}};d({...c,...(has?{}:{powers:[...list,pow]}),storyPow:{v:1,k:has?"":k},updatedAt:Date.now()})},700);return()=>clearTimeout(t)},[run]);
 if(!sp||!sp.k)return null;
 return i.jsxs("div",{"data-storypow":"1",className:"bg-emerald-950/40 border border-emerald-500/50 rounded-2xl p-3 text-xs text-emerald-100 flex flex-wrap items-start justify-between gap-2",children:[
-i.jsxs("span",{className:"min-w-0",children:[i.jsx("strong",{className:"text-emerald-300",children:"✔ Potere «Derivato dalla storia» aggiunto: "}),"registra il +1 "+sp.k+" che avevi già. La caratteristica non cambia."]}),
+i.jsxs("span",{className:"min-w-0",children:[i.jsx("strong",{className:"text-emerald-300",children:"✔ Potere «"+((MM_STORY_POW[o.id]||[])[2]||"Derivato dalla storia")+"» aggiunto: "}),"registra il +1 "+sp.k+" che avevi già. La caratteristica non cambia."+((MM_STORY_POW[o.id]||[])[5]||"")]}),
 canEdit&&i.jsx("button",{type:"button",onClick:()=>d({...o,storyPow:{v:1,k:""},updatedAt:Date.now()}),className:"shrink-0 px-3 py-1 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold cursor-pointer",children:"Ok"})]})
 }
 // Correzione una tantum: P.Av. magici diversi da tabella del manuale meno liste prese (id del PG -> [punti da togliere, contatore]; un numero negativo li aggiunge). Controllo del 30/12/2026.
