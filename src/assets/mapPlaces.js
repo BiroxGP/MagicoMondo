@@ -24,7 +24,7 @@ const RAW = [
   ["Pentia", "citta", 418, 880],
   ["Narvia", "citta", 790, 808],
   ["Alitana", "citta", 402, 1292],
-  ["Vornia", "citta", 717, 1393],
+  ["Vorvia", "citta", 717, 1393],
   ["Rusicia", "citta", 1250, 1390],
   ["Chiorgia", "citta", 247, 1520],
   ["Vecchio Cambio", "citta", 660, 1712],
@@ -207,7 +207,7 @@ const VISSUTO = {
   "Piccolo Tempio del Sole": "Il gruppo è qui a cavallo tra il 250 e il 251, arrivato via mare sul «Tifone». Ci si arriva dall'Approdo del tempio, che quel giorno intimava con le bandiere di non sbarcare: muri tra le celebri colonne, sacerdoti espulsi, niente pellegrini né visitatori, archi puntati. Ha una biblioteca celeberrima, un orto botanico, i laboratori del cerusico, la sala del cenacolo e la Sala del Lavacro. Il 31 dicembre 250 l'Alto Sacerdote Caramanus ha affidato al gruppo la Porta dell'Alba (portatrice: Senty Leroyna) e a mezzanotte è stato ucciso nel lavacro; il tempio è in subbuglio e molti sospettano degli stranieri.",
   "Piana Vetrificata": "Qui il gruppo (12 PG più alcuni sconosciuti) si è svegliato senza memoria, nudo e ferito, nel 250. Vicino hanno ritrovato i carri di Ottavia e Snart, ribaltati e perquisiti. Il Marchesato di Teschi ha preso la Porta del Tramonto. Le visioni dello Yagé dicono che il Tristo Signore li aveva riuniti a Latislanta per spedirli a Rovovovia (forse all'Albero Motore) e che il trasferimento è stato interrotto da qualcuno.",
   "Folat": "Il gruppo ci è arrivato dopo una decina di giorni di marcia dalla Piana Vetrificata. Il piccolo Tempio del Sole, con 4 sacerdoti nel gruppo, li ha ospitati: sono rimasti per guarire (la sosta era di 22 giorni) e qualcuno ha lavorato come allevatore e coltivatore. Il diciottesimo giorno il villaggio si è chiuso in casa per il passaggio del Re di Febbraio, uno dei dodici Re del Calendario del Tristo Signore, e il gruppo è fuggito verso il Passo Ardito.",
-  "Vornia": "Nel warp la città è chiamata «Vorvia». Dopo Folat il gruppo ci è arrivato per cercare equipaggiamento. Al Tempio del Sole ha saputo che il nuovo Alto Gerofante, il giovane Zenustra, costruisce la Ziggurat per sacrifici umani (il sacerdote Falthus li ha ospitati e dato la missione di indagare al Grande Tempio). Qui hanno trovato il Tempio Segreto della Luna e la Capo Vestale Agatuska, interessata alla doppia natura dei gemelli Isod. Piscitongo e Piranesi si sono battezzati al culto della Luna. Qui ha visto il labaro di Jóhan, Re di Febbraio, il cui arrivo era imminente.",
+  "Vorvia": "Dopo Folat il gruppo ci è arrivato per cercare equipaggiamento. Al Tempio del Sole ha saputo che il nuovo Alto Gerofante, il giovane Zenustra, costruisce la Ziggurat per sacrifici umani (il sacerdote Falthus li ha ospitati e dato la missione di indagare al Grande Tempio). Qui hanno trovato il Tempio Segreto della Luna e la Capo Vestale Agatuska, interessata alla doppia natura dei gemelli Isod. Piscitongo e Piranesi si sono battezzati al culto della Luna. Qui ha visto il labaro di Jóhan, Re di Febbraio, il cui arrivo era imminente.",
   "Passo Pacato": "Superato dal gruppo scegliendo di non passare dal Passo Ardito (carri poveri e sandali di corda). Lungo la strada una carica di cinghiali in fuga da un'idra, di cui hanno sentito solo i sospiri dalla tana.",
   "Passo Ardito": "Il gruppo lo ha scartato quando era povero e mal equipaggiato (sandali di corda e carri modesti) e ha preso il Passo Pacato.",
   "Castello Fiorito": "Città cinta da mura attorno alla cittadella dai torrioni coperti di maioliche a motivi di fiori: sede del Principe di Cuori, uno dei Sei Grandi Feudatari. La popolazione è in armi e si addestra di continuo (forse per la vicinanza della Fossa Rossa), ma il Principe è molto forte e non è un guerrafondaio; amministrazione molto liberale. Ha speciali destrieri da guerra e carri d'assalto. Il capo sacerdote del Tempio del Sole della «città aperta» è Tazio, che nega le voci sulla Ziggurat. Il gruppo ci è stato due settimane e ha visto il rientro dei Redentori dell'Ora di Merenda, avventurieri-bambini che hanno ripulito la Tomba dei 666 Tranelli. Poi si è unito a una carovana di mercanti di pollame e carne secca verso Blot, il Grande Tempio del Sole e Chiorgia.",
@@ -261,7 +261,7 @@ export const PLACE_IMG = {
   "Grande Tempio del Sole": [LABARO_GRANDE, LABARO_SOLE],
   "Piccolo Tempio del Sole": [LABARO_PICCOLO, LABARO_SOLE],
   "Folat": [STEMMA_FEBBRAIO],
-  "Vornia": [STEMMA_VORVIA, STEMMA_FEBBRAIO],
+  "Vorvia": [STEMMA_VORVIA, STEMMA_FEBBRAIO],
 };
 export const LORE = [
   ["Gli stemmi del Tristo Signore e dei Re", "Tre stemmi noti. Tristo Signore: un calderone che fuma su un lastricato, sotto un cielo con luna, sole e stelle. Andrij, Re di Aprile: un grappolo di glicine dal ramo spezzato da cui cade una goccia di sangue (il gruppo l'ha visto sui labari montati nel porto di Chiorgia per il suo arrivo). Jóhan, Re di Febbraio: una maschera da carnevale a rombi colorati con una candela accesa e dei nastri (per il suo arrivo il villaggio di Folat si chiuse in casa; il gruppo ha visto il suo labaro a Vorvia, dove l'arrivo era imminente). Gli stemmi degli altri Re del Calendario non sono ancora noti."],
@@ -349,7 +349,7 @@ const ROUTE_RAW = [
     ["~10 giorni dopo", "Arrivano a piedi, feriti e affamati. Il Tempio del Sole li ospita."],
     ["22 giorni di sosta", "Guariscono e lavorano nel villaggio. Il 18° giorno coprifuoco: passa il Re di Febbraio. Parlano con l'alcalde, scartano l'idea di affrontarlo e fuggono verso il Passo Ardito."],
   ]],
-  ["Vornia", "Dopo Folat (data non indicata)", [
+  ["Vorvia", "Dopo Folat (data non indicata)", [
     ["Nelle valli", "Scartano il Passo Ardito (sandali di corda e carri poveri). Aspettano che passi la minaccia del Re di Febbraio in un luogo riparato: rito per ripristinare la memoria di Anselmo e Piranesi. I Quattro Monaci partono per Rovovovia."],
     ["A Vorvia", "Al Tempio del Sole sentono di Zenustra e della Ziggurat dei sacrifici (Falthus li ospita e li manda a indagare). Al Tempio Segreto della Luna conoscono Agatuska; Piscitongo e Piranesi si battezzano alla Luna."],
     ["A Vorvia", "Vedono il labaro di Jóhan, Re di Febbraio: il suo arrivo è imminente."],
