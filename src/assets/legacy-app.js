@@ -3554,13 +3554,13 @@ i.jsxs("span",{className:"min-w-0",children:[i.jsx("strong",{className:"text-eme
 canEdit&&i.jsx("button",{type:"button",onClick:()=>d({...o,reFix:{...rf,done:!1},updatedAt:Date.now()}),className:"shrink-0 px-3 py-1 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold cursor-pointer",children:"Ok"})]})
 }
 // Correzione una tantum (01/01/2027): Punti Personaggio mancanti da aggiungere a quelli liberi (id del PG -> quanti).
-const MM_PP_PLUS={pg_0b42875d83c9:1};
+const MM_PP_PLUS={pg_0b42875d83c9:1,pg_91fd3325cc5e:-1};
 function MmPpPlus({o,d,canEdit}){
 const pp=o.ppPlus,run=canEdit&&!!MM_PP_PLUS[o.id]&&!(pp&&pp.v>=1),L=Se.useRef(o);L.current=o;
 Se.useEffect(()=>{if(!run)return;const t=setTimeout(()=>{const c=L.current;if(c.ppPlus&&c.ppPlus.v>=1)return;const from=Number(c.characterPoints)||0,to=Math.round((from+MM_PP_PLUS[c.id])*10)/10;d({...c,characterPoints:to,ppPlus:{v:1,done:!0,from,to},updatedAt:Date.now()})},1100);return()=>clearTimeout(t)},[run]);
 if(!pp||!pp.done)return null;
 return i.jsxs("div",{"data-ppplus":"1",className:"bg-emerald-950/40 border border-emerald-500/50 rounded-2xl p-3 text-xs text-emerald-100 flex flex-wrap items-start justify-between gap-2",children:[
-i.jsxs("span",{className:"min-w-0",children:[i.jsx("strong",{className:"text-emerald-300",children:"✔ Punti Personaggio sistemati: "}),"liberi "+mmFmt(pp.from)+" → "+mmFmt(pp.to)+". Ne mancava uno nel conto."]}),
+i.jsxs("span",{className:"min-w-0",children:[i.jsx("strong",{className:"text-emerald-300",children:"✔ Punti Personaggio sistemati: "}),"liberi "+mmFmt(pp.from)+" → "+mmFmt(pp.to)+(pp.to<pp.from?". Ce n'era uno in più nel conto.":". Ne mancava uno nel conto.")]}),
 canEdit&&i.jsx("button",{type:"button",onClick:()=>d({...o,ppPlus:{...pp,done:!1},updatedAt:Date.now()}),className:"shrink-0 px-3 py-1 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold cursor-pointer",children:"Ok"})]})
 }
 // Correzione una tantum (01/01/2027): Sacre Stirpi di un PG registrate come poteri (id del PG -> [id, nome, caratteristica già compresa, testo]).
