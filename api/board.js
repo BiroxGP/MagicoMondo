@@ -251,6 +251,24 @@ async function pgPasswordOk(rec, password, staff = true) {
 const GRADES = { normale: 1, incantato: 1, magico: 3, 'artefatto minore': 5, 'artefatto maggiore': 8 };
 const W_KEYS = ['kind', 'skill', 'mv', 'bil', 'ibv', 'dfb', 'cri', 'damage', 'type', 'ocvBonus', 'dcvBonus', 'notes'];
 const PERSON_TYPES = new Set(['pg', 'npc', 'name']);
+// valutazione a stelline prima della spartizione: di serie solo gli artefatti maggiori, gli altri li decide chi gestisce
+const rateable = (it) => (typeof it.rate === 'boolean' ? it.rate : it.grade === 'artefatto maggiore');
+// da metà al doppio del valore della qualità
+const rateRange = (it) => {
+  const base = GRADES[it.grade] || 1;
+  return { min: Math.max(1, Math.ceil(base / 2)), max: base * 2 };
+};
+// media dei voti dati (0 = «non valuto»), null se nessuno ha votato
+const rateAvg = (st, id) => {
+  const v = Object.values((st.ratings || {})[id] || {}).filter((n) => n > 0);
+  return v.length ? { avg: Math.round(v.reduce((a, b) => a + b, 0) / v.length), n: v.length } : null;
+};
+// il giro di voti è chiuso quando tutti i PG partecipanti hanno votato o detto «non valuto» (PNG e nomi liberi: facoltativi)
+function rateProgress(st, id) {
+  const voters = st.people.filter((p) => p.share !== false && p.type === 'pg');
+  const done = voters.filter((p) => ((st.ratings || {})[id] || {})[p.id] !== undefined).length;
+  return { done, need: voters.length, complete: voters.length > 0 && done >= voters.length };
+}
 const rid = (p) => p + crypto.randomBytes(5).toString('hex');
 // priorità di ognuno, decise una volta sola su tutto il bottino: order = voluti (1 = il più voluto), no = rifiutati
 function normPrefs(p) {
@@ -574,6 +592,7 @@ async function loadChest() {
     sharers: Array.isArray(st.sharers) ? st.sharers : [],
     scores: st.scores && typeof st.scores === 'object' ? st.scores : {},
     prefs: normPrefs(st.prefs),
+    ratings: st.ratings && typeof st.ratings === 'object' ? st.ratings : {},
     keeper: st.keeper && typeof st.keeper === 'object' && st.keeper.id ? { id: String(st.keeper.id), name: String(st.keeper.name || '').slice(0, 40), type: PERSON_TYPES.has(st.keeper.type) ? st.keeper.type : 'name' } : null,
     log: Array.isArray(st.log) ? st.log : [],
   };
@@ -589,6 +608,10 @@ async function saveChest(st) {
       e.order = e.order.filter((id) => live.has(id));
       e.no = (e.no || []).filter((id) => live.has(id) && !e.order.includes(id));
     }
+  }
+  for (const [iid, votes] of Object.entries(st.ratings || {})) {
+    if (!live.has(iid)) delete st.ratings[iid];
+    else for (const pid of Object.keys(votes)) if (!who.has(pid)) delete votes[pid];
   }
   st.rev = (st.rev || 0) + 1;
   st.log = st.log.slice(0, 200);
@@ -1568,14 +1591,27 @@ async function main(req, res) {
         const prefs = {};
         const prefSet = {};
         const prefOpen = {};
-        const live = st.items.filter((x) => x.where === 'spartizione').map((x) => x.id);
+        const inShare = st.items.filter((x) => x.where === 'spartizione');
+        const live = inShare.map((x) => x.id);
+        const toRate = inShare.filter(rateable);
         for (const p of st.people) {
           const e = (st.prefs || {})[p.id];
           prefSet[p.id] = !!e;
-          prefOpen[p.id] = live.filter((id) => !e || (!e.order.includes(id) && !e.no.includes(id))).length;
+          // manca qualcosa se non ha scelto, oppure (solo i PG) se non ha ancora dato la sua valutazione
+          prefOpen[p.id] = live.filter((id) => !e || (!e.order.includes(id) && !e.no.includes(id)) || (p.type === 'pg' && toRate.some((x) => x.id === id) && ((st.ratings || {})[id] || {})[p.id] === undefined)).length;
           if (e && (me.master || (me.pgId && me.pgId === p.id))) prefs[p.id] = e;
         }
-        return { ...st, prefs, prefSet, prefOpen };
+        // i voti degli altri li vede solo il master; la media compare a tutti quando il giro è chiuso
+        const ratings = {};
+        const rateInfo = {};
+        for (const it of toRate) {
+          const votes = (st.ratings || {})[it.id] || {};
+          ratings[it.id] = me.master ? votes : me.pgId && votes[me.pgId] !== undefined ? { [me.pgId]: votes[me.pgId] } : {};
+          const pr = rateProgress(st, it.id);
+          const a = rateAvg(st, it.id);
+          rateInfo[it.id] = { ...rateRange(it), ...pr, avg: a && (pr.complete || me.master) ? a.avg : null };
+        }
+        return { ...st, prefs, prefSet, prefOpen, ratings, rateInfo };
       };
       const reply = (extra) =>
         res.status(200).json({
@@ -1879,19 +1915,49 @@ async function main(req, res) {
         return reply();
       }
 
+      // chi gestisce la spartizione decide quali oggetti passano dal giro di stelline
+      if (action === 'chestRateFlag') {
+        if (!canShare) return res.status(403).json({ error: 'forbidden' });
+        const it = findItem();
+        if (!it || it.where !== 'spartizione') return res.status(404).json({ error: 'not_found' });
+        it.rate = !!body.on;
+        await saveChest(st);
+        return reply();
+      }
+
+      // la propria valutazione (stars 0 = «non valuto»); a giro chiuso la cambia solo il master
+      if (action === 'chestRate') {
+        const pid = String(body.person || '');
+        if (!st.people.some((x) => x.id === pid && x.share !== false)) return res.status(404).json({ error: 'not_found' });
+        if (!me.master && !(me.pgId && me.pgId === pid)) return res.status(403).json({ error: 'forbidden' });
+        const it = findItem();
+        if (!it || it.where !== 'spartizione' || !rateable(it)) return res.status(404).json({ error: 'not_found' });
+        if (!me.master && rateProgress(st, it.id).complete) return res.status(403).json({ error: 'rate_closed' });
+        const { min, max } = rateRange(it);
+        const stars = Math.round(Number(body.stars));
+        if (!(stars === 0 || (stars >= min && stars <= max))) return res.status(400).json({ error: 'bad_request' });
+        st.ratings[it.id] = { ...(st.ratings[it.id] || {}), [pid]: stars };
+        await saveChest(st);
+        return reply();
+      }
+
       // ognuno mette in fila gli oggetti che vuole (1 = il più voluto)
       if (action === 'chestPrefs') {
         const pid = String(body.person || '');
         if (!st.people.some((x) => x.id === pid && x.share !== false)) return res.status(404).json({ error: 'not_found' });
         if (!me.master && !(me.pgId && me.pgId === pid)) return res.status(403).json({ error: 'forbidden' });
         const live = new Set(st.items.filter((x) => x.where === 'spartizione').map((x) => x.id));
+        // un PG sceglie solo dopo aver dato la sua valutazione (le scelte già fatte restano)
+        const prev = st.prefs[pid] || { order: [], no: [] };
+        const isPg = st.people.some((x) => x.id === pid && x.type === 'pg');
+        const ready = (id) => !isPg || prev.order.includes(id) || prev.no.includes(id) || !rateable(st.items.find((x) => x.id === id)) || (st.ratings[id] || {})[pid] !== undefined;
         const order = [];
         for (const id of (Array.isArray(body.order) ? body.order : []).slice(0, 300).map(String)) {
-          if (live.has(id) && !order.includes(id)) order.push(id);
+          if (live.has(id) && !order.includes(id) && ready(id)) order.push(id);
         }
         const no = [];
         for (const id of (Array.isArray(body.no) ? body.no : []).slice(0, 300).map(String)) {
-          if (live.has(id) && !order.includes(id) && !no.includes(id)) no.push(id);
+          if (live.has(id) && !order.includes(id) && !no.includes(id) && ready(id)) no.push(id);
         }
         st.prefs[pid] = { order, no };
         await saveChest(st);
@@ -1931,6 +1997,9 @@ async function main(req, res) {
           const iid = free(win);
           const rank = wants[win].indexOf(iid) + 1;
           const it = left.splice(left.findIndex((x) => x.id === iid), 1)[0];
+          // se è stato valutato, il suo valore diventa la media delle stelline
+          const voted = rateable(it) ? rateAvg(st, it.id) : null;
+          if (voted) it.value = voted.avg;
           // i PNG (e i nomi liberi) contano il valore doppio: il loro punteggio sale del doppio
           const mult = ((members.find((p) => p.id === win) || {}).type || 'name') === 'pg' ? 1 : 2;
           st.scores[win] = { name: nameOf(win), score: score(win) + it.value * mult };
@@ -1938,7 +2007,7 @@ async function main(req, res) {
           it.holder = null;
           it.onSheet = false;
           it.owner = { id: win, name: nameOf(win), type: (members.find((p) => p.id === win) || {}).type || 'name' };
-          logAdd({ how, item: it.name, value: it.value, ...(mult > 1 ? { mult } : {}), to: win, toName: nameOf(win), rolls, rank });
+          logAdd({ how, item: it.name, value: it.value, ...(voted ? { voted: voted.n } : {}), ...(mult > 1 ? { mult } : {}), to: win, toName: nameOf(win), rolls, rank });
           results.push(st.log[0]);
         }
         for (const it of left) {
@@ -1988,6 +2057,7 @@ async function main(req, res) {
         if (needMaster()) return;
         st.scores = {};
         st.prefs = {};
+        st.ratings = {};
         st.log = [];
         await saveChest(st);
         return reply();
