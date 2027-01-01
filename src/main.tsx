@@ -8,6 +8,7 @@ import MmSettings from './assets/MmSettings.jsx';
 import MmFight, { MmDamagePrivate, MmStatesPanel, openAttack, shortWound, stateList, tickStates } from './assets/MmFight.jsx';
 import * as mmPlay from './assets/MmPlay.jsx';
 import * as mmStamp from './assets/MmStamp.jsx';
+import * as mmTie from './assets/mmTieBreak.js';
 import { ohhh } from './assets/mmOhhh.js';
 import './assets/legacy-app.js';
 
@@ -31,6 +32,8 @@ import './assets/legacy-app.js';
 (window as unknown as { MmFight: object }).MmFight = { Panel: MmFight, Damage: MmDamagePrivate, short: shortWound, States: MmStatesPanel, list: stateList, tick: tickStates, openAttack };
 // il «Timbro» della lavagna: ritagli d'immagine fusi nella mappa
 (window as unknown as { MmStamp: typeof mmStamp }).MmStamp = mmStamp;
+// spareggi di iniziativa sulla lavagna
+(window as unknown as { MmTie: typeof mmTie }).MmTie = mmTie;
 // gli strumenti della modalità «Gioco»
 (window as unknown as { MmPlay: typeof mmPlay }).MmPlay = mmPlay;
 

@@ -193,8 +193,22 @@ export async function rollIni(lib, npcs, tokens) {
     } while (r === 10 && ++n < 30);
     const ix = worst(t, s);
     const base = s && has(s.ini) ? Math.round(Number(s.ini)) : 0;
-    return { id: t.id, name: nameOf(t), total: d + base + (ix < 0 ? 0 : ACTION_MOD[ix]), noBase: !(s && has(s.ini)) };
+    const mod = ix < 0 ? 0 : ACTION_MOD[ix];
+    return { id: t.id, name: nameOf(t), total: d + base + mod, base: base + mod, noBase: !(s && has(s.ini)) };
   });
+}
+
+// INI (con il malus delle ferite) delle pedine che hanno una scheda: serve per tirare gli spareggi
+export async function iniBases(lib, npcs, tokens) {
+  const sheets = await loadSheets(lib, npcs, tokens);
+  const out = {};
+  for (const t of tokens) {
+    const s = sheets[t.id];
+    if (!s || !has(s.ini)) continue;
+    const ix = worst(t, s);
+    out[t.id] = Math.round(Number(s.ini)) + (ix < 0 ? 0 : ACTION_MOD[ix]);
+  }
+  return out;
 }
 
 // ---- gruppo: tiri salvezza e stessa conseguenza su più pedine ----

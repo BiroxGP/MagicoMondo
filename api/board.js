@@ -179,6 +179,11 @@ function cleanTokens(list) {
     const pv = Math.round(num(tk.pv, 0, 1e9, 0));
     if (pv > 0) out.pv = pv;
     if (tk.ini !== undefined && tk.ini !== null && tk.ini !== '' && Number.isFinite(Number(tk.ini))) out.ini = Math.round(num(tk.ini, -999, 9999, 0));
+    // spareggio di iniziativa: la INI con cui si tira e i tiri (valgono finché l'iniziativa resta quella)
+    if (tk.iniB !== undefined && tk.iniB !== null && tk.iniB !== '' && Number.isFinite(Number(tk.iniB))) out.iniB = Math.round(num(tk.iniB, -999, 999, 0));
+    if (tk.tb && Array.isArray(tk.tb.r) && tk.tb.r.length && Number.isFinite(Number(tk.tb.i))) {
+      out.tb = { i: Math.round(num(tk.tb.i, -999, 9999, 0)), r: tk.tb.r.slice(0, 12).map((v) => Math.round(num(v, -999, 9999, 0))) };
+    }
     const wound = Math.round(num(tk.wound, 0, 3, 0));
     if (wound > 0) out.wound = wound;
     if (typeof tk.img === 'string' && tk.img.startsWith('data:image/') && tk.img.length <= 9000 && withImg < 40) {
@@ -205,6 +210,7 @@ function keepNewer(incoming, stored) {
     if ((o.iniAt || 0) > (t.iniAt || 0)) {
       r.iniAt = o.iniAt;
       if (o.ini !== undefined) r.ini = o.ini;
+      if (o.iniB !== undefined) r.iniB = o.iniB;
     }
     // concentrazione iniziata o finita dalla scheda dopo l'ultima lettura del master
     if ((o.concAt || 0) > (t.concAt || 0)) {
@@ -1116,7 +1122,7 @@ function playerOf(rec) {
     return fogRevealed(pub.fog.strokes, t.x + half, t.y + half);
   });
   // danni veri e valori del master restano fuori
-  pub.tokens = pub.tokens.map(({ gm, st, ...t }) => {
+  pub.tokens = pub.tokens.map(({ gm, st, iniB, ...t }) => {
     const open = (st || []).filter((s) => !s.h);
     return open.length ? { ...t, st: open } : t;
   });
@@ -2078,6 +2084,7 @@ async function main(req, res) {
       }
       const upd = {};
       if (body.ini !== undefined && Number.isFinite(Number(body.ini))) upd.ini = Math.round(num(body.ini, -999, 9999, 0));
+      if (upd.ini !== undefined && body.iniB !== undefined && Number.isFinite(Number(body.iniB))) upd.iniB = Math.round(num(body.iniB, -999, 999, 0));
       if (body.wound !== undefined) upd.wound = Math.round(num(body.wound, 0, 3, 0));
       if (typeof body.wl === 'string') upd.wl = text(body.wl.trim(), 24);
       if (typeof body.cls === 'string') upd.cls = text(body.cls.trim(), 40);
@@ -2121,6 +2128,7 @@ async function main(req, res) {
           }
           if (upd.ini !== undefined) {
             n.ini = upd.ini;
+            if (upd.iniB !== undefined) n.iniB = upd.iniB;
             n.iniAt = now;
           }
           if (upd.wound !== undefined || upd.wl !== undefined || upd.cls !== undefined || upd.mov !== undefined) {
