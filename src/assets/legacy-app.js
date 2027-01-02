@@ -2278,17 +2278,31 @@ i.jsxs("div",{style:{display:"flex",gap:"6px",alignItems:"center"},children:[i.j
 return i.jsx("div",{className:"mms-ov",onClick:onClose,children:i.jsx("div",{className:"mms-dlg mmh-dlg",style:{maxWidth:"440px",gap:"8px"},onClick:e=>e.stopPropagation(),children:body})})
 }
 // Cure e dosi di erbe inviate da altri: si applicano da sole alla scheda aperta e sbloccata, poi spariscono dalla posta.
+// Punti magia tolti o aggiunti dal master (e.pm = {k: serbatoio, d: quanti}): mai sotto 0, e aggiungendo non si supera il massimo.
+function mmPmGive(o,list){const pools=mmPmMax(o),patch={},lines=[];
+for(const e of list){const x=pools.find(p=>p[0]===e.pm.k);if(!x)continue;const d=Number(e.pm.d)||0,cur=patch[x[0]]!==void 0?patch[x[0]]:mmPmCur(o,x[0],x[1]),to=mmR2(d<0?Math.max(0,cur+d):Math.max(cur,Math.min(x[1],cur+d)));patch[x[0]]=to;lines.push("✨ "+x[2]+" "+mmDelta(mmR2(to-cur))+" dal master (ora "+mmFmt(to)+")")}
+return{patch,lines}}
+// Cosa vede il master nel menu della lavagna: valori della scheda salvata e quelli che avrà quando prende le modifiche in arrivo.
+function mmPmLoad(id){return Promise.all([mmApi("GET","?id="+encodeURIComponent(id)),mmApi("GET","?fx="+encodeURIComponent(id))]).then(([r,f])=>{if(!r.ok||!r.data.character||!f.ok)return null;
+const o=mmFull(r.data.character),mail=(f.data.fx||[]).filter(e=>e.pm),g=mmPmGive(o,mail);
+return mmPmMax(o).map(([k,max,label])=>{const saved=mmPmCur(o,k,max);return{k,label,max,saved,cur:g.patch[k]!==void 0?g.patch[k]:saved,wait:mail.some(e=>e.pm.k===k)}})})}
 function mmUseHeals(o,d,canEdit,box,reload){
 const[msg,setMsg]=Se.useState(""),busy=Se.useRef({}),ref=Se.useRef(o);ref.current=o;
-const mail=box.filter(e=>e.heal||e.gift||canEdit&&mmIsPmFx(e)),key=mail.map(e=>e.key).join("|");
-Se.useEffect(()=>{if(!canEdit)return;const todo=mail.filter(e=>!busy.current[e.key]);if(!todo.length)return;todo.forEach(e=>busy.current[e.key]=1);
+const[freeK,setFreeK]=Se.useState({});
+const mail=box.filter(e=>e.heal||e.gift||e.pm||canEdit&&mmIsPmFx(e)),
+// prima passa il recupero dei giorni (MmRestCard), poi i PM che il master ha cambiato quel giorno: altrimenti il recupero li riempirebbe di nuovo
+late=mail.filter(e=>e.pm&&e.pm.abs&&o.restAbs!==void 0&&o.restAbs!==null&&o.restAbs<e.pm.abs&&!freeK[e.key]),lateKey=canEdit?late.map(e=>e.key).join("|"):"",
+ready=mail.filter(e=>late.indexOf(e)<0),key=ready.map(e=>e.key).join("|");
+Se.useEffect(()=>{if(!lateKey)return;let dead=!1;mmBoardApi("POST","",{action:"dateGet"}).then(r=>{if(dead)return;const now=r.ok&&r.data&&r.data.date?r.data.date.abs:null,ok=late.filter(e=>e.pm.abs!==now);ok.length&&setFreeK(m=>({...m,...Object.fromEntries(ok.map(e=>[e.key,1]))}))}).catch(()=>{});return()=>{dead=!0}},[lateKey]);
+Se.useEffect(()=>{if(!canEdit)return;const todo=ready.filter(e=>!busy.current[e.key]);if(!todo.length)return;todo.forEach(e=>busy.current[e.key]=1);
 mmApi("POST","",{action:"fxDrop",id:o.id,password:mmGameCtx?mmGameCtx.getPw():"",keys:todo.map(e=>e.key)}).then(r=>{if(!r.ok){todo.forEach(e=>delete busy.current[e.key]);return}
-let w=ref.current.wounds,herbs=ref.current.herbsLog,healed=!1,got=!1,fx=Array.isArray(ref.current.tempFx)?ref.current.tempFx:[],gotFx=!1;
+let w=ref.current.wounds,herbs=ref.current.herbsLog,healed=!1,got=!1,fx=Array.isArray(ref.current.tempFx)?ref.current.tempFx:[],gotFx=!1;const pmNew={};
 const lines=todo.map(e=>{const who=(e.from&&e.from.name)||"?";
+if(e.pm){const g=mmPmGive({...ref.current,...pmNew},[e]);Object.assign(pmNew,g.patch);return g.lines[0]||""}
 if(e.gift){herbs=mmHerbAdd(herbs,e.gift,e.gift.qty);got=!0;return"🌿 "+e.gift.qty+(e.gift.qty===1?" dose":" dosi")+" di "+e.gift.name+" da "+who}
 if(!e.heal){const hb=/^erba_(\d+)$/.exec(e.id),no=hb&&!mmHerbOnly(ref.current,mmHerbOf({herb:Number(hb[1])})),ne={id:e.id,name:e.name,dur:e.dur,mods:no?[]:e.mods,free:!0,...(e.rnd?{rnd:e.rnd,r0:e.r0,...(e.by?{by:e.by}:{})}:{})};fx=[...fx.filter(x=>x.id!==e.id),ne];gotFx=!0;return"✨ "+e.name+" da "+who+(no?": i punti magia non valgono per la tua classe":"")}
 const[next,done]=mmHealWounds(w,e.heal);w=next;healed=!0;return"💚 "+e.name+" da "+who+": "+done+(done===1?" vita curata":" vite curate")});
-const n={...ref.current,...(healed?{wounds:w}:{}),...(got?{herbsLog:herbs}:{}),...(gotFx?{tempFx:fx}:{}),updatedAt:Date.now()};ref.current=n;d(n);setMsg(lines.join(" · "));reload()})},[key,canEdit]);
+const n={...ref.current,...pmNew,...(healed?{wounds:w}:{}),...(got?{herbsLog:herbs}:{}),...(gotFx?{tempFx:fx}:{}),updatedAt:Date.now()};ref.current=n;d(n);setMsg(lines.filter(Boolean).join(" · "));reload()})},[key,canEdit]);
 // effetti propri: scalano i round passati in combattimento, e spariscono quelli finiti o annullati dal master
 const clock=box&&Number.isFinite(box.clock)?box.clock:null,sig=JSON.stringify([clock,box&&box.clocks,box&&box.wipe,box&&box.patch,(o.tempFx||[]).map(e=>[e.id,e.rnd,e.r0,e.dur])]);
 Se.useEffect(()=>{if(!canEdit||clock===null)return;let dead=!1;
@@ -2299,7 +2313,7 @@ if(t.changed){const n={...ref.current,tempFx:t.list,...(out.some(e=>e.conc)?{con
 if(window.MmRnd.unstamped(own()))mmApi("GET","?fx="+encodeURIComponent(o.id)).then(r=>run(r.ok&&Number.isFinite(r.data.clock)?r.data:box));else run(box);
 return()=>{dead=!0}},[canEdit,sig]);
 const heal=mail.reduce((a,e)=>a+(e.heal||0),0),doses=mail.reduce((a,e)=>a+((e.gift&&e.gift.qty)||0),0),
-pending=!canEdit&&mail.length?"In arrivo: "+[heal?"cura di "+heal+" vite":"",doses?doses+(doses===1?" dose di erbe":" dosi di erbe"):""].filter(Boolean).join(" e ")+". Sblocca il PG per riceverla.":"";
+pending=!canEdit&&mail.length?"In arrivo: "+[heal?"cura di "+heal+" vite":"",doses?doses+(doses===1?" dose di erbe":" dosi di erbe"):"",mail.some(e=>e.pm)?"punti magia cambiati dal master":""].filter(Boolean).join(" e ")+". Sblocca il PG per riceverla.":"";
 return[Object.assign(box.filter(e=>mail.indexOf(e)<0),{clock:box.clock,clocks:box.clocks,wipe:box.wipe,patch:box.patch}),pending||msg,()=>setMsg("")]
 }
 // Dati di un effetto nato da un incantesimo, da non perdere quando lo si modifica.
@@ -4585,7 +4599,7 @@ function MmMasterRoot({onGo,onOpenPg}){const room=mmRoom();return i.jsx(MmErrBox
 function mmNpcLib(room){return{api:(m,q,b)=>mmBoardApi(m,q,b,room),send:p=>mmSendDiscord("",p),mmRoll,outcome:mmOutcome,parseDmg:mmParseDmg,rollDmg:mmRollDmg,locs:Op.map(x=>x.location),skills:ct.map(x=>x.name)}}
 // Icone sulla lavagna: solo gli effetti temporanei del PG (propri e incantesimi ricevuti) e la concentrazione.
 // Poteri, oggetti (es. Porta dell'Alba) e abilità accese restano sulla scheda: in lavagna non servono.
-function mmPgAuto(c,inbox){const all=[...mmOwnFx(c,inbox).filter(e=>!e.off),...(inbox||[]).filter(e=>!e.heal&&!e.gift)],g={conc:[],buff:[],debuff:[],magic:[]};
+function mmPgAuto(c,inbox){const all=[...mmOwnFx(c,inbox).filter(e=>!e.off),...(inbox||[]).filter(e=>!e.heal&&!e.gift&&!e.pm)],g={conc:[],buff:[],debuff:[],magic:[]};
 if(c.concentration&&c.concentration.name)g.conc.push(String(c.concentration.name));
 for(const e of all){const nm=String(e.name||e.label||"Effetto").trim(),m=e.mods||[],k=!m.length?"magic":m.some(x=>Number(x.v)>0)?"buff":"debuff";g[k].indexOf(nm)<0&&g[k].push(nm)}
 return["conc","buff","debuff","magic"].filter(k=>g[k].length).map(k=>({k,n:g[k].join(", ").slice(0,80).trim()}))}
@@ -5206,7 +5220,7 @@ master&&!draft&&!focus&&masterBar,loginBox,toolbar,playBar,mePanel,fogPanel,symP
 i.jsxs("div",{style:{display:"flex",flexDirection:"column",gap:"8px",flex:focus?"1 1 0":"0 0 auto",minHeight:0},children:[
 i.jsxs("div",{style:{position:"relative",flex:focus?"1 1 0":"0 0 auto",height:focus?void 0:(narrow?Math.min(Math.round(window.innerHeight*0.75),Math.max(260,Math.round(vh*zoom)+6)):"calc(100vh - 150px)"),minWidth:0,minHeight:focus?0:(narrow?void 0:"380px")},children:[i.jsx("div",{ref:wrapRef,onPointerDownCapture:gDown,onPointerMoveCapture:gMove,onPointerUpCapture:gUp,onPointerCancelCapture:gUp,onMouseDownCapture:e=>{e.button===1&&e.preventDefault()},style:{position:"absolute",left:0,top:0,right:0,bottom:0,overflow:"auto",border:"1px solid #1e293b",borderRadius:"12px",background:"#0f172a",touchAction:"none",userSelect:"none",WebkitUserSelect:"none",WebkitTouchCallout:"none"},children:view?i.jsx(MmBoardCanvas,{imgUrl,w:vw,h:vh,grid:view.grid,tokens:view.tokens,effects:view.effects||[],onMoveEffect:(id,x,y)=>patchEffect(id,{x,y}),onSizeEffect:(id,r)=>patchEffect(id,{radius:r}),zoom,editable:isM&&tool==="move",selId,targetId:isM&&bmode==="play"&&fmem[selId]?fmem[selId].target:"",onSelect:selectTok,onMove:isM?moveToken:preview?()=>{}:playerMove,ownIds,tool,drawings:view.drawings||[],pen,onStroke:isM&&tool==="draw"?addStroke:null,onErase:isM&&tool==="erase"?eraseStroke:null,onEraseMark:isM&&tool==="erase"?eraseMark:null,turnActive:view.turn&&view.turn.active,abortKey,fog:view.fog,master:isM,fogCfg:{m:fogCfg.m,shape:fogCfg.shape,w:Math.round(fogCfg.sq*view.grid.size)},onFogStroke:isM&&tool==="fog"&&fgr.on?addFogStroke:null,marks:view.marks||[],symLabels:view.symLabels!==!1,onPlace:isM&&(tool==="sym"||tool==="txt")?placeMark:null,onMoveMark:(id,x,y)=>patchMark(id,{x,y}),onMenu:playOn&&tool==="move"?setCtx:null,showMove:!(isM&&bmode!=="play"),measureFrom:measure,layer:stampLayer}):i.jsx("div",{className:"text-center text-slate-400 text-sm",style:{padding:"60px 16px"},children:master?"Crea la tua prima lavagna con «＋ Nuova».":(pub&&pub.empty?"Il master non ha ancora attivato nessuna lavagna.":"Carico la lavagna…")})}),
 view&&i.jsx("div",{style:{position:"absolute",right:"20px",bottom:"20px",display:"flex",flexDirection:"column",gap:"6px",zIndex:50},children:[["＋",()=>zoomBtn(1.25),"Ingrandisci"],["−",()=>zoomBtn(0.8),"Rimpicciolisci"],["⤢",()=>fit(vw,vh),"Adatta la mappa alla finestra"]].map(([tx,fn,ti])=>i.jsx("button",{key:tx,onClick:fn,title:ti,style:{width:"42px",height:"42px",borderRadius:"10px",border:"1px solid #475569",background:"rgba(15,23,42,0.88)",color:"#fcd34d",fontSize:"20px",fontWeight:800,cursor:"pointer",touchAction:"manipulation"},children:tx}))}),
-selPanels,playOn&&grp&&i.jsx(window.MmPlay.Group,{React:Se,lib:mmFightLib(room||"",tokRef),npcs,tokens:draft.tokens,ids:grp.ids,title:grp.title,onApply:applyMany,log:logAdd,onClose:()=>setGrp(null)},grp.n),playOn&&diaryOpen&&i.jsx(window.MmPlay.Diary,{React:Se,room,boardId:draft.id,onClose:()=>setDiaryOpen(!1)}),playOn&&ctx&&i.jsx(window.MmPlay.Menu,{React:Se,at:ctx,FxPanel:window.MmFxPanel,call:body=>api("POST","",{...body,token:tokRef.current}),tokens:draft.tokens,turnActive:draft.turn&&draft.turn.active,selId,npcs,onClose:closeCtx,onAttack:doAttack,onPatch:patchToken,onSheet:openSheet,hasNpc:t=>npcsOf(t).length>0,onIcon:putIcon,onDup:id=>dupTokens(id,1),onRemove:removeTok,onAddNpc:addNpcAt,onMeasure:(x,y)=>{setTool("ruler");setMeasure({x,y})},onArea:areaAt})]}),strip
+selPanels,playOn&&grp&&i.jsx(window.MmPlay.Group,{React:Se,lib:mmFightLib(room||"",tokRef),npcs,tokens:draft.tokens,ids:grp.ids,title:grp.title,onApply:applyMany,log:logAdd,onClose:()=>setGrp(null)},grp.n),playOn&&diaryOpen&&i.jsx(window.MmPlay.Diary,{React:Se,room,boardId:draft.id,onClose:()=>setDiaryOpen(!1)}),playOn&&ctx&&i.jsx(window.MmPlay.Menu,{React:Se,at:ctx,FxPanel:window.MmFxPanel,call:body=>api("POST","",{...body,token:tokRef.current}),tokens:draft.tokens,turnActive:draft.turn&&draft.turn.active,selId,npcs,onClose:closeCtx,pmLoad:mmPmLoad,log:logAdd,onAttack:doAttack,onPatch:patchToken,onSheet:openSheet,hasNpc:t=>npcsOf(t).length>0,onIcon:putIcon,onDup:id=>dupTokens(id,1),onRemove:removeTok,onAddNpc:addNpcAt,onMeasure:(x,y)=>{setTool("ruler");setMeasure({x,y})},onArea:areaAt})]}),strip
 ]}),
 toolsSection,
 master&&npcOpen&&i.jsx(window.MmNpcOverlay,{React:Se,lib:mmNpcLib(room||""),room:room||"",npcId:npcOpen.id,onClose:()=>{setNpcOpen(null);post({action:"list"}).then(r=>{r.ok&&setNpcs(r.data.npcs||[])})},onWound:v=>patchToken(npcOpen.tid,{wound:v,wl:void 0}),onNpc:n=>patchToken(npcOpen.tid,{name:n.name,color:n.color,mov:n.mov})},npcOpen.id),

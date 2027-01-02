@@ -110,6 +110,7 @@ function cleanGm(src) {
   if (dmg) out.dmg = dmg;
   const note = text(src.note, 200);
   if (note) out.note = note;
+  if (src.pm !== undefined && src.pm !== null && src.pm !== '' && Number.isFinite(Number(src.pm))) out.pm = Math.round(num(src.pm, 0, 9999, 0)); // punti magia di questa pedina
   const w = {};
   for (const k of GM_WOUNDS) {
     const n = Math.round(num(src.w && src.w[k], 0, 99, 0));
@@ -1702,7 +1703,7 @@ async function main(req, res) {
           for (const [key, value] of Object.entries(await hGetAll(K().PGFX + id))) {
             try {
               const e = JSON.parse(value);
-              if (!e.heal && !e.gift) inbox.push({ ...e, by: e.by || (e.from && e.from.id) || id, key });
+              if (!e.heal && !e.gift && !e.pm) inbox.push({ ...e, by: e.by || (e.from && e.from.id) || id, key });
             } catch {
               /* voce illeggibile: ignorata */
             }
@@ -1732,6 +1733,24 @@ async function main(req, res) {
         await hSet(K().FXWIPE, id, JSON.stringify([...new Set([...wipeOf(id), ...ids])].slice(-200)));
       }
       return res.status(200).json({ ok: true, removed });
+    }
+
+    // ---- punti magia di un PG tolti o aggiunti dal master: finiscono nella sua posta e li applica la sua scheda ----
+    if (action === 'pmGive') {
+      if (!(await isMaster(body.token))) return res.status(403).json({ error: 'not_master' });
+      const id = String(body.pg || '');
+      const k = String(body.k || '').slice(0, 90);
+      const d = Math.round(num(body.d, -999, 999, 0) * 100) / 100;
+      if (!/^[A-Za-z0-9_-]{6,60}$/.test(id) || !/^pm(Current|Item_)/.test(k) || !d) return res.status(400).json({ error: 'bad_request' });
+      if (!(await getPg(id))) return res.status(404).json({ error: 'not_found' });
+      const waiting = Object.keys(await hGetAll(K().PGFX + id)).filter((x) => x.startsWith('master~pm_')).length;
+      if (waiting >= 60) return res.status(400).json({ error: 'too_many' });
+      // giorno di gioco: se la scheda deve ancora prendere il recupero di quel giorno, lo prende prima di questa modifica
+      const st = await dateState(false);
+      const abs = st.date ? st.date.abs : 0;
+      const fx = rid('pm_');
+      await hSet(K().PGFX + id, 'master~' + fx, JSON.stringify({ id: fx, name: 'Punti magia', dur: '', mods: [], pm: { k, d, ...(abs ? { abs } : {}) }, from: { id: 'master', name: 'Master' }, at: Date.now() }));
+      return res.status(200).json({ ok: true });
     }
 
     // ---- cassa comune e spartizione: master (token) oppure un giocatore con la password del suo PG ----
@@ -2454,6 +2473,19 @@ async function main(req, res) {
     if (action === 'npcGet') {
       const full = NPC_ID_RE.test(String(body.npcId || '')) ? await npcFull(String(body.npcId)) : null;
       return full ? res.status(200).json(full) : res.status(404).json({ error: 'not_found' });
+    }
+
+    // punti magia di un NPC tolti o aggiunti dalla lavagna: si parte da quelli attuali, o dal massimo se non sono mai stati toccati
+    if (action === 'npcPm') {
+      const id = String(body.npcId || '');
+      const d = Math.round(num(body.d, -999, 999, 0));
+      const full = NPC_ID_RE.test(id) ? await npcFull(id) : null;
+      if (!full) return res.status(404).json({ error: 'not_found' });
+      if (!d) return res.status(400).json({ error: 'bad_request' });
+      const sheet = cleanSheet(full.sheet);
+      sheet.pm = Math.min(9999, Math.max(0, (sheet.pm !== '' ? sheet.pm : sheet.pmMax !== '' ? sheet.pmMax : 0) + d));
+      await hSet(K().NPCSHEET, id, JSON.stringify(sheet));
+      return res.status(200).json({ ok: true, pm: sheet.pm });
     }
 
     // salva scheda e aspetto (crea l'NPC se non c'è ancora)

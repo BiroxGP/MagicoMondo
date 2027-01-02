@@ -75,6 +75,90 @@ export function MoveLine({ React, token, x, y, grid, zoom, w, h: height, fmt }) 
   );
 }
 
+// ---- punti magia dal menu rapido ----
+// PG: la modifica va nella posta della scheda, che la applica da sola quando è aperta e sbloccata.
+// PNG con scheda: si scrive sulla scheda. Senza scheda, o con più pedine della stessa scheda: ogni pedina ha i suoi (campo gm, solo master).
+const two = (n) => Math.round(n * 100) / 100;
+const show = (n) => String(two(n)).replace(".", ",");
+function Pm({ React, token, tokens, npcs, call, load, onPatch, log }) {
+  const { useEffect, useRef, useState } = React;
+  const [qty, setQty] = useState("1");
+  const [pools, setPools] = useState(null); // PG
+  const [sheet, setSheet] = useState(null); // PNG con scheda
+  const [st, setSt] = useState("");
+  const [busy, setBusy] = useState(false);
+  const live = useRef(true);
+  const sid = sheetIdOf(token, npcs);
+  const gmPm = token.gm && token.gm.pm;
+  const own = !token.pgId && (!sid || has(gmPm) || tokens.filter((t) => sheetIdOf(t, npcs) === sid).length > 1);
+  const read = () => {
+    if (token.pgId) return load(token.pgId).then((l) => live.current && (l ? setPools(l) : setSt("Scheda non letta: riprova."))).catch(() => live.current && setSt("Scheda non letta: riprova."));
+    if (sid) return call({ action: "npcGet", npcId: sid }).then((r) => live.current && (r.ok ? setSheet(r.data.sheet || {}) : setSt("Scheda non letta: riprova."))).catch(() => live.current && setSt("Scheda non letta: riprova."));
+    return Promise.resolve();
+  };
+  useEffect(() => {
+    live.current = true;
+    read();
+    const t = token.pgId ? setInterval(read, 8000) : 0; // così si vede quando la scheda del giocatore li ha presi
+    return () => {
+      live.current = false;
+      clearInterval(t);
+    };
+  }, [token.pgId, sid]);
+  const n = two(Math.min(999, Math.max(0, Number(String(qty).replace(",", ".")) || 0)));
+  const send = (body, line, done) => {
+    setBusy(true);
+    setSt("");
+    call(body).then((r) => {
+      if (r.ok && log) log([line]);
+      if (!live.current) return undefined;
+      if (!r.ok) return setSt(r.data && r.data.error === "too_many" ? "Troppe modifiche in attesa: la scheda del PG va aperta e sbloccata." : "Non salvato: riprova.");
+      return done(r);
+    }).catch(() => live.current && setSt("Non salvato: riprova.")).then(() => live.current && setBusy(false));
+  };
+  const text = (d, label, now) => "✨ " + nameOf(token) + ": " + (d > 0 ? "+" : "−") + show(Math.abs(d)) + " " + label + " (ora " + show(now) + ")";
+  const sheetPm = sheet ? (has(sheet.pm) ? Number(sheet.pm) : has(sheet.pmMax) ? Number(sheet.pmMax) : null) : null;
+  const rows = token.pgId
+    ? (pools || []).map((p) => ({ ...p, go: (d) => {
+      const to = d < 0 ? Math.max(0, p.cur + d) : Math.max(p.cur, Math.min(p.max, p.cur + d));
+      send({ action: "pmGive", pg: token.pgId, k: p.k, d }, text(d, p.label, to), read);
+    } }))
+    : sid && !sheet ? [] : [{ k: "npc", label: "PM", cur: own && has(gmPm) ? Number(gmPm) : sheetPm, max: sheet && has(sheet.pmMax) ? Number(sheet.pmMax) : null, go: (d0) => {
+      const d = Math.round(d0);
+      const cur = own && has(gmPm) ? Number(gmPm) : sheetPm || 0;
+      const to = Math.min(9999, Math.max(0, cur + d));
+      if (own) {
+        onPatch(token.id, { gm: { ...(token.gm || {}), pm: to } });
+        if (log) log([text(d, "PM", to)]);
+      } else send({ action: "npcPm", npcId: sid, d }, text(d, "PM", to), (r) => setSheet({ ...sheet, pm: r.data.pm }));
+    } }];
+  const off = busy || !n || (!token.pgId && Math.round(n) < 1);
+  return (
+    <div data-pm="1" style={{ border: "1px dashed #a78bfa", borderRadius: 8, padding: 6, display: "flex", flexDirection: "column", gap: 4 }}>
+      <div style={{ ...row, flexWrap: "nowrap", justifyContent: "space-between" }}>
+        <span style={{ ...lab, color: "#c4b5fd" }}>✨ Punti magia</span>
+        <label style={{ ...row, flexWrap: "nowrap", ...lab }}>quanti
+          <input type="text" inputMode="decimal" aria-label="Quanti punti magia" value={qty} onFocus={(e) => e.target.select()} onChange={(e) => setQty(e.target.value.replace(/[^0-9.,]/g, "").slice(0, 6))} style={{ ...field, width: 46, textAlign: "center", padding: "3px 4px" }} />
+        </label>
+      </div>
+      {rows.map((p) => (
+        <div key={p.k} style={{ ...row, flexWrap: "nowrap", justifyContent: "space-between" }}>
+          <span style={{ fontSize: 12, minWidth: 0, overflowWrap: "anywhere" }}>{p.label} <strong>{p.cur === null ? "—" : show(p.cur)}</strong>{p.max === null ? "" : "/" + show(p.max)}{p.wait ? " ⏳" : ""}</span>
+          <span style={{ ...row, flexWrap: "nowrap", gap: 3 }}>
+            <button type="button" style={{ ...btn, padding: "3px 10px", opacity: off || !p.cur ? 0.4 : 1 }} disabled={off || !p.cur} aria-label={"Togli " + p.label} onClick={() => p.go(-n)}>−</button>
+            <button type="button" style={{ ...btn, padding: "3px 10px", opacity: off || (token.pgId && p.cur >= p.max) ? 0.4 : 1 }} disabled={off || (!!token.pgId && p.cur >= p.max)} aria-label={"Aggiungi " + p.label} onClick={() => p.go(n)}>+</button>
+          </span>
+        </div>
+      ))}
+      {token.pgId && !pools && !st && <div style={note}>Leggo la scheda…</div>}
+      {token.pgId && pools && !pools.length && <div style={note}>Questo PG non ha punti magia.</div>}
+      {rows.some((p) => p.wait) && <div style={note}>⏳ La scheda li prende quando il giocatore la tiene aperta e sbloccata.</div>}
+      {!token.pgId && rows.length > 0 && rows[0].cur === null && <div style={note}>Non segnati: aggiungili e poi scalali da qui.</div>}
+      {st && <div style={{ ...note, color: "#fca5a5" }}>{st}</div>}
+    </div>
+  );
+}
+
 // ---- menu rapido ----
 export function Menu(props) {
   const { React, at, tokens, turnActive, selId, npcs, onClose } = props;
@@ -151,6 +235,7 @@ export function Menu(props) {
           );
         })}
         {token.pgId && props.FxPanel && <props.FxPanel key={token.pgId} React={React} call={props.call} only={token.pgId} />}
+        <Pm key={"pm" + token.id} React={React} token={token} tokens={tokens} npcs={npcs} call={props.call} load={props.pmLoad} onPatch={props.onPatch} log={props.log} />
         <button type="button" style={item} onClick={() => props.onPatch(token.id, { inst: token.inst ? undefined : true })}>{token.inst ? "⚡✕ Instant usato (rendi disponibile)" : "⚡ Segna instant usato"}</button>
         <button type="button" style={item} onClick={act(() => props.onPatch(token.id, { fade: token.fade ? undefined : true }))}>{token.fade ? "👻 Togli la sfumatura" : "👻 Sfuma (seminascosta)"}</button>
         {typeof token.ini === "number" && <button type="button" style={item} onClick={act(() => props.onPatch(token.id, { ini: undefined }))}>⏭ Togli dai turni</button>}

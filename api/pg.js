@@ -404,7 +404,7 @@ async function main(req, res) {
           continue;
         }
         const inbox = await hGetAll(fxKey(target));
-        if (!inbox[field] && Object.keys(inbox).length >= MAX_FX) {
+        if (!inbox[field] && Object.keys(inbox).filter((k) => !k.startsWith('master~pm_')).length >= MAX_FX) {
           full.push(target);
           continue;
         }
