@@ -6,6 +6,7 @@ Documento di passaggio fra il sito (`Magico mondo - Generatore di PG`) e il gioc
 
 | Data | Cosa è cambiato |
 |---|---|
+| 2027-01-02 (pomeriggio) | La DCV 1 dura fino alla fine del giro; la schivata si dichiara prima del tiro. Il sito ora calcola a segno / mancato e applica schivata e DCV 1. |
 | 2027-01-02 (sera) | Regola del colpo in mischia (d20 ≤ 10 + OCV − DCV), quando vale la DCV 1, schivata. |
 | 2027-01-02 | Prima stesura. Aggiunte le regole di combattimento gestite a voce dal master (DCV 1 mentre si lancia, ingaggio, attacchi di opportunità) e il requisito delle altezze. |
 
@@ -74,8 +75,8 @@ Archetipo, talenti, poteri e oggetti li modificano.
 
 - [SITO] OCV = (DEX + skill + BIL) / 2, per difetto. DCV = lo stesso + DFB.
 - [SITO] d20: critico da 1 a CRI (critici del PG + quelli dell'arma), 20 = fallimento critico.
-- [TAVOLO] **Si colpisce con d20 ≤ 10 + OCV − DCV** (a OCV e DCV pari è il 50%). Vale con i modificatori di ferite, ingombro ed effetti su OCV e DCV.
-- **[DA DECIDERE]** un tiro entro il CRI ma sopra la soglia colpisce? (A distanza il sito lo fa colpire solo se il d20 è 1.)
+- [SITO] **Si colpisce con d20 ≤ 10 + OCV − DCV** (a OCV e DCV pari è il 50%). Vale con i modificatori di ferite, ingombro ed effetti su OCV e DCV. 20 fallisce sempre, 1 colpisce sempre.
+- **[DA DECIDERE]** un tiro entro il CRI ma sopra la soglia colpisce? (Per ora il sito dà il critico solo se il colpo va a segno, o con 1.)
 - [SITO] Due armi: −3 primaria, −5 secondaria (ambidestro −3/−3). Talenti e abilità possono ridurre il malus.
 - [SITO] Doppio colpo (lettera F) −3, triplo colpo (lettera I) −5: il triplo sostituisce il doppio; DCV −3 / −5.
 - [SITO] Ordine: primaria, secondaria, ripetizioni nello stesso ordine, attacchi extra (morso, testata…).
@@ -90,34 +91,33 @@ Archetipo, talenti, poteri e oggetti li modificano.
 - Chi tira ha **DCV 1** (vedi sotto quando vale), migliorabile da talenti, abilità ed effetti; mai sotto 1.
 - Distanza, ostacoli e luce: malus messi a mano dal master.
 
-## Regole di ingaggio [TAVOLO]
+## Regole di ingaggio
 
-Dette dal gruppo il 2027-01-02. Il sito non le applica.
+Dette dal gruppo il 2027-01-02. Il sito applica solo la 1 [SITO]; le altre restano al master [TAVOLO].
 
-1. Chi **ha già lanciato un incantesimo** o **tirato con un'arma da lancio o a distanza** (anche la fionda) ha **DCV 1**. Chi **non ha ancora mosso** può scegliere di usare la sua DCV normale, ma allora la sua mossa non potrà essere lanciare un incantesimo né attaccare a distanza.
+1. Chi **ha già lanciato un incantesimo** o **tirato con un'arma da lancio o a distanza** (anche la fionda) ha **DCV 1**. Chi **non ha ancora mosso** può scegliere di usare la sua DCV normale, ma allora la sua mossa non potrà essere lanciare un incantesimo né attaccare a distanza. Dura **fino alla fine del giro** di iniziativa di tutti.
 2. Chi è **ingaggiato** non può staccarsi senza subire un **attacco di opportunità**.
 3. Chi **lancia un incantesimo mentre è in combattimento**, o **tira con l'arco**, subisce un **attacco di opportunità**.
 4. L'attacco di opportunità è sempre un **attacco base, senza mosse**.
 
 **[DA DECIDERE]**
 - Quando si è «ingaggiati» (quadretto adiacente? anche in diagonale? con le armi lunghe?).
-- La DCV 1 finisce col giro o dura fino al prossimo turno di chi l'ha presa?
 - Il punto 3 vale anche per balestra, fionda e armi da lancio?
 - L'attacco di opportunità arriva prima o dopo l'incantesimo, e può farlo perdere?
 - Quanti attacchi di opportunità può fare uno stesso personaggio in un giro.
 - Gli incantesimi instant provocano l'attacco di opportunità?
 
-## Schivata [TAVOLO]
+## Schivata [SITO]
 
-- **Qualsiasi attacco** può essere schivato: **+3 DCV**.
+- **Qualsiasi attacco** può essere schivato: **+3 DCV**. Si dichiara **prima del tiro**.
+- Contro un attacco a distanza, che non usa la DCV, il +3 diventa **−3 alla soglia di chi tira** (interpretazione da confermare).
 - Chi schiva **salta il suo prossimo turno**.
-- [SITO] Molti hanno bonus alla schivata, da sommare al +3: archetipo Snello (+2 DCV dall'8°, altri +3 dal 14°), abilità di classe, talento Maestro della Schivata (se vieni colpito comunque, 3 danni in meno), incantesimi (es. «Evitare»). Il sito li elenca come promemoria (`mmDodgeNotes`) e non li somma alla DCV.
+- Molti hanno bonus alla schivata, da sommare al +3: archetipo Snello (+2 DCV dall'8°, altri +3 dal 14°), abilità di classe, talento Maestro della Schivata (se vieni colpito comunque, 3 danni in meno), incantesimi (es. «Evitare»). Il sito li elenca come promemoria (`mmDodgeNotes`) e non li somma: si mettono a mano.
 - Alcune abilità permettono di schivare senza perdere il turno (es. una volta al giorno come instant): vale il testo dell'abilità.
+- Chi è svenuto, addormentato, immobilizzato o paralizzato non schiva (scelta del sito).
 
 **[DA DECIDERE]**
-- Si dichiara prima del tiro dell'attaccante o si può dopo averlo visto?
-- Il +3 vale contro quell'attacco solo o contro tutti fino al turno saltato?
-- Chi è in DCV 1 può schivare (1 + 3)?
+- Il +3 vale contro quell'attacco solo o contro tutti fino al turno saltato? (Per ora il sito lo applica al tiro per cui si dichiara.)
 
 ## Danni e difese
 
