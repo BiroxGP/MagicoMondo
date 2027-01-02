@@ -200,7 +200,7 @@ function RollDialog({ lib, cfg, name, sheet, onClose }) {
         <div style={sub}>
           {name}
           {cfg.kind === "d20" ? " · valore " + cfg.base + " · riesce con d20 ≤ " + target + " (1 critico, 20 fallimento critico)" : ""}
-          {cfg.kind === "dmg" ? " · " + cfg.formula : ""}
+          {cfg.kind === "dmg" ? " · " + cfg.formula + " (dal d6 in su, il massimo si ritira e si somma)" : ""}
           {cfg.kind === "ini" ? " · d10 + INI " + cfg.base + " (il 10 si ritira e si somma)" : ""}
           {cfg.kind === "hit" ? " · 3d6 sulla tabella HIT" : ""}
         </div>

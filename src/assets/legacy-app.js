@@ -566,6 +566,11 @@ i.jsx("h2",{className:"text-xs font-bold uppercase tracking-wider text-slate-950
 function mmSaveHooks(h){try{localStorage.setItem("mm_discord_hooks",JSON.stringify(h))}catch(e){}}
 function mmHookFor(id){const h=mmHooks();return(id&&h[id])||h.default||""}
 function mmRoll(n){const a=new Uint32Array(1);crypto.getRandomValues(a);return a[0]%n+1}
+// Danni inflitti (armi e incantesimi): dal d6 in su, ogni dado che fa il massimo si ritira e si somma, finché non smette. Cure, durate e altri dadi no.
+function mmRollBoom(n,sides,on){
+let sum=0;const shown=Array.from({length:n},()=>{const v=[];let r;do{r=mmRoll(sides);v.push(r);sum+=r}while(on&&sides>=6&&r===sides&&v.length<50);return v.join("+")});
+return{sum,text:"["+shown.join(", ")+"]"}
+}
 // anti doppio tiro: dopo un invio, i click sui tasti nei 700 ms successivi (doppio tocco, Invio tenuto premuto, click fantasma) vengono ignorati
 let mmLastSend=0;
 if(typeof document!=="undefined"&&!window.__mmNoDup){window.__mmNoDup=1;document.addEventListener("click",e=>{if(Date.now()-mmLastSend<700&&e.target&&e.target.closest&&e.target.closest("button")){mmLastSend=Date.now();e.stopPropagation();e.preventDefault()}},!0)}
@@ -781,7 +786,7 @@ function mmRollDmg(p,extra){
 let total=0;const parts=[];
 const sg=(neg)=>parts.length?(neg?"− ":"+ "):(neg?"−":"");
 for(const x of p.terms){
-if(x.sides){const r=Array.from({length:x.n},()=>mmRoll(x.sides)),sum=r.reduce((a,b)=>a+b,0);total+=(x.neg?-1:1)*sum;parts.push(sg(x.neg)+x.n+"d"+x.sides+" ["+r.join(", ")+"]")}
+if(x.sides){const r=mmRollBoom(x.n,x.sides,!x.neg);total+=(x.neg?-1:1)*r.sum;parts.push(sg(x.neg)+x.n+"d"+x.sides+" "+r.text)}
 else{total+=(x.neg?-1:1)*x.n;parts.push(sg(x.neg)+x.n)}
 }
 if(extra){total+=extra;parts.push(sg(extra<0)+Math.abs(extra)+" a mano")}
@@ -799,7 +804,7 @@ return i.jsx("div",{className:"mms-ov",onClick:onClose,children:i.jsxs("div",{cl
 i.jsx("style",{children:MM_SUM_CSS}),
 i.jsxs("div",{className:"mms-head",style:{display:"flex",justifyContent:"space-between",alignItems:"flex-start",gap:"8px"},children:[i.jsxs("div",{style:{minWidth:0},children:[i.jsx("strong",{style:{fontSize:"15px"},children:"🎲 Danni · "+(name||"Arma")}),i.jsx("div",{className:"mms-note",children:o.name||"Personaggio"})]}),i.jsx("button",{type:"button","data-nav":"1",className:"mms-b",onClick:onClose,children:"Chiudi"})]}),
 i.jsx("input",{type:"text",className:"mms-in",value:f,"aria-label":"Formula dei danni",onChange:e=>{setF(e.target.value);setRes(null);setErr("")}}),
-i.jsx("div",{className:"mms-note",children:"Puoi correggere la formula (per esempio aggiungere +1d6 di un potere). Il tiro va su Discord con il nome dell'arma e di chi la usa."}),
+i.jsx("div",{className:"mms-note",children:"Puoi correggere la formula (per esempio aggiungere +1d6 di un potere). Dal d6 in su, ogni dado che fa il massimo si ritira e si somma. Il tiro va su Discord con il nome dell'arma e di chi la usa."}),
 err&&i.jsx("div",{style:{color:"#b91c1c",fontWeight:700},children:err}),
 i.jsx("button",{type:"button",className:"mms-b go",style:{padding:"11px",fontSize:"14px"},onClick:go,children:res?"🎲 Tira di nuovo":"🎲 Tira i danni"}),
 res&&i.jsxs("div",{style:{textAlign:"center"},children:[i.jsx("div",{style:{fontSize:"44px",fontWeight:900,lineHeight:1},children:res.total}),i.jsx("div",{className:"mms-note",children:res.text+(res.raw<0?" (i danni non scendono sotto 0)":"")}),res.tag&&i.jsx("div",{style:{fontWeight:800},children:res.tag})]}),
@@ -1565,6 +1570,8 @@ fp_6:[["4d6","AP","trappola"]],fp_9:[["4d6","NRD","trappola"]],
 vsm_9:[["3d6","NND","esseri incorporei"],["1d6","NND","bersaglio fisico, a round per 2"]],
 va_8:[["1d6","NND"]]
 }})();
+// Dadi che si sommano ai danni di un'arma o di un altro incantesimo: fuori dai danni qui sopra, ma il massimo si ritira lo stesso.
+const MM_SPELL_BOOM={piro_2:1,ben_5:1,ben_8:1,aa_7:1,idro_4:1};
 function mmSpellDmg(sp,lv,raises){
 return(MM_SPELL_DMG[sp.id]||[]).map(([f,type,note,add])=>{
 const v=typeof f==="function"?f(lv,raises):f,m=String(v).match(/^(\d+)d(\d+)(?:\+(\d+))?$/),
@@ -1900,9 +1907,9 @@ if(ok){if(tsText)fields.push({name:"Tiro salvezza",value:tsText,inline:!1});if(!
 if(endsConc)fields.push({name:"Concentrazione",value:"Termina quella su "+endsConc,inline:!1});
 send("**"+(o.name||"Personaggio")+"** lancia **"+sp.name+"** ("+ls.name+", liv. "+sp.level+")\n🎲 Tiro **"+r+"** su **"+mmFmt(target)+"**\n**"+short+"**",fumble?10038562:oc.color,fields)
 },
-rollDice=x=>{const r=Array.from({length:x.n},()=>mmRoll(x.sides)),sum=Math.max(0,r.reduce((a,b)=>a+b,0)+x.plus),scaled=ceil&&!x.heal?Math.ceil(sum*power-1e-9):Math.floor(sum*power+1e-9),
+rollDice=x=>{const r=mmRollBoom(x.n,x.sides,x.dmg||!x.heal&&!!MM_SPELL_BOOM[sp.id]),sum=Math.max(0,r.sum+x.plus),scaled=ceil&&!x.heal?Math.ceil(sum*power-1e-9):Math.floor(sum*power+1e-9),
 pain=!x.heal&&!x.add&&(Pe(o,"strega_maestria_dolore")||Pe(o,"maestria del dolore"))?1:0,extra=x.dmg?dmgBonus:0,total=Math.max(0,scaled+pain+extra),
-detail=(x.n?"["+r.join(", ")+"]"+(x.plus?" "+mmDelta(x.plus):""):mmFmt(x.plus))+(power!==1?" × potenza "+mmDelta(Math.round((power-1)*100))+"%":"")+(pain?" +1 Maestria del dolore":"")+(extra?" "+mmDelta(extra)+" danni spell":"");
+detail=(x.n?r.text+(x.plus?" "+mmDelta(x.plus):""):mmFmt(x.plus))+(power!==1?" × potenza "+mmDelta(Math.round((power-1)*100))+"%":"")+(pain?" +1 Maestria del dolore":"")+(extra?" "+mmDelta(extra)+" danni spell":"");
 setRolls(l=>[...l,{label:x.label,total,detail,heal:x.heal}]);x.heal&&setHealN(String(total));
 send("**"+(o.name||"Personaggio")+"** — "+sp.name+": "+(x.heal?"cura":x.dmg?"danni":"effetto")+"\n🎲 "+x.label+" "+detail+" = **"+total+"**",x.heal?3066993:15158332,[])},
 openFx=()=>{const self=mmSpellSelf(ls,sp),rm=/^(\d+)\s*round\b/i.exec(res.durText||"");onEffect({name:sp.name,dur:res.durText,mods:mmSpellMods(sp,power,ceil,lv),off:!self,to:[],spell:sp.id,conc:mode==="conc",free:!0,...(rm?{rnd:Number(rm[1])}:{noRnd:!0})})},

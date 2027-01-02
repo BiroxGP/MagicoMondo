@@ -6,6 +6,7 @@ Documento di passaggio fra il sito (`Magico mondo - Generatore di PG`) e il gioc
 
 | Data | Cosa è cambiato |
 |---|---|
+| 2027-01-02 (danni) | Nei danni inflitti, dal d6 in su ogni dado che fa il massimo si ritira e si somma. Vale per armi e incantesimi. |
 | 2027-01-02 (dal gioco) | Riportate le decisioni della prima versione: gruppo, misure e turno, ingaggio, tiri a distanza, schivata, MV, critici. **Corretti:** l'ingombro toglie −1/−2/−3 a OCV e DCV (non −3/−6/−9); le ferite non toccano la DCV. |
 | 2027-01-02 (ultima) | L'incantesimo si perde se l'attacco di opportunità fa subire danno. |
 | 2027-01-02 (pomeriggio) | La DCV 1 dura fino alla fine del giro; la schivata si dichiara prima del tiro; l'attacco di opportunità può far perdere l'incantesimo. Colpo in mischia, schivata, DCV 1 da lancio e ingaggio valgono **solo per il gioco**: sul sito decide il master. |
@@ -144,6 +145,7 @@ Precisazioni [GIOCO]
 ## Danni e difese
 
 - [SITO] Dove colpisci: **3d6** — 3–5 testa, 6 mani, 7–8 braccia, 9 spalle, 10–11 petto, 12 tronco, 13 bacino, 14 cosce, 15–16 gambe, 17–18 piedi. Per le zone doppie d2 (1 sinistra, 2 destra).
+- [SITO] **Il massimo si ritira:** nei danni inflitti, con armi o incantesimi, ogni dado **dal d6 in su** che fa il massimo si ritira e si somma, finché continua a fare il massimo. Ogni dado per conto suo; i numeri fissi si sommano una volta. Es. 1d6+2: 6, 6, 1 = 13, +2 = 15. Non vale per d2, d3 e d4, né per cure, durate e dadi tolti (−1d6).
 - [SITO] Alla testa raddoppiano **i dadi dell'arma**.
 - [SITO] Ogni zona ha la sua VP, che si toglie dal danno.
 - [SITO] Tipi di danno: **Normale** (VP intera), **AP** (VP a metà, per difetto; una protezione «annulla AP» la lascia intera), **RND** (la VP non conta), **NND** (nessuna difesa).
