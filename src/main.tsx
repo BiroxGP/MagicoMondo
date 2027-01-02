@@ -10,6 +10,7 @@ import * as mmPlay from './assets/MmPlay.jsx';
 import * as mmStamp from './assets/MmStamp.jsx';
 import * as mmTie from './assets/mmTieBreak.js';
 import * as mmRnd from './assets/mmFxRounds.js';
+import * as mmPw from './assets/mmPwKind.js';
 import { ohhh } from './assets/mmOhhh.js';
 import './assets/legacy-app.js';
 
@@ -39,6 +40,8 @@ import './assets/legacy-app.js';
 (window as unknown as { MmTie: typeof mmTie }).MmTie = mmTie;
 // effetti temporanei a round
 (window as unknown as { MmRnd: typeof mmRnd }).MmRnd = mmRnd;
+// tipo dei poteri (Sacra Stirpe, Reincarnazione)
+(window as unknown as { MmPw: typeof mmPw }).MmPw = mmPw;
 // gli strumenti della modalità «Gioco»
 (window as unknown as { MmPlay: typeof mmPlay }).MmPlay = mmPlay;
 

@@ -11,6 +11,7 @@ import { promisify } from 'node:util';
 import { getAll, get, put, del, hGetAll, hGet, hSet, hDel, storeKind, testRoom } from './_store.js';
 import { isStaff, makeTestPass, validTestPass } from './_test.js';
 import { roundsOf, apply } from '../src/assets/mmFxRounds.js';
+import { lostKinds } from '../src/assets/mmPwKind.js';
 
 const scrypt = promisify(crypto.scrypt);
 const MAX_BYTES = 900_000;
@@ -371,6 +372,11 @@ async function main(req, res) {
         const all = await getAll();
         const taken = playerTaken(all, character.player, String(id));
         if (taken) return res.status(409).json({ error: 'player_taken', id: taken.id, name: taken.name });
+      }
+      // Sacre Stirpi e Reincarnazioni le toglie solo il master o il developer, non la password del PG
+      if (who !== 'master') {
+        const lost = lostKinds(rec.character, character);
+        if (lost.length) return res.status(403).json({ error: 'power_locked', name: cut(lost[0].name, 60) });
       }
       const rev = (rec.rev || 1) + 1;
       await put(String(id), { ...rec, character, rev, updatedAt: Date.now() });
