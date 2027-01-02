@@ -3521,7 +3521,7 @@ return{...w,damage:f[1],...(moveCri?{cri:"",notes:String(w.cri).trim()}:{})}});
 return{weapons,notes}
 }
 // Icona chiesta per chi non ne ha una: entra una sola volta, alla prima apertura sbloccata; se poi la si cambia o toglie non torna.
-const MM_FACE_FIX={pg_6cd5b4dac308:"/images/pg/cespazia.jpg"};
+const MM_FACE_FIX={pg_6cd5b4dac308:"/images/pg/cespazia.jpg",pg_c1f91717d258:"/images/pg/piranesi.jpg",pg_0b42875d83c9:"/images/pg/ottavia.jpg"};
 function MmFaceFix({o,d,canEdit}){
 const src=MM_FACE_FIX[o.id],run=canEdit&&!!src&&!o.faceFix,L=Se.useRef(o);L.current=o;
 Se.useEffect(()=>{if(!run)return;let off=false;const t=setTimeout(()=>{fetch(src).then(r=>r.ok?r.blob():Promise.reject(0)).then(b=>new Promise((ok,ko)=>{const r=new FileReader;r.onload=()=>ok(r.result);r.onerror=ko;r.readAsDataURL(b)})).then(url=>{const c=mmLive(L.current);if(off||c.faceFix||!/^data:image\//.test(url))return;d({...c,...(c.avatarUrl?{}:{avatarUrl:url}),faceFix:1,updatedAt:Date.now()})}).catch(()=>{})},900);return()=>{off=true;clearTimeout(t)}},[run]);
