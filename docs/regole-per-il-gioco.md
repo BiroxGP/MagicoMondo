@@ -6,6 +6,7 @@ Documento di passaggio fra il sito (`Magico mondo - Generatore di PG`) e il gioc
 
 | Data | Cosa è cambiato |
 |---|---|
+| 2027-01-02 (ultima) | L'incantesimo si perde se l'attacco di opportunità fa subire danno. |
 | 2027-01-02 (pomeriggio) | La DCV 1 dura fino alla fine del giro; la schivata si dichiara prima del tiro; l'attacco di opportunità può far perdere l'incantesimo. Colpo in mischia, schivata, DCV 1 da lancio e ingaggio valgono **solo per il gioco**: sul sito decide il master. |
 | 2027-01-02 (sera) | Regola del colpo in mischia (d20 ≤ 10 + OCV − DCV), quando vale la DCV 1, schivata. |
 | 2027-01-02 | Prima stesura. Aggiunte le regole di combattimento gestite a voce dal master (DCV 1 mentre si lancia, ingaggio, attacchi di opportunità) e il requisito delle altezze. |
@@ -99,12 +100,11 @@ Dette dal gruppo il 2027-01-02. [TAVOLO]
 2. Chi è **ingaggiato** non può staccarsi senza subire un **attacco di opportunità**.
 3. Chi **lancia un incantesimo mentre è in combattimento**, o **tira con l'arco**, subisce un **attacco di opportunità**.
 4. L'attacco di opportunità è sempre un **attacco base, senza mosse**.
-5. L'attacco di opportunità **può far perdere l'incantesimo** (quindi si risolve prima che l'incantesimo abbia effetto).
+5. Se dall'attacco di opportunità si **subisce danno** (ne passa almeno 1 oltre le protezioni), **l'incantesimo è perso**. L'attacco si risolve quindi prima che l'incantesimo abbia effetto. Essere colpiti senza subire danno non basta.
 
 **[DA DECIDERE]**
 - Quando si è «ingaggiati» (quadretto adiacente? anche in diagonale? con le armi lunghe?).
 - Il punto 3 vale anche per balestra, fionda e armi da lancio?
-- L'incantesimo si perde se si viene colpiti o solo se si subisce danno? C'è un tiro per tenerlo?
 - Quanti attacchi di opportunità può fare uno stesso personaggio in un giro.
 - Gli incantesimi instant provocano l'attacco di opportunità?
 
