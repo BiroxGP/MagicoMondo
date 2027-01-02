@@ -120,7 +120,7 @@ function cleanGm(src) {
 }
 
 // Stati ed effetti sulle pedine (icone): chiave, round che restano, nota; h = lo vede solo il master.
-const STATE_KEYS = ['buff', 'debuff', 'shield', 'conc', 'invis', 'stun', 'ko', 'sleep', 'par', 'imm', 'blind', 'fear', 'calm', 'poison', 'sick', 'bleed', 'fire', 'dodge', 'other'];
+const STATE_KEYS = ['buff', 'debuff', 'shield', 'conc', 'invis', 'stun', 'ko', 'sleep', 'par', 'imm', 'blind', 'fear', 'calm', 'poison', 'sick', 'bleed', 'fire', 'other'];
 function cleanStates(src) {
   if (!Array.isArray(src)) return null;
   const seen = new Set();
@@ -162,10 +162,6 @@ function cleanTokens(list) {
     if (tk.inst === true) out.inst = true;
     const instAt = Math.round(num(tk.instAt, 0, 9e15, 0));
     if (instAt > 0) out.instAt = instAt;
-    // ha lanciato un incantesimo o tirato a distanza: DCV 1 fino a fine giro
-    if (tk.shot === true) out.shot = true;
-    const shotAt = Math.round(num(tk.shotAt, 0, 9e15, 0));
-    if (shotAt > 0) out.shotAt = shotAt;
     const concAt = Math.round(num(tk.concAt, 0, 9e15, 0));
     if (concAt > 0) out.concAt = concAt;
     const gm = cleanGm(tk.gm);
@@ -234,11 +230,6 @@ function keepNewer(incoming, stored) {
       r.instAt = o.instAt;
       if (o.inst) r.inst = true;
       else delete r.inst;
-    }
-    if ((o.shotAt || 0) > (t.shotAt || 0)) {
-      r.shotAt = o.shotAt;
-      if (o.shot) r.shot = true;
-      else delete r.shot;
     }
     if ((o.syncAt || 0) > (t.syncAt || 0)) {
       r.syncAt = o.syncAt;
@@ -2248,9 +2239,8 @@ async function main(req, res) {
       if (body.mov !== undefined && Number.isFinite(Number(body.mov))) upd.mov = Math.round(num(body.mov, 0, 999, 0) * 10) / 10;
       // instant usato e concentrazione: valgono per quello che si sta giocando, quindi solo sulla lavagna attiva
       if (body.inst === true) upd.inst = true;
-      if (body.shot === true) upd.shot = true;
       if (typeof body.conc === 'string') upd.conc = text(body.conc.trim(), 80);
-      const liveOnly = upd.inst === true || upd.shot === true || upd.conc !== undefined;
+      const liveOnly = upd.inst === true || upd.conc !== undefined;
       let activeId = null;
       if (liveOnly) {
         try {
@@ -2283,10 +2273,6 @@ async function main(req, res) {
           if (upd.inst) {
             n.inst = true;
             n.instAt = now;
-          }
-          if (upd.shot) {
-            n.shot = true;
-            n.shotAt = now;
           }
           if (upd.ini !== undefined) {
             n.ini = upd.ini;

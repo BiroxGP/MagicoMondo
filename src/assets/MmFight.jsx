@@ -59,23 +59,9 @@ const fromNpc = (sheet) => ({
 
 // stati e effetti segnati sulle pedine: [chiave, icona, nome, round di partenza]
 // Durate e DCV vengono dal manuale: stordito −2 DCV per 1 round, svenuto 7 round, svenuto/addormentato/immobilizzato/paralizzato DCV 0.
-export const STATES = [["buff", "✨", "Potenziato"], ["debuff", "🔻", "Indebolito"], ["shield", "🛡️", "Protetto"], ["conc", "🌀", "Concentrato"], ["invis", "👻", "Invisibile"], ["stun", "😵", "Stordito", 1], ["ko", "💫", "Svenuto", 7], ["sleep", "💤", "Addormentato"], ["par", "🗿", "Paralizzato"], ["imm", "⛓️", "Immobilizzato"], ["blind", "🕶️", "Accecato"], ["fear", "😱", "Spaventato"], ["calm", "😌", "Calmato"], ["poison", "☠️", "Avvelenato"], ["sick", "🤢", "Malato"], ["bleed", "🩹", "Emorragia"], ["fire", "🔥", "In fiamme"], ["dodge", "🤸", "Schivata: salta il turno", 1], ["other", "⭐", "Altro"]];
+export const STATES = [["buff", "✨", "Potenziato"], ["debuff", "🔻", "Indebolito"], ["shield", "🛡️", "Protetto"], ["conc", "🌀", "Concentrato"], ["invis", "👻", "Invisibile"], ["stun", "😵", "Stordito", 1], ["ko", "💫", "Svenuto", 7], ["sleep", "💤", "Addormentato"], ["par", "🗿", "Paralizzato"], ["imm", "⛓️", "Immobilizzato"], ["blind", "🕶️", "Accecato"], ["fear", "😱", "Spaventato"], ["calm", "😌", "Calmato"], ["poison", "☠️", "Avvelenato"], ["sick", "🤢", "Malato"], ["bleed", "🩹", "Emorragia"], ["fire", "🔥", "In fiamme"], ["other", "⭐", "Altro"]];
 // tipi di danno (richiesta del master): quanto conta la VP della zona colpita
 export const DMG_TYPES = [["", "Normale", "La VP della zona si toglie per intero."], ["AP", "AP", "Danno AP: la VP della zona colpita vale la metà."], ["RND", "RND", "Danno RND: la VP non conta."], ["NND", "NND", "Danno NND: nessuna difesa, passa tutto."]];
-// Mischia: si colpisce con d20 ≤ 10 + OCV − DCV (a valori pari è il 50%). 20 fallisce sempre, 1 colpisce sempre;
-// il critico vale solo se il colpo va a segno. Senza la DCV si dice fino a quale DCV il tiro arriva.
-export const meleeOutcome = (r, ocv, dcv, critTo) => {
-  if (r === 20) return { kind: "fumble", hit: false, tag: "💀 Fallimento critico" };
-  const crit = r <= (critTo || 1);
-  if (dcv === null || dcv === undefined) {
-    if (r === 1) return { kind: "crit", hit: true, tag: "🌟 Critico" };
-    const max = Math.floor(10 + ocv - r);
-    return max < 0 ? { kind: "miss", hit: false, tag: "❌ Mancato" } : { kind: crit ? "crit" : "", hit: null, max, tag: (crit ? "🌟 Critico · " : "") + "a segno fino a DCV " + max };
-  }
-  const thr = 10 + ocv - dcv;
-  const hit = r === 1 || r <= thr;
-  return { kind: !hit ? "miss" : crit ? "crit" : "", hit, thr, tag: !hit ? "❌ Mancato" : crit ? "🌟 Critico" : "✅ A segno" };
-};
 // VP che conta contro un colpo; «annulla AP» su una protezione della zona toglie il dimezzamento (metà arrotondata per difetto)
 export const vpAgainst = (type, armor) => (type === "RND" || type === "NND" ? 0 : !armor ? null : type === "AP" && !armor.ap ? Math.floor(armor.vp / 2) : armor.vp);
 
@@ -86,7 +72,6 @@ const stateName = (s) => ((stateOf(s.k) || [])[2] || "Stato") + (s.n ? ": " + s.
 const AUTO = { conc: ["🌀", "Concentrato"], buff: ["✨", "Potenziato"], debuff: ["🔻", "Indebolito"], magic: ["🔮", "Effetto in corso"] };
 export const stateList = (token) => {
   const out = ((token && token.st) || []).filter((s) => stateOf(s.k)).map((s) => ({ k: s.k, icon: stateOf(s.k)[1], text: stateName(s), secret: !!s.h }));
-  if (token && token.shot) out.push({ k: "shot", icon: "🏹", text: "DCV 1: ha lanciato o tirato", secret: false });
   for (const a of (token && token.tfx) || []) {
     if (!AUTO[a.k]) continue;
     const text = AUTO[a.k][1] + ": " + a.n;
@@ -117,7 +102,7 @@ export const passTurn = (tokens, turn, order, nextId, round) => {
     return { ...t, st: st.length ? st : undefined };
   };
   const next = tokens.map((token) => {
-    let t = newRound && (token.inst || token.shot) ? { ...token, inst: undefined, shot: undefined } : token;
+    let t = newRound && token.inst ? { ...token, inst: undefined } : token;
     if (!t.st) return t;
     if (t.id === prev) t = down(t, (w) => w);
     else if (outside.indexOf(t.id) >= 0) t = down(t, () => true);
@@ -126,16 +111,13 @@ export const passTurn = (tokens, turn, order, nextId, round) => {
   });
   return { tokens: next, ended, got };
 };
-// la DCV con gli stati addosso; chi ha già lanciato o tirato parte da DCV 1 (con i suoi bonus, se la scheda li sa)
-const dcvWith = (token, dcv, shotDcv) => {
+// la DCV con gli stati addosso
+const dcvWith = (token, dcv) => {
   const keys = ((token && token.st) || []).map((s) => s.k);
   const zero = keys.find((k) => DCV_ZERO.includes(k));
   if (zero) return { dcv: 0, why: stateOf(zero)[2].toLowerCase() };
-  const shot = !!(token && token.shot);
-  const base = shot ? (shotDcv > 0 ? shotDcv : 1) : dcv;
-  const why = shot ? ["ha lanciato o tirato"] : [];
-  if (keys.includes("stun") && base !== null) return { dcv: shot ? Math.max(1, base - 2) : base - 2, why: [...why, "stordito −2"].join(", ") };
-  return { dcv: base, why: why.join(", ") };
+  if (keys.includes("stun") && dcv !== null) return { dcv: dcv - 2, why: "stordito −2" };
+  return { dcv, why: "" };
 };
 
 // l'instant del giro: si segna quando è usato e torna da solo al nuovo round
@@ -198,25 +180,12 @@ function States({ token, onPatch }) {
   );
 }
 
-// ha lanciato un incantesimo o tirato a distanza: DCV 1 fino alla fine del giro (lo si segna da sé, si può togliere)
-function Shot({ token, onPatch, label }) {
-  const on = !!token.shot;
-  return (
-    <button type="button" aria-pressed={on} style={{ ...btn, padding: 6, fontSize: 12, width: "100%", ...(on ? { background: "#422006", borderColor: "#fbbf24", color: "#fde68a" } : {}) }}
-      title={on ? "Tocca per ridargli la sua DCV" : "Tocca se ha lanciato un incantesimo o tirato a distanza. Chi non ha ancora mosso può tenere la sua DCV, ma allora non lancia e non tira."} onClick={() => onPatch(token.id, { shot: on ? undefined : true })}>
-      {on ? "🏹 DCV 1: ha lanciato o tirato" : "🏹 Non ha lanciato né tirato"}
-      {label ? " (" + label + ")" : ""}
-    </button>
-  );
-}
-
 // solo gli stati, per la modalità di preparazione
 export function MmStatesPanel({ React, token, onPatch }) {
   ReactRef = React;
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
       <Instant token={token} onPatch={onPatch} />
-      <Shot token={token} onPatch={onPatch} />
       <div style={lab}>Stati ed effetti</div>
       <States token={token} onPatch={onPatch} />
     </div>
@@ -366,17 +335,11 @@ function Fight({ lib, token, tokens, npcs, mem, setMem, picking, setPicking, onP
   const wound = token.pgId ? (mine && mine.wound ? mine.wound.mod : 0) : ix < 0 ? 0 : ACTION_MOD[ix];
   const baseOcv = weapon ? weapon.ocv : has(gm.ocv) ? int(gm.ocv) : null;
   const mod = mem.mod || 0;
-  // la schivata si dichiara prima del tiro: +3 DCV in mischia, −3 alla soglia di chi tira
-  const ranged = !!(weapon && weapon.ranged);
-  const helpless = !!target && (target.st || []).some((s) => DCV_ZERO.includes(s.k));
-  const dodging = !!target && !helpless && mem.dodge === target.id;
-  const ocv = baseOcv === null ? null : baseOcv + wound + mod - (dodging && ranged ? 3 : 0);
+  const ocv = baseOcv === null ? null : baseOcv + wound + mod;
   const formula = weapon ? weapon.dmg : gm.dmg || "";
   const dtype = mem.dtype || "";
   const baseDcv = !target ? null : has(tgm.dcv) ? int(tgm.dcv) : theirs && theirs.dcv !== null && theirs.dcv !== undefined ? theirs.dcv : null;
-  const guard = dcvWith(target, baseDcv, theirs && theirs.dcvShot);
-  const dcv = guard.dcv === null ? null : guard.dcv + (dodging && !ranged ? 3 : 0);
-  const dcvWhy = [guard.why, dodging && !ranged ? "schivata +3" : ""].filter(Boolean).join(", ");
+  const { dcv, why: dcvWhy } = dcvWith(target, baseDcv);
   const mineStates = stateList(token);
   const theirStates = stateList(target);
   const who = token.name || "PNG";
@@ -402,16 +365,12 @@ function Fight({ lib, token, tokens, npcs, mem, setMem, picking, setPicking, onP
     const critTo = (weapon && weapon.crit) || 1;
     const fumble = r === 20;
     const crit = !fumble && r <= critTo;
+    const ranged = !!(weapon && weapon.ranged);
     const ok = ranged && ocv !== null ? !fumble && (crit || r <= ocv) : null;
-    const melee = !ranged && ocv !== null && target ? meleeOutcome(r, ocv, dcv, critTo) : null;
-    const tag = melee ? melee.tag : fumble ? "💀 Fallimento critico" : crit ? "🌟 Critico" : ok === null ? "" : ok ? "✅ A segno" : "❌ Mancato";
-    const thr = melee && melee.thr !== undefined ? melee.thr : null;
-    up({ ...clear, roll: { r, ocv, dcv, ranged, tag, critTo, thr, dodge: dodging } });
-    // chi schiva salta il suo prossimo turno; chi tira resta a DCV 1 fino a fine giro
-    if (dodging && !(target.st || []).some((s) => s.k === "dodge")) onPatch(target.id, { st: [...(target.st || []), { k: "dodge", r: 1 }] });
-    if (ranged && !token.shot) onPatch(token.id, { shot: true });
-    if (lib.log) lib.log(["⚔ " + who + " attacca" + (at ? " " + at : "") + (what ? " con " + what : "") + ": d20 " + r + (thr !== null ? " (serve ≤ " + thr + ")" : ocv !== null ? " su " + ocv : "") + (dodging ? " · schivata" : "") + (tag ? " " + tag : "")]);
-    send("**" + who + "** attacca" + (at ? " **" + at + "**" : "") + (what ? " con **" + what + "**" : "") + "\n🎲 d20 **" + r + "**" + (ocv !== null && token.pgId ? " · " + (ranged ? "soglia" : "OCV") + " **" + ocv + "**" : "") + (tag && !(melee && melee.hit === null) ? "\n**" + tag + "**" : "") + (dodging ? "\n🤸 " + at + " schiva" : ""), "1d20");
+    const tag = fumble ? "💀 Fallimento critico" : crit ? "🌟 Critico" : ok === null ? "" : ok ? "✅ A segno" : "❌ Mancato";
+    up({ ...clear, roll: { r, ocv, dcv, ranged, tag, critTo } });
+    if (lib.log) lib.log(["⚔ " + who + " attacca" + (at ? " " + at : "") + (what ? " con " + what : "") + ": d20 " + r + (ocv !== null ? " su " + ocv : "") + (tag ? " " + tag : "")]);
+    send("**" + who + "** attacca" + (at ? " **" + at + "**" : "") + (what ? " con **" + what + "**" : "") + "\n🎲 d20 **" + r + "**" + (ocv !== null && token.pgId ? " · " + (ranged ? "soglia" : "OCV") + " **" + ocv + "**" : "") + (tag ? "\n**" + tag + "**" : ""), "1d20");
   };
   const rollWhere = () => {
     const dice = [lib.mmRoll(6), lib.mmRoll(6), lib.mmRoll(6)];
@@ -445,7 +404,6 @@ function Fight({ lib, token, tokens, npcs, mem, setMem, picking, setPicking, onP
         <span style={note}>{token.pgId ? "PG" : sheetIdOf(token, npcs) ? "con scheda" : "senza scheda"}</span>
       </div>
       <Instant token={token} onPatch={onPatch} />
-      <Shot token={token} onPatch={onPatch} />
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 4 }}>
         {[["atk", "⚔ Attacco"], ["hp", "🩸 Ferite" + (shortWound(token) ? " · " + shortWound(token) : "")], ["st", "✨ Stati" + (mineStates.length ? " · " + mineStates.length : "")]].map(([v, l]) => (
           <button key={v} type="button" aria-pressed={tab === v} style={{ ...(tab === v ? btnOn : btn), padding: 7, fontSize: 12 }} onClick={() => setTab(v)}>{l}</button>
@@ -494,18 +452,12 @@ function Fight({ lib, token, tokens, npcs, mem, setMem, picking, setPicking, onP
         {target && <span> · DCV di {at}: {dcv === null ? "?" : dcv}{dcvWhy ? " (" + dcvWhy + ")" : ""}</span>}
       </div>
       {theirStates.length > 0 && <div style={note}>{at}: {theirStates.map((s) => s.icon + " " + s.text).join(" · ")}</div>}
-      {target && (
-        <button type="button" aria-pressed={dodging} disabled={helpless} style={{ ...(dodging ? btnOn : btn), padding: 7, fontSize: 12, opacity: helpless ? 0.45 : 1 }}
-          title="Si dichiara prima del tiro. Chi schiva salta il suo prossimo turno." onClick={() => up({ ...clear, dodge: dodging ? "" : target.id })}>
-          {helpless ? "🤸 " + at + " non può schivare" : dodging ? "✓ 🤸 " + at + " schiva (" + (ranged ? "−3 al tiro" : "+3 DCV") + ")" : "🤸 " + at + " schiva?"}
-        </button>
-      )}
       <button type="button" style={{ ...btnOn, padding: 9, fontSize: 13 }} onClick={rollHit}>🎲 Tira per colpire</button>
       {mem.roll && (
         <div style={result}>
           <div style={{ fontSize: 34, fontWeight: 900, lineHeight: 1.05, color: "#fcd34d" }}>{mem.roll.r}</div>
           <div style={{ fontSize: 12, fontWeight: 700 }}>
-            {(mem.roll.ranged ? "soglia " : "OCV ") + (mem.roll.ocv === null ? "?" : mem.roll.ocv) + (mem.roll.dcv !== null && !mem.roll.ranged ? " · DCV " + mem.roll.dcv : "") + (mem.roll.thr !== null && mem.roll.thr !== undefined ? " · serve ≤ " + mem.roll.thr : "") + (mem.roll.critTo > 1 ? " · critico 1–" + mem.roll.critTo : "")}
+            {(mem.roll.ranged ? "soglia " : "OCV ") + (mem.roll.ocv === null ? "?" : mem.roll.ocv) + (mem.roll.dcv !== null ? " · DCV " + mem.roll.dcv : "") + (mem.roll.critTo > 1 ? " · critico 1–" + mem.roll.critTo : "")}
           </div>
           {mem.roll.tag && <div style={{ fontSize: 13, fontWeight: 900 }}>{mem.roll.tag}</div>}
         </div>
@@ -554,7 +506,6 @@ function Fight({ lib, token, tokens, npcs, mem, setMem, picking, setPicking, onP
         <div style={secret}>
           <div style={{ ...lab, color: "#c4b5fd" }}>Segna su {at}</div>
           <Instant token={target} onPatch={onPatch} label={at} />
-          <Shot token={target} onPatch={onPatch} label={at} />
           {target.pgId ? (
             <div style={note}>È un PG: le ferite le segna chi lo gioca.</div>
           ) : (

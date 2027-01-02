@@ -5,7 +5,7 @@ import MmMaster, { FxPanel } from './assets/MmMaster.jsx';
 import MmNpcPage, { MmNpcOverlay } from './assets/MmNpc.jsx';
 import * as mmRest from './assets/mmRest.js';
 import MmSettings from './assets/MmSettings.jsx';
-import MmFight, { MmDamagePrivate, MmStatesPanel, openAttack, shortWound, stateList, passTurn, meleeOutcome } from './assets/MmFight.jsx';
+import MmFight, { MmDamagePrivate, MmStatesPanel, openAttack, shortWound, stateList, passTurn } from './assets/MmFight.jsx';
 import * as mmPlay from './assets/MmPlay.jsx';
 import * as mmStamp from './assets/MmStamp.jsx';
 import * as mmTie from './assets/mmTieBreak.js';
@@ -32,7 +32,7 @@ import './assets/legacy-app.js';
 (window as unknown as { MmNpcPage: typeof MmNpcPage }).MmNpcPage = MmNpcPage;
 (window as unknown as { MmNpcOverlay: typeof MmNpcOverlay }).MmNpcOverlay = MmNpcOverlay;
 // la lavagna in modalità «Gioco»: attacchi e danni veri (solo master)
-(window as unknown as { MmFight: object }).MmFight = { Panel: MmFight, Damage: MmDamagePrivate, short: shortWound, States: MmStatesPanel, list: stateList, pass: passTurn, openAttack, melee: meleeOutcome };
+(window as unknown as { MmFight: object }).MmFight = { Panel: MmFight, Damage: MmDamagePrivate, short: shortWound, States: MmStatesPanel, list: stateList, pass: passTurn, openAttack };
 // il «Timbro» della lavagna: ritagli d'immagine fusi nella mappa
 (window as unknown as { MmStamp: typeof mmStamp }).MmStamp = mmStamp;
 // spareggi di iniziativa sulla lavagna
